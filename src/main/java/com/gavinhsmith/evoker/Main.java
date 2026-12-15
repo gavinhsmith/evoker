@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -39,7 +40,9 @@ public final class Main {
                                      move "latest" entries (and the build) to their newest versions
               upgrade [game_version] [--pinned|--keep-pinned] [--dry-run [--output=text|json]]
                                      move to a game version (default: newest) and everything to its newest version
-              export [file.zip]      zip the pack folder (without git files) to install or publish
+              zip [file.zip]         zip the pack to install from disk or publish as a zip URL
+              export mrpack [file.mrpack] | export packwiz [folder]
+                                     write the pack as a Modrinth modpack or a packwiz pack
               import <pack>          start a pack from a modpack: .mrpack (file, URL, Modrinth slug) or packwiz (pack.toml or its folder)
 
             server commands (in the server folder):
@@ -123,7 +126,9 @@ public final class Main {
                     if (rest.size() > 1) throw new EvokerException("usage: evoker upgrade [game_version] [--dry-run]");
                     main.upgrade(rest.isEmpty() ? null : rest.get(0), pinned, dryRun, output);
                 }
-                case "export" -> main.export(rest.isEmpty() ? null : rest.get(0));
+                case "zip" -> main.zip(rest.isEmpty() ? null : rest.get(0));
+                case "export" -> main.export(arg(rest, 0, "export mrpack [file.mrpack] | export packwiz [folder]"),
+                        rest.size() > 1 ? rest.get(1) : null);
                 case "import" -> main.importPack(arg(rest, 0, "import <file.mrpack | url | modrinth-slug | pack.toml>"));
                 case "install" -> main.install(rest, flags, false);
                 case "server" -> {
@@ -411,55 +416,86 @@ public final class Main {
     }
 
     /**
-     * export [file.zip]: the pack folder as a zip to install from disk or a zip URL. Leaves out git files (.git,
-     * .gitignore, .github, ...) and the zip itself; the same pack always makes the same bytes.
+     * zip [file.zip]: the pack as a zip to install from disk or a zip URL: evoker.json, evoker.lock, the icon and the
+     * override files (recorded in evoker.lock first, if they changed). The same pack always makes the same bytes.
      */
-    void export(String file) {
+    void zip(String file) {
         Manifest manifest = Manifest.read(dir);
+        Lock lock = lockForExport();
+        Path zip = output(file, manifest, ".zip");
+        var entries = new TreeMap<String, byte[]>();
+        for (String name : List.of(Manifest.FILE, Lock.FILE, "icon.png", "icon.jpg")) {
+            if (Files.exists(dir.resolve(name))) entries.put(name, read(dir.resolve(name)));
+        }
+        lock.overrideFiles().keySet().forEach(path -> entries.put(path, read(Overrides.inside(dir, path))));
+        writeZip(zip, entries);
+        log("zipped " + manifest.name() + " to " + zip + " (" + entries.size() + " files)");
+    }
+
+    /** export mrpack [file.mrpack] | export packwiz [folder]: the pack in another launcher's format. */
+    void export(String format, String file) {
+        if (!format.equals("mrpack") && !format.equals("packwiz")) {
+            throw new EvokerException("usage: evoker export mrpack [file.mrpack] | export packwiz [folder]");
+        }
+        Manifest manifest = Manifest.read(dir);
+        if (PLUGIN_LOADERS.contains(manifest.game().loader())) {
+            throw new EvokerException(format + " packs can't run " + manifest.game().loader()
+                    + "; only vanilla, fabric, quilt and neoforge packs can be exported");
+        }
+        Lock lock = lockForExport();
+        Path out = format.equals("mrpack") ? output(file, manifest, ".mrpack")
+                : dir.resolve(file != null ? file : "packwiz").toAbsolutePath().normalize();
+        if (format.equals("mrpack")) Mrpack.write(http, dir, manifest, lock, out, TEMP);
+        else Packwiz.write(dir, manifest, lock, out);
+        log("exported " + manifest.name() + " to " + out);
+    }
+
+    /** The pack's lock, with the override files on disk recorded in it. */
+    private Lock lockForExport() {
         if (!Files.exists(dir.resolve(Lock.FILE))) throw new EvokerException("no " + Lock.FILE + " in " + dir + " (run evoker update)");
         Lock lock = Lock.read(dir);
-        if (!lock.overrideFiles().equals(Overrides.scan(dir))) {
-            new Lock(lock.lockVersion(), lock.game(), lock.server(), lock.content(), Overrides.scan(dir)).write(dir);
-            log("recorded the changed override files in " + Lock.FILE);
-        }
-        Path zip = dir.resolve(file != null ? file : manifest.name().replaceAll("[\\\\/:*?\"<>|]", "-") + ".zip")
+        if (lock.game() == null) throw new EvokerException(Lock.FILE + " has no game version (run evoker update)");
+        Map<String, String> overrides = Overrides.scan(dir);
+        if (lock.overrideFiles().equals(overrides)) return lock;
+        lock = new Lock(lock.lockVersion(), lock.game(), lock.server(), lock.content(), overrides);
+        lock.write(dir);
+        log("recorded the changed override files in " + Lock.FILE);
+        return lock;
+    }
+
+    /** file, or the pack's name with extension, here; it must end in extension. */
+    private Path output(String file, Manifest manifest, String extension) {
+        Path out = dir.resolve(file != null ? file : manifest.name().replaceAll("[\\\\/:*?\"<>|]", "-") + extension)
                 .toAbsolutePath().normalize();
-        if (!zip.getFileName().toString().endsWith(".zip")) throw new EvokerException("export writes a .zip, not " + zip);
-        Path root = dir.toAbsolutePath().normalize();
-        List<Path> files;
-        try (var walk = Files.walk(root)) {
-            files = walk.filter(Files::isRegularFile).filter(f -> !f.equals(zip))
-                    .filter(f -> !gitFile(root.relativize(f)))
-                    .sorted(java.util.Comparator.comparing(f -> entryName(root, f))).toList();
-        } catch (IOException e) {
-            throw new EvokerException("cannot read " + dir + ": " + e.getMessage(), e);
+        if (!out.getFileName().toString().endsWith(extension)) {
+            throw new EvokerException("this writes a " + extension + " file, not " + out.getFileName());
         }
+        return out;
+    }
+
+    static byte[] read(Path file) {
+        try {
+            return Files.readAllBytes(file);
+        } catch (IOException e) {
+            throw new EvokerException("cannot read " + file + ": " + e.getMessage(), e);
+        }
+    }
+
+    /** A zip of entries (name → bytes) in name order, with fixed times: the same entries make the same bytes. */
+    static void writeZip(Path zip, java.util.SortedMap<String, byte[]> entries) {
         try {
             Files.createDirectories(zip.getParent());
-        } catch (IOException e) {
-            throw new EvokerException("cannot create " + zip.getParent() + ": " + e.getMessage(), e);
-        }
-        try (var out = new java.util.zip.ZipOutputStream(Files.newOutputStream(zip))) {
-            for (Path f : files) {
-                var entry = new java.util.zip.ZipEntry(entryName(root, f));
-                entry.setTimeLocal(java.time.LocalDateTime.of(2000, 1, 1, 0, 0)); // fixed: same pack, same hash
-                out.putNextEntry(entry);
-                Files.copy(f, out);
+            try (var out = new java.util.zip.ZipOutputStream(Files.newOutputStream(zip))) {
+                for (var e : entries.entrySet()) {
+                    var entry = new java.util.zip.ZipEntry(e.getKey());
+                    entry.setTimeLocal(java.time.LocalDateTime.of(2000, 1, 1, 0, 0));
+                    out.putNextEntry(entry);
+                    out.write(e.getValue());
+                }
             }
         } catch (IOException e) {
             throw new EvokerException("cannot write " + zip + ": " + e.getMessage(), e);
         }
-        log("exported " + manifest.name() + " to " + zip + " (" + files.size() + " files)");
-    }
-
-    private static String entryName(Path root, Path file) {
-        return root.relativize(file).toString().replace('\\', '/');
-    }
-
-    /** A path that is git's or a git host's: any part named .git* (.git, .gitignore, .github, ...). */
-    static boolean gitFile(Path path) {
-        for (Path part : path) if (part.toString().startsWith(".git")) return true;
-        return false;
     }
 
     /**
@@ -477,6 +513,9 @@ public final class Main {
         }
         String pack = positional.get(0);
         boolean url = pack.startsWith("https://") || pack.startsWith("http://");
+        if (pack.endsWith(".mrpack") || Packwiz.is(pack, dir)) {
+            throw new EvokerException(pack + " is a modpack, not an evoker pack; make it one with: evoker import " + pack);
+        }
         var source = Pack.Source.of(url ? pack : null, url ? null : dir.resolve(pack).toString());
         if (server) {
             new ServerFolder(dir, http).install(source, flags.containsKey("--accept-eula"));
@@ -501,6 +540,10 @@ public final class Main {
     void importPack(String ref) {
         if (Files.exists(dir.resolve(Manifest.FILE))) {
             throw new EvokerException(Manifest.FILE + " already exists in " + dir + "; import starts a new pack");
+        }
+        boolean web = ref.startsWith("https://") || ref.startsWith("http://");
+        if (ref.endsWith(Manifest.FILE) || !web && Files.exists(dir.resolve(ref).resolve(Manifest.FILE))) {
+            throw new EvokerException(ref + " is already an evoker pack; install it with: evoker install " + ref);
         }
         if (Packwiz.is(ref, dir)) {
             Packwiz packwiz = Packwiz.of(http, ref, dir);

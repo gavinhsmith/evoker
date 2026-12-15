@@ -81,35 +81,136 @@ class PackTest {
     }
 
     @Test
-    void exportZipsThePackWithoutGitFiles() throws IOException {
+    void zipHoldsOnlyThePack() throws IOException {
         fabric();
         assertEquals(0, run("create", "My Pack", "fabric", "1.21.4"));
         Files.createDirectories(dir.resolve("overrides/config"));
         Files.writeString(dir.resolve("overrides/config/a.toml"), "a");
+        Files.write(dir.resolve("icon.png"), new byte[] {1});
         Files.createDirectories(dir.resolve(".git/objects"));
         Files.writeString(dir.resolve(".git/HEAD"), "ref");
-        Files.writeString(dir.resolve(".gitignore"), "x");
-        Files.createDirectories(dir.resolve(".github/workflows"));
-        Files.writeString(dir.resolve(".github/workflows/ci.yml"), "x");
         Files.writeString(dir.resolve("README.md"), "readme");
 
-        String out = Output.out(() -> assertEquals(0, run("export")));
+        String out = Output.out(() -> assertEquals(0, run("zip")));
 
         Path zip = dir.resolve("My Pack.zip");
-        assertEquals(List.of("README.md", "evoker.json", "evoker.lock", "overrides/config/a.toml"), entries(zip));
+        List<String> pack = List.of("evoker.json", "evoker.lock", "icon.png", "overrides/config/a.toml");
+        assertEquals(pack, entries(zip));
         assertTrue(out.contains("recorded the changed override files"), out);
         assertTrue(Lock.read(dir).overrideFiles().containsKey("overrides/config/a.toml"), "edited without an update");
 
         byte[] first = Files.readAllBytes(zip);
-        assertEquals(0, run("export"));
-        assertEquals(List.of("README.md", "evoker.json", "evoker.lock", "overrides/config/a.toml"), entries(zip),
-                "the zip leaves itself out");
+        assertEquals(0, run("zip"));
+        assertEquals(pack, entries(zip));
         org.junit.jupiter.api.Assertions.assertArrayEquals(first, Files.readAllBytes(zip), "same pack, same bytes");
 
-        assertEquals(0, run("export", "out/live.zip"));
+        assertEquals(0, run("zip", "out/live.zip"));
         assertTrue(Files.exists(dir.resolve("out/live.zip")));
-        String err = Output.err(() -> assertEquals(1, run("export", "pack.tar")));
-        assertTrue(err.contains("export writes a .zip"), err);
+        String err = Output.err(() -> assertEquals(1, run("zip", "pack.tar")));
+        assertTrue(err.contains("writes a .zip"), err);
+    }
+
+    private final byte[] beta = "beta".getBytes();
+
+    /** A fabric pack with modrinth:beta (both sides), an optional URL shader, a URL data pack, and overrides. */
+    private void exportablePack() throws IOException {
+        fabric();
+        api.json("/modrinth/v2/project/beta", "modrinth-project-beta.json")
+                .json("/modrinth/v2/project/BBBB", "modrinth-project-beta.json")
+                .json(FakeApi.modrinthVersions("BBBB", "1.21.4"), "modrinth-versions-beta.json",
+                        "sha512", FakeServer.hash("SHA-512", beta))
+                .bytes("/files/beta-1.jar", beta)
+                .bytes("/dl/shader.zip", "shader".getBytes())
+                .bytes("/dl/dp.zip", "dp".getBytes());
+        assertEquals(0, run("create", "My Pack", "fabric", "1.21.4"));
+        assertEquals(0, run("add", "beta"));
+        assertEquals(0, run("add", "url:shiny", api.base + "/dl/shader.zip", "--type", "shaderpack", "--optional"));
+        assertEquals(0, run("add", "url:dp", api.base + "/dl/dp.zip", "--type", "datapack"));
+        Files.createDirectories(dir.resolve("overrides/config"));
+        Files.writeString(dir.resolve("overrides/config/a.toml"), "a");
+        Files.createDirectories(dir.resolve("client-overrides"));
+        Files.writeString(dir.resolve("client-overrides/options.txt"), "o");
+    }
+
+    @Test
+    void exportMrpackWritesAModrinthPackThatImportReads() throws IOException {
+        exportablePack();
+
+        String err = Output.err(() -> assertEquals(0, run("export", "mrpack")));
+
+        assertTrue(err.contains("leaving out [url:dp]"), err);
+        Path mrpack = dir.resolve("My Pack.mrpack");
+        assertEquals(List.of("client-overrides/options.txt", "modrinth.index.json", "overrides/config/a.toml"),
+                entries(mrpack));
+        Mrpack read = Mrpack.read(mrpack);
+        assertEquals("My Pack", read.name());
+        assertEquals(new Manifest.Game("1.21.4", "fabric", "0.19.5"), read.game());
+        assertEquals(List.of(
+                new Mrpack.PackFile("mods/modrinth-BBBB.jar", FakeServer.hash("SHA-512", beta), api.base + "/files/beta-1.jar",
+                        "required", "required"),
+                new Mrpack.PackFile("shaderpacks/url-shiny.zip", FakeServer.hash("SHA-512", "shader".getBytes()),
+                        api.base + "/dl/shader.zip", "optional", "unsupported")), read.files());
+        assertEquals(2, read.overrides());
+
+        api.bytes("/files/beta-1.jar", "changed".getBytes());
+        err = Output.err(() -> assertEquals(1, run("export", "mrpack")));
+        assertTrue(err.contains("modrinth:beta: download does not match"), err);
+        assertEquals(1, run("export", "mrpack", "pack.zip"));
+    }
+
+    @Test
+    void exportPackwizWritesAPackThatImportReads() throws IOException {
+        exportablePack();
+
+        String err = Output.err(() -> assertEquals(0, run("export", "packwiz", "pw")));
+
+        assertTrue(err.contains("leaving out [client-overrides/options.txt]"), err);
+        Packwiz packwiz = Packwiz.of(null, "pw", dir);
+        Mrpack read = packwiz.read();
+        assertEquals(new Manifest.Game("1.21.4", "fabric", "0.19.5"), read.game());
+        assertEquals(List.of(
+                new Mrpack.PackFile("mods/modrinth-BBBB.jar", FakeServer.hash("SHA-512", beta), api.base + "/files/beta-1.jar",
+                        "unknown", "unknown"),
+                new Mrpack.PackFile("shaderpacks/url-shiny.zip", null, api.base + "/dl/shader.zip", "optional", "unsupported")),
+                read.files());
+        assertEquals(1, read.overrides());
+        packwiz.copyOverrides(dir.resolve("copy"));
+        assertEquals("a", Files.readString(dir.resolve("copy/overrides/config/a.toml")), "index.toml hashes check out");
+        String beta = Files.readString(dir.resolve("pw/mods/beta.pw.toml"));
+        assertTrue(beta.contains("[update.modrinth]\nmod-id = \"BBBB\""), beta);
+
+        var toml = new tools.jackson.dataformat.toml.TomlMapper();
+        String indexHash = FakeServer.hash("SHA-256", Files.readAllBytes(dir.resolve("pw/index.toml")));
+        assertEquals(indexHash, toml.readTree(dir.resolve("pw/pack.toml").toFile()).path("index").path("hash").asString());
+
+        Files.writeString(dir.resolve("pw/README.md"), "readme");
+        assertEquals(0, run("remove", "url:shiny"));
+        Output.err(() -> assertEquals(0, run("export", "packwiz", "pw")));
+        assertTrue(Files.exists(dir.resolve("pw/README.md")), "only the earlier export is replaced");
+        assertTrue(Files.notExists(dir.resolve("pw/shaderpacks/shiny.pw.toml")));
+
+        err = Output.err(() -> assertEquals(1, run("export", "packwiz", "copy")));
+        assertTrue(err.contains("isn't a packwiz pack"), err);
+    }
+
+    @Test
+    void exportRefusesPluginServers() {
+        api.json("/paper/v3/projects/paper/versions/1.21.4/builds", "paper-builds.json", "sha256", "abc");
+        assertEquals(0, run("create", "P", "paper", "1.21.4"));
+        String err = Output.err(() -> assertEquals(1, run("export", "mrpack")));
+        assertTrue(err.contains("can't run paper"), err);
+        err = Output.err(() -> assertEquals(1, run("export", "zip")));
+        assertTrue(err.contains("usage: evoker export mrpack"), err);
+    }
+
+    @Test
+    void installIsForEvokerPacksAndImportForModpacks() throws IOException {
+        String err = Output.err(() -> assertEquals(1, run("install", "pack.mrpack")));
+        assertTrue(err.contains("evoker import pack.mrpack"), err);
+        Files.createDirectories(dir.resolve("sub"));
+        Files.writeString(dir.resolve("sub/evoker.json"), "{}");
+        err = Output.err(() -> assertEquals(1, run("import", "sub")));
+        assertTrue(err.contains("evoker install sub"), err);
     }
 
     @Test

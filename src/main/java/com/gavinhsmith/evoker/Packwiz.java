@@ -6,15 +6,18 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.TreeMap;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.dataformat.toml.TomlMapper;
 
 /**
  * A packwiz pack (https://packwiz.infra.link/reference/pack-format/): pack.toml, index.toml, a .pw.toml metafile per
- * mod, and plain files (configs). Read into the same shape as a .mrpack, so import treats both alike.
+ * mod, and plain files (configs). Read into the same shape as a .mrpack, so import treats both alike; written by
+ * export.
  */
 final class Packwiz {
     private static final TomlMapper TOML = new TomlMapper();
@@ -36,7 +39,8 @@ final class Packwiz {
 
     /** Is ref a packwiz pack: a pack.toml (URL or file), or a folder with one? */
     static boolean is(String ref, Path cwd) {
-        return ref.endsWith("pack.toml") || Files.isRegularFile(cwd.resolve(ref).resolve("pack.toml"));
+        if (ref.endsWith("pack.toml")) return true;
+        return !ref.startsWith("https://") && !ref.startsWith("http://") && Files.isRegularFile(cwd.resolve(ref).resolve("pack.toml"));
     }
 
     static Packwiz of(Http http, String ref, Path cwd) {
@@ -113,6 +117,122 @@ final class Packwiz {
                 throw new EvokerException("cannot write " + target + ": " + e.getMessage(), e);
             }
         }
+    }
+
+    /**
+     * Writes the pack as a packwiz pack in out: pack.toml, index.toml, a .pw.toml per mod, resource pack and shader
+     * (with its locked hash, so nothing is downloaded), and overrides/ as plain files. packwiz's plain files have no
+     * side, so client-overrides/ and server-overrides/ are left out (warning). An earlier export in out is replaced.
+     */
+    static void write(Path pack, Manifest manifest, Lock lock, Path out) {
+        clear(out);
+        var files = new TreeMap<String, byte[]>();
+        var metafiles = new HashSet<String>();
+        for (var exported : Mrpack.exported(lock).entrySet()) {
+            String key = exported.getKey(), path = exported.getValue();
+            Lock.Entry e = lock.content().get(key);
+            String folder = path.substring(0, path.indexOf('/'));
+            String meta = folder + "/" + Resolver.ref(key) + ".pw.toml";
+            if (files.containsKey(meta)) meta = folder + "/" + Resolver.source(key) + "-" + Resolver.ref(key) + ".pw.toml";
+            int colon = e.hash().indexOf(':');
+            var toml = new StringBuilder()
+                    .append("name = ").append(quote(e.title() != null ? e.title() : Resolver.ref(key)))
+                    .append("\nfilename = ").append(quote(path.substring(folder.length() + 1)))
+                    .append("\nside = ").append(quote(e.sides().size() > 1 ? "both" : e.sides().get(0)))
+                    .append("\n\n[download]\nurl = ").append(quote(e.url()))
+                    .append("\nhash-format = ").append(quote(e.hash().substring(0, colon)))
+                    .append("\nhash = ").append(quote(e.hash().substring(colon + 1))).append('\n');
+            if (Boolean.TRUE.equals(e.optional())) {
+                toml.append("\n[option]\noptional = true\n");
+                if (e.description() != null) toml.append("description = ").append(quote(e.description())).append('\n');
+            }
+            if (key.startsWith("modrinth:")) {
+                toml.append("\n[update.modrinth]\nmod-id = ").append(quote(e.projectId()))
+                        .append("\nversion = ").append(quote(e.versionId())).append('\n');
+            }
+            files.put(meta, toml.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            metafiles.add(meta);
+        }
+        var sided = new ArrayList<String>();
+        for (String p : lock.overrideFiles().keySet()) {
+            if (p.startsWith("overrides/")) files.put(p.substring("overrides/".length()), Main.read(Overrides.inside(pack, p)));
+            else sided.add(p);
+        }
+        if (!sided.isEmpty()) {
+            Main.warn("leaving out " + sided + ": packwiz files have no side; move them to overrides/ to include them");
+        }
+
+        var index = new StringBuilder("hash-format = \"sha256\"\n");
+        files.forEach((path, data) -> {
+            index.append("\n[[files]]\nfile = ").append(quote(path)).append("\nhash = ").append(quote(hex("sha256", data)));
+            index.append(metafiles.contains(path) ? "\nmetafile = true\n" : "\n");
+        });
+        byte[] indexData = index.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var packToml = new StringBuilder()
+                .append("name = ").append(quote(manifest.name()))
+                .append("\nversion = ").append(quote(Mrpack.versionId(pack)))
+                .append("\npack-format = \"packwiz:1.1.0\"\n\n[index]\nfile = \"index.toml\"\nhash-format = \"sha256\"")
+                .append("\nhash = ").append(quote(hex("sha256", indexData)))
+                .append("\n\n[versions]\nminecraft = ").append(quote(lock.game().version())).append('\n');
+        String loader = Mrpack.loaderKey(lock.game().loader(), true);
+        if (loader != null) packToml.append(loader).append(" = ").append(quote(lock.game().build())).append('\n');
+        files.put("index.toml", indexData);
+        files.put("pack.toml", packToml.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        try {
+            for (var f : files.entrySet()) {
+                Path target = Overrides.inside(out, f.getKey());
+                Files.createDirectories(target.getParent());
+                Files.write(target, f.getValue());
+            }
+        } catch (IOException e) {
+            throw new EvokerException("cannot write " + out + ": " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Makes out ready for an export: missing, empty, or an earlier packwiz pack, whose indexed files, index.toml and
+     * pack.toml are deleted. Anything else in it (a README, .git) stays. Refuses a folder that holds something else.
+     */
+    private static void clear(Path out) {
+        try {
+            if (!Files.exists(out)) return;
+            if (!Files.exists(out.resolve("pack.toml"))) {
+                try (var list = Files.list(out)) {
+                    if (list.findAny().isPresent()) {
+                        throw new EvokerException(out + " isn't empty and isn't a packwiz pack; export into another folder");
+                    }
+                }
+                return;
+            }
+            Packwiz old = new Packwiz(null, null, out);
+            for (JsonNode f : old.toml(old.toml("pack.toml").path("index").path("file").asString("index.toml")).path("files")) {
+                Files.deleteIfExists(Overrides.inside(out, f.path("file").asString()));
+            }
+            Files.deleteIfExists(out.resolve("index.toml"));
+            Files.deleteIfExists(out.resolve("pack.toml"));
+        } catch (IOException e) {
+            throw new EvokerException("cannot clear " + out + ": " + e.getMessage(), e);
+        }
+    }
+
+    /** A TOML basic string. */
+    private static String quote(String s) {
+        var out = new StringBuilder("\"");
+        for (char c : s.toCharArray()) {
+            switch (c) {
+                case '"' -> out.append("\\\"");
+                case '\\' -> out.append("\\\\");
+                case '\n' -> out.append("\\n");
+                case '\r' -> out.append("\\r");
+                case '\t' -> out.append("\\t");
+                default -> {
+                    if (c < 0x20) out.append(String.format("\\u%04x", (int) c));
+                    else out.append(c);
+                }
+            }
+        }
+        return out.append('"').toString();
     }
 
     private JsonNode toml(String path) {

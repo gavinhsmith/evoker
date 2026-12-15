@@ -237,4 +237,10 @@ class ImportTest {
 
         assertTrue(err.contains("already exists"), err);
     }
+
+    @Test
+    void onlyAPackTomlUrlIsAPackwizUrl() {
+        assertTrue(Packwiz.is("https://example.com/wiz/pack.toml", dir));
+        assertEquals(false, Packwiz.is("https://example.com/pack.mrpack", dir), "a URL is never read as a path");
+    }
 }

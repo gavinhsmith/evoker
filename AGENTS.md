@@ -23,7 +23,7 @@ evoker is a Java 21 CLI package manager for Minecraft. A pack is `evoker.json` (
 
 - `Main`: CLI entry; a `switch` on the command, no CLI library. Also the pack commands and `lock()`: resolving a pack into its lock (online only for what the lock doesn't already satisfy)
 - `Manifest`, `Lock`: `evoker.json` / `evoker.lock` records and JSON IO (`Json` holds the one mapper)
-- `Source` + `Modrinth`, `Hangar`, `UrlSource`: content providers; `Mrpack` / `Packwiz`: reading .mrpack files and packwiz packs for `import`
+- `Source` + `Modrinth`, `Hangar`, `UrlSource`: content providers; `Mrpack` / `Packwiz`: .mrpack files and packwiz packs, read for `import` and written for `export`
 - `Server`: per-loader build resolution, installers (quilt, neoforge, spigot) and launch command
 - `Resolver`: recursive dependency resolution, conflicts, pruning, keep-locked-on-failure, and each entry's sides
 - `Pack`: fetching a published pack (URL or local folder, or a .zip of either: hash / ETag checked so an unchanged zip isn't unpacked again) for servers and clients
