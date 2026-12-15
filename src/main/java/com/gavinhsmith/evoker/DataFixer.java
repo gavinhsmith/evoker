@@ -43,8 +43,6 @@ final class DataFixer {
     /** The evoker version that introduced each format: SINCE.get(n) for format n. Add one with every fixer. */
     static final List<String> SINCE = List.of("0.6.0", "0.7.0");
 
-    static final String DOWNLOAD = "https://github.com/gavinhsmith/evoker/releases/latest";
-
     /** Packs already warned about in this run, by folder or URL. */
     private static final Set<String> warned = new HashSet<>();
 
@@ -61,7 +59,7 @@ final class DataFixer {
         int format = object.path("format").asInt(0);
         if (format > FORMAT) {
             throw new EvokerException(where + " was written by a newer evoker (format " + format + "; evoker " + Main.VERSION
-                    + " reads up to " + FORMAT + "). Download the newest evoker: " + DOWNLOAD);
+                    + " reads up to " + FORMAT + "). Download the newest evoker: " + SelfUpdate.DOWNLOAD);
         }
         ObjectNode fixed = object.deepCopy();
         for (int n = format; n < FORMAT; n++) FIXERS.get(n).accept(name, fixed);

@@ -105,7 +105,7 @@ class DataFixerTest {
         var e = assertThrows(EvokerException.class, () -> Manifest.of(Json.MAPPER.readTree("{ \"format\": 999 }"),
                 "https://example.com/pack/evoker.json"));
         assertTrue(e.getMessage().contains("https://example.com/pack/evoker.json was written by a newer evoker"), e.getMessage());
-        assertTrue(e.getMessage().contains(DataFixer.DOWNLOAD), e.getMessage());
+        assertTrue(e.getMessage().contains(SelfUpdate.DOWNLOAD), e.getMessage());
     }
 
     @Test
