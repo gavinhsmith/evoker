@@ -42,6 +42,7 @@ public final class Main {
                                      move to a game version (default: newest) and everything to its newest version
               upgrade list [game_version] [--output=text|json]
                                      show what upgrade would change
+              export [file.zip]      zip the pack folder (without git files) to install or publish
               import <pack>          start a pack from a modpack: .mrpack (file, URL, Modrinth slug) or packwiz (pack.toml or its folder)
 
             server commands (in the server folder):
@@ -125,6 +126,7 @@ public final class Main {
                     List<String> versions = list ? rest.subList(1, rest.size()) : rest;
                     main.upgrade(versions.isEmpty() ? null : versions.get(0), pinned, list, output);
                 }
+                case "export" -> main.export(rest.isEmpty() ? null : rest.get(0));
                 case "import" -> main.importPack(arg(rest, 0, "import <file.mrpack | url | modrinth-slug | pack.toml>"));
                 case "install" -> main.install(rest, flags);
                 case "server" -> {
@@ -404,6 +406,58 @@ public final class Main {
         if (console == null) return false;
         String answer = console.readLine("%s [y/N] ", question);
         return answer != null && answer.trim().toLowerCase().startsWith("y");
+    }
+
+    /**
+     * export [file.zip]: the pack folder as a zip for install --local or a zip URL. Leaves out git files (.git,
+     * .gitignore, .github, ...) and the zip itself; the same pack always makes the same bytes.
+     */
+    void export(String file) {
+        Manifest manifest = Manifest.read(dir);
+        if (!Files.exists(dir.resolve(Lock.FILE))) throw new EvokerException("no " + Lock.FILE + " in " + dir + " (run evoker update)");
+        Lock lock = Lock.read(dir);
+        if (!lock.overrideFiles().equals(Overrides.scan(dir))) {
+            new Lock(lock.lockVersion(), lock.game(), lock.server(), lock.content(), Overrides.scan(dir)).write(dir);
+            log("recorded the changed override files in " + Lock.FILE);
+        }
+        Path zip = dir.resolve(file != null ? file : manifest.name().replaceAll("[\\\\/:*?\"<>|]", "-") + ".zip")
+                .toAbsolutePath().normalize();
+        if (!zip.getFileName().toString().endsWith(".zip")) throw new EvokerException("export writes a .zip, not " + zip);
+        Path root = dir.toAbsolutePath().normalize();
+        List<Path> files;
+        try (var walk = Files.walk(root)) {
+            files = walk.filter(Files::isRegularFile).filter(f -> !f.equals(zip))
+                    .filter(f -> !gitFile(root.relativize(f)))
+                    .sorted(java.util.Comparator.comparing(f -> entryName(root, f))).toList();
+        } catch (IOException e) {
+            throw new EvokerException("cannot read " + dir + ": " + e.getMessage(), e);
+        }
+        try {
+            Files.createDirectories(zip.getParent());
+        } catch (IOException e) {
+            throw new EvokerException("cannot create " + zip.getParent() + ": " + e.getMessage(), e);
+        }
+        try (var out = new java.util.zip.ZipOutputStream(Files.newOutputStream(zip))) {
+            for (Path f : files) {
+                var entry = new java.util.zip.ZipEntry(entryName(root, f));
+                entry.setTimeLocal(java.time.LocalDateTime.of(2000, 1, 1, 0, 0)); // fixed: same pack, same hash
+                out.putNextEntry(entry);
+                Files.copy(f, out);
+            }
+        } catch (IOException e) {
+            throw new EvokerException("cannot write " + zip + ": " + e.getMessage(), e);
+        }
+        log("exported " + manifest.name() + " to " + zip + " (" + files.size() + " files)");
+    }
+
+    private static String entryName(Path root, Path file) {
+        return root.relativize(file).toString().replace('\\', '/');
+    }
+
+    /** A path that is git's or a git host's: any part named .git* (.git, .gitignore, .github, ...). */
+    static boolean gitFile(Path path) {
+        for (Path part : path) if (part.toString().startsWith(".git")) return true;
+        return false;
     }
 
     /** install [client|server] <pack-url> | --local <path> [--accept-eula]: a Prism instance, or a server here. */

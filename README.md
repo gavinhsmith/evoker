@@ -102,6 +102,7 @@ and launch the new instance from Prism.
 | `evoker list [type] [--output=json]` | Show versions, pins, sides and dependencies |
 | `evoker update [name \| list]` | Move `latest` entries to their newest versions |
 | `evoker upgrade [version \| list]` | Move the pack to a new game version |
+| `evoker export [file.zip]` | Zip the pack (without git files) to install or publish |
 | `evoker import <modpack>` | Start a pack from a Modrinth modpack or a packwiz pack |
 
 | Server (in the server folder) | |
