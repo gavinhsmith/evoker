@@ -67,7 +67,7 @@ class UpdateTest {
         betaVersions("1.21.4", "1.0", "2.0");
         String lock = Files.readString(dir.resolve(Lock.FILE));
 
-        String out = Output.out(() -> assertEquals(0, run("update", "list", "--output=json")));
+        String out = Output.out(() -> assertEquals(0, run("update", "--dry-run", "--output=json")));
         var change = Json.MAPPER.readTree(out).path("content").get(0);
         assertEquals("updated", change.path("change").asString());
         assertEquals("1.0", change.path("from").asString());
@@ -88,6 +88,11 @@ class UpdateTest {
 
         assertEquals(0, run("update"));
         assertEquals("1.0", locked());
+
+        String out = Output.out(() -> assertEquals(0, run("update", "beta", "--dry-run")));
+        assertTrue(out.contains("1.0 -> 2.0"), out);
+        assertEquals("1.0", locked());
+        assertEquals("1.0", wanted());
 
         assertEquals(0, run("update", "beta"));
         assertEquals("2.0", locked());
@@ -131,8 +136,8 @@ class UpdateTest {
         betaVersions("1.21.4", "1.0", "2.0");
         String manifest = Files.readString(dir.resolve(Manifest.FILE)), lock = Files.readString(dir.resolve(Lock.FILE));
 
-        String all = Output.out(() -> assertEquals(0, run("upgrade", "list", "1.21.4", "--output=json")));
-        String keep = Output.out(() -> assertEquals(0, run("upgrade", "list", "1.21.4", "--keep-pinned", "--output", "json")));
+        String all = Output.out(() -> assertEquals(0, run("upgrade", "1.21.4", "--dry-run", "--output=json")));
+        String keep = Output.out(() -> assertEquals(0, run("upgrade", "1.21.4", "--dry-run", "--keep-pinned", "--output", "json")));
 
         var upgraded = Json.MAPPER.readTree(all).path("content").get(0);
         assertEquals("updated", upgraded.path("change").asString());
@@ -176,7 +181,7 @@ class UpdateTest {
     void onlyUpdateAcceptsAChangedUrlFile() {
         betaVersions("1.21.4", "1.0");
         api.bytes("/dl/geyser.jar", "v1".getBytes());
-        assertEquals(0, run("url", "geyser", api.base + "/dl/geyser.jar", "plugin"));
+        assertEquals(0, run("add", "url:geyser", api.base + "/dl/geyser.jar", "--type", "plugin"));
         String v1 = Lock.read(dir).content().get("url:geyser").hash();
 
         api.bytes("/dl/geyser.jar", "v2".getBytes());

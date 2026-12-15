@@ -32,7 +32,7 @@ In an empty folder:
 evoker create "My Pack" fabric 1.21.4 --git
 ```
 
-This writes [`evoker.json`](evoker-json) and [`evoker.lock`](evoker-lock). The side (`client`, `server` or `both`) defaults to `both` for mod loaders and `server` for Paper, Purpur and Spigot; give it after the game version to choose. `--git` also runs `git init`. Add an `icon.png` if you like.
+This writes [`evoker.json`](evoker-json) and [`evoker.lock`](evoker-lock). The side (`client`, `server` or `both`) defaults to `both` for mod loaders and `server` for Paper, Purpur and Spigot; choose with `--side`. `--git` also runs `git init`. Add an `icon.png` if you like.
 
 Add content:
 
@@ -46,7 +46,7 @@ evoker list
 
 Nothing is installed in the pack folder: `add` only resolves versions and dependencies into `evoker.lock`. See [Content Sources](Content-Sources).
 
-Keep it current with `evoker update` (newest versions for this game version) and `evoker upgrade` (a new game version). Both have a `list` form that only shows what would change.
+Keep it current with `evoker update` (newest versions for this game version) and `evoker upgrade` (a new game version). Both take `--dry-run` to only show what would change.
 
 ## 3. Publish it
 
@@ -56,7 +56,7 @@ Commit `evoker.json`, `evoker.lock` and the icon, and push to GitHub (or put the
 https://raw.githubusercontent.com/<you>/<pack>/main/
 ```
 
-Or run `evoker export` and put the zip anywhere: its URL works as the pack URL (e.g. `https://example.com/my-pack.zip`), and `--local my-pack.zip` installs it from disk.
+Or run `evoker export` and put the zip anywhere: its URL works as the pack URL (e.g. `https://example.com/my-pack.zip`), and `evoker install my-pack.zip` installs it from disk.
 
 Every `update` / `upgrade` you push reaches servers on their next `server start`, and players on their next launch.
 
@@ -65,14 +65,14 @@ Every `update` / `upgrade` you push reaches servers on their next `server start`
 In an empty folder on the server:
 
 ```sh
-evoker install server https://raw.githubusercontent.com/<you>/<pack>/main/
+evoker server install https://raw.githubusercontent.com/<you>/<pack>/main/
 evoker config jvmArgs '["-Xmx4G"]'
 evoker server start
 ```
 
-`install server` asks you to accept the Minecraft EULA. `server start` checks the pack for updates, then runs the server; type `stop` to shut it down. `server.properties` and the server's configs are yours to edit; evoker leaves them alone. See [Servers](Servers).
+`server install` asks you to accept the Minecraft EULA. `server start` checks the pack for updates, then runs the server; type `stop` to shut it down. `server.properties` and the server's configs are yours to edit; evoker leaves them alone. See [Servers](Servers).
 
-While writing a pack, test it with `evoker install server --local <pack folder>`.
+While writing a pack, test it with `evoker server install <pack folder>`.
 
 ## 5. Play
 
