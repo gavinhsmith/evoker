@@ -55,6 +55,7 @@ See [Servers](Servers).
 | Command | What it does |
 |---|---|
 | `config [path] [value]` | Shows or changes how evoker behaves. See [Configuration](Configuration). |
+| `self-update [--dry-run]` | Updates evoker to the newest [release](https://github.com/gavinhsmith/evoker/releases/latest), checking the download against the sha256 GitHub publishes. `--dry-run` only says whether there is one. On Windows, where a running `evoker.jar` can't be replaced, the new one takes its place as soon as the command exits (stop evoker servers running from it first). Development builds can't update themselves. |
 | `version` | Prints the evoker version. |
 | `help` | Prints the command list. |
 

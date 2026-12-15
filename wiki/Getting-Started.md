@@ -20,7 +20,7 @@ irm https://raw.githubusercontent.com/gavinhsmith/evoker/main/install.ps1 | iex
 
 This installs to `%LOCALAPPDATA%\evoker` (or `$env:EVOKER_DIR`) and adds it to your user `PATH`; open a new terminal afterwards. Set `$env:EVOKER_NO_MODIFY_PATH = 1` to leave `PATH` alone.
 
-Both scripts install the latest release; set `EVOKER_VERSION` (e.g. `v0.1.0`) for a specific one. Re-run them to update evoker. The launcher uses `JAVA_HOME` if it is set, otherwise `java` from your `PATH`.
+Both scripts install the latest release; set `EVOKER_VERSION` (e.g. `v0.1.0`) for a specific one. To update evoker later, run `evoker self-update` (or re-run the script). The launcher uses `JAVA_HOME` if it is set, otherwise `java` from your `PATH`.
 
 **By hand:** download `evoker.jar` from the [latest release](https://github.com/gavinhsmith/evoker/releases/latest) and use `java -jar evoker.jar <command>` wherever these pages say `evoker <command>`.
 
