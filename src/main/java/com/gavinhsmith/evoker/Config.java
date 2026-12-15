@@ -27,6 +27,7 @@ final class Config {
         this.file = file;
         this.defaults = defaults;
         this.scope = scope;
+        DataFixer.upgrade(file.getParent());
     }
 
     static Config server(Path dir) {
@@ -92,7 +93,7 @@ final class Config {
         }
         ObjectNode stored = stored();
         stored.set(key, value);
-        Json.write(file, stored);
+        DataFixer.write(file, stored);
     }
 
     /** Which settings these are and where they are stored, e.g. "# server settings: /srv/mc/.evoker/config.json". */

@@ -20,7 +20,7 @@ irm https://raw.githubusercontent.com/gavinhsmith/evoker/main/install.ps1 | iex
 
 This installs to `%LOCALAPPDATA%\evoker` (or `$env:EVOKER_DIR`) and adds it to your user `PATH`; open a new terminal afterwards. Set `$env:EVOKER_NO_MODIFY_PATH = 1` to leave `PATH` alone.
 
-Both scripts install the latest release; set `EVOKER_VERSION` (e.g. `v0.1.0`) for a specific one. Re-run them to update evoker. The launcher uses `JAVA_HOME` if it is set, otherwise `java` from your `PATH`.
+Both scripts install the latest release; set `EVOKER_VERSION` (e.g. `v0.1.0`) for a specific one. To update evoker later, run `evoker self-update` (or re-run the script). The launcher uses `JAVA_HOME` if it is set, otherwise `java` from your `PATH`.
 
 **By hand:** download `evoker.jar` from the [latest release](https://github.com/gavinhsmith/evoker/releases/latest) and use `java -jar evoker.jar <command>` wherever these pages say `evoker <command>`.
 
@@ -57,6 +57,17 @@ https://raw.githubusercontent.com/<you>/<pack>/main/
 ```
 
 Or run `evoker zip` and put the zip anywhere: its URL works as the pack URL (e.g. `https://example.com/my-pack.zip`), and `evoker install my-pack.zip` installs it from disk.
+
+### Hosting it yourself
+
+To skip GitHub (on a home network, or the machine that runs the server), host the pack folder directly:
+
+```sh
+evoker serve                 # http://localhost:8080/ ; Ctrl+C to stop
+evoker serve --port 9000
+```
+
+It prints the pack URL to use from other computers (`http://<this computer>:8080/`). Open the port in the firewall for them. evoker serves only the pack: `evoker.json`, `evoker.lock`, the icon and the override files listed in the lock, read from disk on every request, so commands you run while it's up are live straight away. It's plain HTTP with no TLS: use it on networks you trust, and put a real web server in front of it for anything public.
 
 Every `update` / `upgrade` you push reaches servers on their next `server start`, and players on their next launch.
 

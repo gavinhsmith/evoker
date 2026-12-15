@@ -49,6 +49,7 @@ final class PrismInstance {
                 ? dir.resolve(".minecraft") : dir.resolve("minecraft");
         this.state = dir.resolve(STATE);
         this.http = http;
+        DataFixer.upgrade(state);
     }
 
     /** The user's instanceDir setting, or Prism's own settings in its usual data folder. */
@@ -114,7 +115,7 @@ final class PrismInstance {
             write(folders.icons().resolve(iconKey + "." + icon.extension()), icon.data());
         }
         instance.create(name, pack.lock().game(), iconKey);
-        Json.write(instance.state.resolve("source.json"), source);
+        DataFixer.write(instance.state.resolve("source.json"), source);
         instance.apply(pack, instance.ask(pack, Set.of(), Set.of()));
         Main.log("installed " + name + " as a Prism instance (" + dir + "); open Prism Launcher and launch it");
     }
@@ -300,7 +301,7 @@ final class PrismInstance {
         lock.content().forEach((key, e) -> {
             if (e.sides() != null && e.sides().contains("client")) content.put(key, e);
         });
-        return new Lock(lock.lockVersion(), lock.game(), lock.server(), content);
+        return new Lock(lock.game(), lock.server(), content);
     }
 
     /** Prism's component for a loader; plugin-server packs and vanilla have none (a vanilla client). */
@@ -391,8 +392,8 @@ final class PrismInstance {
         }
         Map<String, String> overrides = Overrides.apply(game, "client", lock.overrideFiles(),
                 before == null ? Map.of() : before.overrides(), source(), http);
-        Json.write(state.resolve("installed.json"), new Installed(List.copyOf(files), overrides));
-        Json.write(state.resolve("options.json"), new Options(List.copyOf(chosen)));
+        DataFixer.write(state.resolve("installed.json"), new Installed(List.copyOf(files), overrides));
+        DataFixer.write(state.resolve("options.json"), new Options(List.copyOf(chosen)));
         pack.manifest().write(state);
         lock.write(state);
         Pack.saveZip(http, source(), state);

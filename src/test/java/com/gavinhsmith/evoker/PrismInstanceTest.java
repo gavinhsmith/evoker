@@ -68,7 +68,7 @@ class PrismInstanceTest {
 
     private void writePack(String name, String side) {
         new Manifest(name, side, new Manifest.Game("1.21.4", "fabric", null), wanted).write(pack());
-        new Lock(Lock.VERSION, new Lock.Game("1.21.4", "fabric", "0.19.5"), null, content, Overrides.scan(pack())).write(pack());
+        new Lock(new Lock.Game("1.21.4", "fabric", "0.19.5"), null, content, Overrides.scan(pack())).write(pack());
     }
 
     /** sodium (client), lithium (server), iris (optional, needs irislib), a resource pack, a shader, a data pack. */
@@ -166,7 +166,7 @@ class PrismInstanceTest {
 
         Files.writeString(pack().resolve("overrides/config/a.toml"), "v2");
         entry("modrinth:lambdynamiclights", "mod", "client", null);
-        new Lock(Lock.VERSION, new Lock.Game("1.21.4", "fabric", "0.19.5"), null, content, Overrides.scan(pack())).write(pack());
+        new Lock(new Lock.Game("1.21.4", "fabric", "0.19.5"), null, content, Overrides.scan(pack())).write(pack());
         writePack("My Pack", "both");
         zipPack();
 
@@ -340,7 +340,7 @@ class PrismInstanceTest {
                   {"uid": "custom.agent", "version": "1"}
                 ], "formatVersion": 1}
                 """);
-        new Lock(Lock.VERSION, new Lock.Game("1.21.5", "fabric", "0.20.0"), null, content).write(pack());
+        new Lock(new Lock.Game("1.21.5", "fabric", "0.20.0"), null, content).write(pack());
 
         String out = Output.out(() -> assertEquals(1, update()));
 
@@ -361,7 +361,7 @@ class PrismInstanceTest {
     @Test
     void aDifferentLoaderReplacesTheOldOne() throws IOException {
         installFabricPack();
-        new Lock(Lock.VERSION, new Lock.Game("1.21.4", "quilt", "0.29.2"), null, content).write(pack());
+        new Lock(new Lock.Game("1.21.4", "quilt", "0.29.2"), null, content).write(pack());
 
         Output.out(() -> assertEquals(1, update()));
 

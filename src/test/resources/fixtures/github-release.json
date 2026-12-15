@@ -1,0 +1,13 @@
+{
+  "tag_name": "{tag}",
+  "name": "{tag}",
+  "prerelease": false,
+  "assets": [
+    {
+      "name": "evoker.jar",
+      "content_type": "application/java-archive",
+      "digest": "{digest}",
+      "browser_download_url": "{base}/dl/evoker.jar"
+    }
+  ]
+}

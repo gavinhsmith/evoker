@@ -26,12 +26,15 @@ evoker is a Java 21 CLI package manager for Minecraft. A pack is `evoker.json` (
 - `Source` + `Modrinth`, `Hangar`, `UrlSource`: content providers; `Mrpack` / `Packwiz`: .mrpack files and packwiz packs, read for `import` and written for `export`
 - `Server`: per-loader build resolution, installers (quilt, neoforge, spigot) and launch command
 - `Resolver`: recursive dependency resolution, conflicts, pruning, keep-locked-on-failure, and each entry's sides
+- `PackServer`: `evoker serve`, a plain-HTTP server (JDK `com.sun.net.httpserver`) for one pack folder
 - `Pack`: fetching a published pack (URL or local folder, or a .zip of either: hash / ETag checked so an unchanged zip isn't unpacked again) for servers and clients
 - `ServerFolder`: `server install` / `sync` / `start` / `command`, and the `.evoker/` state of a server folder
 - `PrismInstance`: `install <pack>` as a Prism Launcher instance, client content, optional choices (`client options`), and `client sync` (Prism's pre-launch hook)
 - `Overrides`: a pack's override folders (configs): scanning them into the lock, installing them without overwriting files someone changed
 - `Dialogs`: the Swing windows shown when Prism runs evoker before a launch (no console there): optional choices and update messages
+- `SelfUpdate`: `evoker self-update`, replacing the running jar with the newest GitHub release (on Windows, after exit)
 - `Installer`: file placement, lock-hash checks, `server.properties` / `eula.txt`
+- `DataFixer`: the shared `format` number of evoker's own files, the fixers from 0.6.0's formats onward, warning about old packs (`evoker migrate`), and upgrading evoker's own state
 - `Config`: `evoker config`, evoker's own settings (a server's `.evoker/config.json`, or the user's)
 - `install.sh` / `install.ps1` (repo root): one-command installers; CI runs both against the built jar
 - `Http`: JSON GETs and hashed downloads; `Apis`: every upstream base URL; `EvokerException`: user-facing errors
@@ -39,6 +42,8 @@ evoker is a Java 21 CLI package manager for Minecraft. A pack is `evoker.json` (
 Tests live in `src/test/java/com/gavinhsmith/evoker/`. `FakeApi` serves fixtures over a local HTTP server; `FakeServer` / `FakeInstaller` are built into jars at test time so the real process launching is exercised.
 
 ## Behavior rules worth knowing
+
+- Changing the shape of any file evoker writes (`evoker.json`, `evoker.lock`, `.evoker/*.json`, `config.json`) means adding a fixer to `DataFixer.FIXERS` (with a test that the old shape reads), the version to `DataFixer.SINCE`, and a row in `wiki/Formats.md`. Never break an old file silently.
 
 - Pack commands never install anything; they resolve into `evoker.lock` (hashes come from upstream, or a one-off temp download).
 - If something can't be resolved but is locked, keep the locked version and warn (`update` / `upgrade` never fail on content; `upgrade` does fail without a loader build).

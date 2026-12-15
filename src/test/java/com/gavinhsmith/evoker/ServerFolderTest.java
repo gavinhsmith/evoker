@@ -50,7 +50,7 @@ class ServerFolderTest {
     /** Writes the pack (side, loader, its server download) with the entries in content. */
     private void writePack(String side, String loader, String build, String serverUrl, String serverHash) {
         new Manifest("Test Pack", side, new Manifest.Game("1.21.4", loader, null), null).write(pack());
-        new Lock(Lock.VERSION, new Lock.Game("1.21.4", loader, build), new Lock.Server(serverUrl, serverHash), content,
+        new Lock(new Lock.Game("1.21.4", loader, build), new Lock.Server(serverUrl, serverHash), content,
                 Overrides.scan(pack())).write(pack());
     }
 

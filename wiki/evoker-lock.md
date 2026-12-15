@@ -6,7 +6,7 @@ Authoring commands (`add`, `update`, `upgrade`, ...) resolve and write the lock 
 
 ```json
 {
-  "lockVersion": 2,
+  "format": 1,
   "game": { "version": "1.21.4", "loader": "fabric", "build": "0.16.10" },
   "server": {
     "url": "https://meta.fabricmc.net/v2/versions/loader/1.21.4/0.16.10/1.0.1/server/jar",
@@ -72,6 +72,6 @@ The pack's [override files](Overrides): pack path (e.g. `overrides/config/sodium
 
 A download that doesn't match `hash` is **never installed**: the file at that URL changed after it was locked. evoker keeps whatever is there, warns, and carries on. For a `url` entry, the pack author's `evoker update` accepts the new file.
 
-## `lockVersion`
+## `format`
 
-The lock format version: `2` for packs. An evoker that finds a newer `lockVersion` than it understands refuses to use the lock. Version `1` locks (evoker 0.3 and older) aren't read; start the pack again with `evoker create`.
+The file format version, shared by every file evoker writes. See [Formats](Formats). Locks from evoker 0.6.0 have `"lockVersion": 2` instead; they still work, with a warning, and `evoker migrate` updates them. Older locks (`lockVersion` `1`, evoker 0.3 and older) aren't read; start the pack again with `evoker create`.

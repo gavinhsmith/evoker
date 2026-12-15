@@ -18,6 +18,8 @@ Pack commands only change `evoker.json` and `evoker.lock`. They resolve versions
 | `update [name] [--dry-run]` | Moves `latest` entries (and the build, if `latest`) to their newest versions for the current game version. Pinned entries stay. With a name, updates only that entry, moving its pin if it has one. Re-downloads `url` entries to accept changed files. `--dry-run` prints what would change (`name: old -> new`), changing nothing. |
 | `upgrade [game_version] [--dry-run]` | Moves the pack to `game_version` (default: the newest release) and everything to its newest version for it. If there are pinned entries, asks whether to upgrade them too (`--pinned` / `--keep-pinned` answer without asking). `--dry-run` prints what would change, changing nothing: pinned entries are included as if upgraded, and marked; with `--keep-pinned` they show as `kept`. |
 | `zip [file.zip]` | Zips the pack (default: `<pack name>.zip` here) to install from disk or publish as a [zip URL](#pack-urls): `evoker.json`, `evoker.lock`, the icon and the [override](Overrides) files, nothing else. First records any changed override files in `evoker.lock`. The same pack always makes the same zip, so zipping an unchanged pack again doesn't make clients and servers update. |
+| `migrate` | Rewrites `evoker.json` and `evoker.lock` from an older evoker's format in the current one. Servers and players then need this evoker or newer to read the published pack. See [Formats](Formats). |
+| `serve [--port <port>]` | Hosts the pack over plain HTTP until Ctrl+C (default port `8080`), so `http://<this computer>:<port>/` is a [pack URL](#pack-urls). See [Hosting a pack](Getting-Started#hosting-it-yourself). |
 | `export mrpack [file.mrpack]` / `export packwiz [folder]` | Writes the pack as a Modrinth modpack (default: `<pack name>.mrpack`) or a packwiz pack (default: `packwiz/`), for other launchers and tools. See [Exporting](Content-Sources#exporting). |
 | `import <pack.mrpack \| url \| modrinth-slug \| pack.toml>` | Writes a new pack from a Modrinth modpack or a packwiz pack. See [Content Sources](Content-Sources#modpacks-mrpack). Evoker packs aren't imported but installed; modpacks aren't installed but imported. |
 
@@ -55,6 +57,7 @@ See [Servers](Servers).
 | Command | What it does |
 |---|---|
 | `config [path] [value]` | Shows or changes how evoker behaves. See [Configuration](Configuration). |
+| `self-update [--dry-run]` | Updates evoker to the newest [release](https://github.com/gavinhsmith/evoker/releases/latest), checking the download against the sha256 GitHub publishes. `--dry-run` only says whether there is one. On Windows, where a running `evoker.jar` can't be replaced, the new one takes its place as soon as the command exits (stop evoker servers running from it first). Development builds can't update themselves. |
 | `version` | Prints the evoker version. |
 | `help` | Prints the command list. |
 

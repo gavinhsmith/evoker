@@ -46,4 +46,14 @@ class LiveTest {
         assertEquals("plugin", modrinth.resolve("luckperms", Manifest.Content.of("latest"), null, paper).entry().type());
         assertEquals("resourcepack", modrinth.resolve("faithful-32x", Manifest.Content.of("latest"), null, paper).entry().type());
     }
+
+    @Test
+    void githubPublishesTheNewestEvokerJar() {
+        var release = new Http().json(Apis.DEFAULT.github() + SelfUpdate.RELEASE);
+        assertTrue(release.path("tag_name").asString().matches("v\\d+\\.\\d+\\.\\d+"), release.path("tag_name").asString());
+        var jar = release.path("assets").valueStream().filter(a -> a.path("name").asString().equals("evoker.jar")).findFirst();
+        assertTrue(jar.isPresent(), "no evoker.jar asset");
+        assertTrue(jar.get().path("browser_download_url").asString().startsWith("https://"));
+        assertTrue(jar.get().path("digest").asString().startsWith("sha256:"), "GitHub's digest field");
+    }
 }

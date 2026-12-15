@@ -1,0 +1,38 @@
+# Formats
+
+Every file evoker writes for itself starts with a `format` number:
+
+- a pack's `evoker.json` and `evoker.lock`,
+- the `.evoker/` folder of a server or a Prism instance (`config.json`, `source.json`, `installed.json`, `options.json`, `pack-zip.json`, and its copy of the pack),
+- your user `config.json`.
+
+The number is shared: it goes up by one whenever any of these files changes shape. A file without one is in evoker 0.6.0's format (`0`). The current format is `1`.
+
+## An older pack
+
+A pack in an older format still works: evoker reads it and brings it up to date in memory. It warns once per pack, naming the evoker version whose format the pack is in:
+
+```
+evoker: warning: the pack in /home/me/my-pack/ is in evoker 0.6.0's format; update it to evoker 0.7.0's by running evoker migrate in that folder
+```
+
+On a server or a player's computer, a pack fetched from a URL says that its author can run `evoker migrate`. Nothing is rewritten until someone runs it.
+
+**`evoker migrate`**, in the pack folder, rewrites `evoker.json` and `evoker.lock` in the current format. Then publish them as usual. Once it's published, **servers and players need an evoker at least as new to read the pack**. evoker 0.6.0, in particular, reports a migrated lock as "from evoker 0.3 or older". Any pack command that changes `evoker.json` or `evoker.lock` writes it in the current format too.
+
+evoker's own files are upgraded without asking, the first time a new evoker opens them: a server's or a Prism instance's `.evoker/` folder, and your user config. Older evokers can't read them afterwards.
+
+## A newer pack
+
+A file with a higher `format` than this evoker knows was written by a newer evoker, and is refused:
+
+```
+error: https://example.com/pack/evoker.lock was written by a newer evoker (format 2; evoker 0.7.0 reads up to 1). Download the newest evoker: https://github.com/gavinhsmith/evoker/releases/latest
+```
+
+Update evoker from that page, or re-run the [install script](Getting-Started#1-install). `server start` and Prism launches still go ahead with what's installed, with this as a warning.
+
+| Format | Since | Change |
+|---|---|---|
+| `0` | 0.6.0 | No `format` field; `evoker.lock` has `"lockVersion": 2`. |
+| `1` | 0.7.0 | `format` in every file; `lockVersion` removed. |

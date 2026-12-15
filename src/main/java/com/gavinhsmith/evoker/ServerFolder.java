@@ -36,6 +36,7 @@ final class ServerFolder {
         this.state = dir.resolve(STATE);
         this.http = http;
         this.installer = new Installer(dir, http);
+        DataFixer.upgrade(state);
     }
 
     /** server install: the pack's server and server-side content into this folder, then the EULA question. */
@@ -52,7 +53,7 @@ final class ServerFolder {
         if (!pack.manifest().sides().contains("server")) {
             throw new EvokerException(pack.manifest().name() + " is a client pack; it can't be installed as a server");
         }
-        Json.write(state.resolve("source.json"), source);
+        DataFixer.write(state.resolve("source.json"), source);
         apply(pack);
         if (acceptEula) {
             installer.acceptEula();
@@ -146,7 +147,7 @@ final class ServerFolder {
 
         Map<String, String> overrides = Overrides.apply(dir, "server", lock.overrideFiles(), before.overrides(),
                 requireSource(), http);
-        Json.write(state.resolve("installed.json"), new Installed(new Lock.Server(lock.server().url(), hash),
+        DataFixer.write(state.resolve("installed.json"), new Installed(new Lock.Server(lock.server().url(), hash),
                 List.copyOf(files), overrides));
         pack.manifest().write(state);
         lock.write(state);
@@ -244,6 +245,6 @@ final class ServerFolder {
         lock.content().forEach((key, e) -> {
             if (e.sides() != null && e.sides().contains("server")) content.put(key, e);
         });
-        return new Lock(lock.lockVersion(), lock.game(), lock.server(), content);
+        return new Lock(lock.game(), lock.server(), content);
     }
 }
