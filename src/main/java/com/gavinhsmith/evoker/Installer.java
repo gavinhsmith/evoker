@@ -112,7 +112,7 @@ final class Installer {
         Path file = dir.resolve("eula.txt");
         try {
             Files.writeString(file, """
-                    # Accepted with evoker install server (https://aka.ms/MinecraftEULA)
+                    # Accepted with evoker server install (https://aka.ms/MinecraftEULA)
                     # evoker only writes this file. You, the server owner, remain responsible for following the
                     # Minecraft EULA and the Minecraft Usage Guidelines (https://www.minecraft.net/en-us/usage-guidelines).
                     eula=true

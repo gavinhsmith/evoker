@@ -88,7 +88,7 @@ class PrismInstanceTest {
         fabricPack();
         Files.write(pack().resolve("icon.png"), new byte[] {1, 2, 3});
 
-        String out = Output.out(() -> assertEquals(0, run("install", "--local", "pack")));
+        String out = Output.out(() -> assertEquals(0, run("install", "pack")));
 
         Path dir = instance("My Pack");
         String cfg = Files.readString(dir.resolve("instance.cfg"));
@@ -123,7 +123,7 @@ class PrismInstanceTest {
         Files.writeString(pack().resolve("server-overrides/server.properties"), "motd=x");
         fabricPack();
 
-        Output.out(() -> assertEquals(0, run("install", "--local", "pack")));
+        Output.out(() -> assertEquals(0, run("install", "pack")));
 
         Path game = instance("My Pack").resolve("minecraft");
         assertEquals("both", Files.readString(game.resolve("config/a.toml")));
@@ -185,7 +185,7 @@ class PrismInstanceTest {
         Path zip = packs.resolve("pack.zip");
         Files.write(zip, zip(pack(), ""));
 
-        Output.out(() -> assertEquals(0, run("install", "--local", "pack.zip")));
+        Output.out(() -> assertEquals(0, run("install", "pack.zip")));
 
         Path game = instance("My Pack").resolve("minecraft");
         assertTrue(Files.exists(game.resolve("mods/modrinth-sodium.jar")));
@@ -236,7 +236,7 @@ class PrismInstanceTest {
     @Test
     void choosingAnOptionalEntryInstallsItAndItsDependencies() throws IOException {
         fabricPack();
-        Output.out(() -> assertEquals(0, run("install", "--local", "pack")));
+        Output.out(() -> assertEquals(0, run("install", "pack")));
         var instance = new PrismInstance(instance("My Pack"), new Http());
         Pack pack = instance.installedPack();
         Path mods = instance("My Pack").resolve("minecraft/mods");
@@ -255,22 +255,22 @@ class PrismInstanceTest {
     @Test
     void installingAgainIsAnErrorButAnotherPackWithTheSameNameGetsANumber() throws IOException {
         fabricPack();
-        Output.out(() -> assertEquals(0, run("install", "--local", "pack")));
+        Output.out(() -> assertEquals(0, run("install", "pack")));
 
-        String err = Output.err(() -> assertEquals(1, run("install", "--local", "pack")));
+        String err = Output.err(() -> assertEquals(1, run("install", "pack")));
         assertTrue(err.contains("already installed"), err);
 
         Files.createDirectories(packs.resolve("other"));
         Files.copy(pack().resolve(Manifest.FILE), packs.resolve("other").resolve(Manifest.FILE));
         Files.copy(pack().resolve(Lock.FILE), packs.resolve("other").resolve(Lock.FILE));
-        Output.out(() -> assertEquals(0, run("install", "client", "--local", "other")));
+        Output.out(() -> assertEquals(0, run("client", "install", "other")));
         assertTrue(Files.exists(instance("My Pack (2)").resolve("instance.cfg")));
     }
 
     @Test
     void serverPacksAreRefused() {
         writePack("Plugins", "server");
-        String err = Output.err(() -> assertEquals(1, run("install", "--local", "pack")));
+        String err = Output.err(() -> assertEquals(1, run("install", "pack")));
         assertTrue(err.contains("is a server pack"), err);
     }
 
@@ -278,14 +278,14 @@ class PrismInstanceTest {
     void aMissingInstanceFolderSaysHowToSetIt() {
         writePack("P", "client");
         Config.user().set("instanceDir", prism.resolve("nowhere").toString());
-        String err = Output.err(() -> assertEquals(1, run("install", "--local", "pack")));
+        String err = Output.err(() -> assertEquals(1, run("install", "pack")));
         assertTrue(err.contains("evoker config instanceDir"), err);
     }
 
     @Test
     void optionsNeedsAConsole() {
         fabricPack();
-        Output.out(() -> assertEquals(0, run("install", "--local", "pack")));
+        Output.out(() -> assertEquals(0, run("install", "pack")));
         String err = Output.err(() -> assertEquals(1, run("client", "options", "My Pack")));
         assertTrue(err.contains("needs a console"), err);
         err = Output.err(() -> assertEquals(1, run("client", "options", "Nope")));
@@ -294,11 +294,11 @@ class PrismInstanceTest {
 
     private void installFabricPack() {
         fabricPack();
-        Output.out(() -> assertEquals(0, run("install", "--local", "pack")));
+        Output.out(() -> assertEquals(0, run("install", "pack")));
     }
 
     private int update() {
-        return run("client", "update", instance("My Pack").toString());
+        return run("client", "sync", instance("My Pack").toString());
     }
 
     @Test
@@ -308,7 +308,7 @@ class PrismInstanceTest {
         var cfg = PrismInstance.readIni(instance("My Pack").resolve("instance.cfg"));
 
         assertEquals("true", cfg.get("OverrideCommands"));
-        assertEquals("\"$INST_JAVA\" -jar \"" + Main.jar() + "\" client update \"$INST_DIR\"", cfg.get("PreLaunchCommand"));
+        assertEquals("\"$INST_JAVA\" -jar \"" + Main.jar() + "\" client sync \"$INST_DIR\"", cfg.get("PreLaunchCommand"));
     }
 
     @Test
@@ -423,6 +423,23 @@ class PrismInstanceTest {
         assertEquals("123", values.get("lastLaunchTime"));
         assertTrue(out.contains("pointed the pre-launch command"), out);
         assertFalse(Output.out(() -> assertEquals(0, update())).contains("pointed"), "written only when it changed");
+    }
+
+    @Test
+    void instancesFromBefore06StillRunClientUpdateAndAreMovedToClientSync() throws IOException {
+        installFabricPack();
+        Path cfg = instance("My Pack").resolve("instance.cfg");
+        Files.writeString(cfg, Files.readString(cfg).replace(" client sync ", " client update "));
+
+        Output.out(() -> assertEquals(0, run("client", "update", instance("My Pack").toString())));
+
+        assertTrue(PrismInstance.readIni(cfg).get("PreLaunchCommand").contains(" client sync "));
+    }
+
+    @Test
+    void installServerPointsAtServerInstall() {
+        String err = Output.err(() -> assertEquals(1, run("install", "server", "pack")));
+        assertTrue(err.contains("evoker server install pack"), err);
     }
 
     @Test

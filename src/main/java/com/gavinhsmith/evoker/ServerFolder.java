@@ -38,11 +38,11 @@ final class ServerFolder {
         this.installer = new Installer(dir, http);
     }
 
-    /** install server: the pack's server and server-side content into this folder, then the EULA question. */
+    /** server install: the pack's server and server-side content into this folder, then the EULA question. */
     void install(Pack.Source source, boolean acceptEula) {
         if (Files.exists(dir.resolve(Manifest.FILE))) {
             throw new EvokerException(dir + " is a pack folder; install the server into another folder"
-                    + " (evoker install server --local " + dir + ")");
+                    + " (evoker server install " + dir + ")");
         }
         Pack.Source existing = source();
         if (existing != null && !existing.equals(source)) {
@@ -60,7 +60,7 @@ final class ServerFolder {
             if (Main.ask("Do you accept the Minecraft EULA (https://aka.ms/MinecraftEULA)?")) {
                 installer.acceptEula();
             } else {
-                Main.warn("the Minecraft EULA isn't accepted, so the server won't start: run evoker install server"
+                Main.warn("the Minecraft EULA isn't accepted, so the server won't start: run evoker server install"
                         + " again with --accept-eula, or set eula=true in eula.txt");
             }
         }
@@ -68,10 +68,10 @@ final class ServerFolder {
     }
 
     /**
-     * server update: fetches the pack again and applies the difference (or with listOnly, prints it). If the pack
+     * server sync: fetches the pack again and applies the difference (or with dryRun, prints it). If the pack
      * can't be fetched, warns and keeps what is installed.
      */
-    void update(boolean listOnly, String output) {
+    void sync(boolean dryRun, String output) {
         Pack.Source source = requireSource();
         Pack pack;
         try {
@@ -82,9 +82,9 @@ final class ServerFolder {
         }
         Lock before = serverSide(installedLock());
         Manifest noPins = pack.manifest().withContent(Map.of());
-        if (listOnly) {
+        if (dryRun) {
             Main.printChanges(before, serverSide(pack.lock()), noPins, Set.of(), output);
-            if (output.equals("text")) Main.log("nothing was changed (server update list)");
+            if (output.equals("text")) Main.log("nothing was changed (--dry-run)");
             return;
         }
         apply(pack);
@@ -153,12 +153,12 @@ final class ServerFolder {
         Pack.saveZip(http, requireSource(), state);
     }
 
-    /** server start: updates (unless updateOnStart is off; never blocking), then runs the server; its exit code. */
+    /** server start: syncs (unless updateOnStart is off; never blocking), then runs the server; its exit code. */
     int start() {
         requireSource();
         if (Config.server(dir).bool("updateOnStart")) {
             try {
-                update(false, "text");
+                sync(false, "text");
             } catch (EvokerException e) {
                 Main.warn(e.getMessage() + "; starting with what is installed");
             }
@@ -200,7 +200,7 @@ final class ServerFolder {
     /** The launch command for what is installed, from the server's java / jvmArgs settings. Offline. */
     List<String> command() {
         Lock lock = installedLock();
-        if (lock.game() == null) throw new EvokerException("nothing is installed here yet (run evoker install server)");
+        if (lock.game() == null) throw new EvokerException("nothing is installed here yet (run evoker server install)");
         Config config = Config.server(dir);
         return Server.command(lock.game().loader(), lock.game().build(), config.string("java"), config.strings("jvmArgs"), dir);
     }
@@ -211,7 +211,7 @@ final class ServerFolder {
 
     private Pack.Source requireSource() {
         Pack.Source source = source();
-        if (source == null) throw new EvokerException("no pack is installed in " + dir + " (run evoker install server)");
+        if (source == null) throw new EvokerException("no pack is installed in " + dir + " (run evoker server install)");
         return source;
     }
 

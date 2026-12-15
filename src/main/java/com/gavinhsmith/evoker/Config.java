@@ -95,6 +95,11 @@ final class Config {
         Json.write(file, stored);
     }
 
+    /** Which settings these are and where they are stored, e.g. "# server settings: /srv/mc/.evoker/config.json". */
+    String where() {
+        return "# " + scope + " settings: " + file.toAbsolutePath();
+    }
+
     /** Every setting, one "key = value" per line. */
     String show() {
         var out = new StringBuilder();

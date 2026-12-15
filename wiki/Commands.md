@@ -12,17 +12,15 @@ Pack commands only change `evoker.json` and `evoker.lock`. They resolve versions
 |---|---|
 | `create <name> <loader> [game_version] [client\|server\|both] [--git]` | Writes a new `evoker.json` and `evoker.lock` (with the game's exact loader build) in the current folder. Refuses if one exists. `game_version` defaults to the newest release. The side defaults to `server` for `paper`, `purpur` and `spigot`, and `both` otherwise. `--git` also runs `git init`. |
 | `add <source:name>[@version] [--type <type>] [--side <side>] [--optional]` | Adds content: `latest` unless a version is given, which pins it. `sodium` means `modrinth:sodium`. `--type` only when the project is published as more than one type; `--side` only to override the [inferred side](Content-Sources#sides). `--optional` lets players choose. Adding an existing entry replaces its settings. |
-| `url <name> <url> <type> [--side <side>] [--optional]` | Adds a file from a URL as `url:<name>` (the name: letters, digits, `.`, `_`, `-`). `--side` is required unless the type implies it (`plugin`, `datapack`: server; `shaderpack`: client). See [Content Sources](Content-Sources#url). |
+| `add url:<name> <url> --type <type> [--side <side>] [--optional]` | Adds a file from a URL as `url:<name>` (the name: letters, digits, `.`, `_`, `-`). `--type` is required. `--side` is required unless the type implies it (`plugin`, `datapack`: server; `shaderpack`: client). See [Content Sources](Content-Sources#url). |
 | `remove <name>` | Removes the entry, and every dependency nothing else needs anymore. |
-| `list [type] [--output=text\|json]` | Lists the game, loader and content (or one type of content): locked version, `latest` / `pinned`, side, `optional`, and what each dependency is required by. See [list --output=json](#list---outputjson). |
-| `update [name]` | Moves `latest` entries (and the build, if `latest`) to their newest versions for the current game version. Pinned entries stay. With a name, updates only that entry, moving its pin if it has one. Re-downloads `url` entries to accept changed files. |
-| `update list [--output=text\|json]` | Prints what `update` would change (`name: old -> new`), changing nothing. |
-| `upgrade [game_version]` | Moves the pack to `game_version` (default: the newest release) and everything to its newest version for it. If there are pinned entries, asks whether to upgrade them too (`--pinned` / `--keep-pinned` answer without asking). |
-| `upgrade list [game_version] [--output=text\|json]` | Prints what `upgrade` would change, changing nothing. Pinned entries are included as if upgraded, and marked; with `--keep-pinned` they show as `kept`. |
-| `export [file.zip]` | Zips the pack folder (default: `<pack name>.zip` here) to install with `--local` or publish as a [zip URL](#pack-urls). Leaves out git files (`.git`, `.gitignore`, `.github`, ...) and the zip itself, and first records any changed [override](Overrides) files in `evoker.lock`. The same pack always makes the same zip, so re-exporting an unchanged pack doesn't make clients and servers update. |
+| `list [--type <type>] [--output=text\|json]` | Lists the game, loader and content (or one type of content): locked version, `latest` / `pinned`, side, `optional`, and what each dependency is required by. See [list --output=json](#list---outputjson). |
+| `update [name] [--dry-run]` | Moves `latest` entries (and the build, if `latest`) to their newest versions for the current game version. Pinned entries stay. With a name, updates only that entry, moving its pin if it has one. Re-downloads `url` entries to accept changed files. `--dry-run` prints what would change (`name: old -> new`), changing nothing. |
+| `upgrade [game_version] [--dry-run]` | Moves the pack to `game_version` (default: the newest release) and everything to its newest version for it. If there are pinned entries, asks whether to upgrade them too (`--pinned` / `--keep-pinned` answer without asking). `--dry-run` prints what would change, changing nothing: pinned entries are included as if upgraded, and marked; with `--keep-pinned` they show as `kept`. |
+| `export [file.zip]` | Zips the pack folder (default: `<pack name>.zip` here) to install from disk or publish as a [zip URL](#pack-urls). Leaves out git files (`.git`, `.gitignore`, `.github`, ...) and the zip itself, and first records any changed [override](Overrides) files in `evoker.lock`. The same pack always makes the same zip, so re-exporting an unchanged pack doesn't make clients and servers update. |
 | `import <pack.mrpack \| url \| modrinth-slug \| pack.toml>` | Writes a new pack from a Modrinth modpack or a packwiz pack. See [Content Sources](Content-Sources#modpacks-mrpack). |
 
-`--output=json` works only with `list`, `update list` and `upgrade list`. Errors print `error: ...` and exit with code 1; a failed command leaves `evoker.json` and `evoker.lock` unchanged. Warnings print `evoker: warning: ...` and never stop the command.
+`--output=json` works only with `list` and `--dry-run`. Errors print `error: ...` and exit with code 1; a failed command leaves `evoker.json` and `evoker.lock` unchanged. Warnings print `evoker: warning: ...` and never stop the command.
 
 ### Upgrades never fail on content
 
@@ -34,10 +32,9 @@ Pack commands only change `evoker.json` and `evoker.lock`. They resolve versions
 
 | Command | What it does |
 |---|---|
-| `install server <pack-url>` / `install server --local <path> [--accept-eula]` | Installs the pack as a server in the **current folder**: the server jar, every server-side entry, and the [`.evoker` folder](Servers#evoker-folder). Asks you to accept the Minecraft EULA unless `--accept-eula` is given. |
-| `server update` | Fetches the pack again from where it was installed from, and applies the changes. |
-| `server update list [--output=text\|json]` | Prints what `server update` would change, changing nothing. |
-| `server start` | Runs `server update` (unless `updateOnStart` is off), then runs the server as a child process. The console is passed through; evoker exits with the server's exit code. |
+| `server install <pack> [--accept-eula]` | Installs the pack as a server in the **current folder**: the server jar, every server-side entry, and the [`.evoker` folder](Servers#evoker-folder). Asks you to accept the Minecraft EULA unless `--accept-eula` is given. |
+| `server sync [--dry-run]` | Fetches the pack again from where it was installed from, and applies the changes. `--dry-run` prints what would change, changing nothing. |
+| `server start` | Runs `server sync` (unless `updateOnStart` is off), then runs the server as a child process. The console is passed through; evoker exits with the server's exit code. |
 | `server command` | Prints the command `server start` runs, on one line (arguments containing spaces are double-quoted). Offline. |
 
 See [Servers](Servers).
@@ -46,8 +43,8 @@ See [Servers](Servers).
 
 | Command | What it does |
 |---|---|
-| `install <pack-url>` / `install --local <path>` | Installs the pack as a new Prism Launcher instance: client-side entries, asks about optional ones, and sets up updating before every launch. `install client …` is the same. |
-| `client update <pack>` | Checks for a newer version of the pack and installs it. This is what Prism runs before every launch. |
+| `install <pack>` | Installs the pack as a new Prism Launcher instance: client-side entries, asks about optional ones, and sets up updating before every launch. `client install <pack>` is the same. |
+| `client sync <pack>` | Checks for a newer version of the pack and installs it. This is what Prism runs before every launch. |
 | `client options <pack>` | Asks about the optional entries again and installs or removes them to match. |
 
 `<pack>` is the pack's name or its instance folder. See [Clients](Clients).
@@ -64,9 +61,9 @@ See [Servers](Servers).
 
 A pack URL is the folder that holds `evoker.json`, e.g. `https://raw.githubusercontent.com/me/pack/main/`. A URL ending in `/evoker.json` works too. evoker fetches `evoker.json`, `evoker.lock` and, if present, `icon.png` or `icon.jpg` from it. A pack without `evoker.lock` can't be installed.
 
-A URL (or `--local` path) ending in `.zip` is the pack folder zipped, e.g. `https://example.com/pack-live.zip` or a GitHub source zip (`https://github.com/me/pack/archive/refs/heads/main.zip`). `evoker.json` sits at the zip's root or in its one top folder. Every update checks whether the zip changed since the last install or update. For a URL, evoker sends the zip's saved ETag, and if the server answers that it hasn't changed, nothing is downloaded. Otherwise evoker hashes the zip and compares it with the saved hash. Unchanged: the installed pack is used and the zip isn't unpacked. A new hash: the zip is unpacked and installed as a pack folder would be.
+A URL (or path) ending in `.zip` is the pack folder zipped, e.g. `https://example.com/pack-live.zip` or a GitHub source zip (`https://github.com/me/pack/archive/refs/heads/main.zip`). `evoker.json` sits at the zip's root or in its one top folder. Every update checks whether the zip changed since the last install or update. For a URL, evoker sends the zip's saved ETag, and if the server answers that it hasn't changed, nothing is downloaded. Otherwise evoker hashes the zip and compares it with the saved hash. Unchanged: the installed pack is used and the zip isn't unpacked. A new hash: the zip is unpacked and installed as a pack folder would be.
 
-`--local` takes the pack folder (or its `evoker.json`, or a `.zip` of it) on disk instead. Installs remember where they came from, so a local pack updates when its files change.
+Anything that isn't an `http(s)://` URL is a path on disk: the pack folder, its `evoker.json`, or a `.zip` of it. Installs remember where they came from, so a local pack updates when its files change.
 
 ## list --output=json
 
@@ -91,7 +88,7 @@ Only the JSON goes to stdout. Content is a flat list sorted by `key`; every fiel
 | `pinned` | `true` / `false` for entries in `evoker.json`; `null` for dependencies and URL entries. |
 | `requiredBy` | Keys of the entries that need this one. Empty for entries only you asked for. |
 
-## update list / upgrade list --output=json
+## update / upgrade --dry-run --output=json
 
 ```json
 {
@@ -108,6 +105,6 @@ Only the JSON goes to stdout. Content is a flat list sorted by `key`; every fiel
 | Field | Meaning |
 |---|---|
 | `game` | `null` when the game version and build don't change. |
-| `content` | Only entries that change, sorted by `key`. `change` is `added`, `removed`, `updated`, or `kept` (a pinned entry `upgrade list --keep-pinned` leaves alone). `from` / `to` are versions, `null` where there is none. An entry with no compatible version keeps its version and isn't listed; it's a warning on stderr. |
+| `content` | Only entries that change, sorted by `key`. `change` is `added`, `removed`, `updated`, or `kept` (a pinned entry `upgrade --dry-run --keep-pinned` leaves alone). `from` / `to` are versions, `null` where there is none. An entry with no compatible version keeps its version and isn't listed; it's a warning on stderr. |
 
-`server update list` prints the same shape, with `pinned` always `null`.
+`server sync --dry-run` prints the same shape, with `pinned` always `null`.

@@ -58,11 +58,14 @@ class ConfigTest {
 
     @Test
     void theCommandPicksServerSettingsInAServerFolderAndUserSettingsElsewhere() throws IOException {
-        assertEquals("instanceDir = \"D:\\\\Prism\\\\instances\"", run("config", "instanceDir", "D:\\Prism\\instances"));
+        assertEquals("instanceDir = \"D:\\\\Prism\\\\instances\"\n# user settings: " + user.resolve("config.json").toAbsolutePath(),
+                run("config", "instanceDir", "D:\\Prism\\instances"));
         assertTrue(Files.exists(user.resolve("config.json")));
 
         Files.createDirectories(dir.resolve(ServerFolder.STATE));
-        assertEquals("jvmArgs = [\"-Xmx2G\"]", run("config", "jvmArgs", "[\"-Xmx2G\"]"));
+        Path server = dir.resolve(ServerFolder.STATE).resolve("config.json").toAbsolutePath();
+        assertEquals("jvmArgs = [\"-Xmx2G\"]\n# server settings: " + server, run("config", "jvmArgs", "[\"-Xmx2G\"]"));
+        assertTrue(run("config").startsWith("# server settings: " + server + "\n"));
         assertTrue(run("config").contains("updateOnStart = true"));
         assertEquals("instanceDir = \"D:\\\\Prism\\\\instances\"", run("config", "instanceDir", "--user"));
         assertEquals(1, Main.run(dir, Apis.DEFAULT, "config", "instanceDir"));

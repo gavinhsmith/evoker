@@ -4,7 +4,7 @@ evoker is a package manager for Minecraft. A **pack** describes a complete envir
 
 - **[`evoker.json`](evoker-json)**: the pack author describes the pack.
 - **[`evoker.lock`](evoker-lock)**: evoker records exactly which files it resolves to (versions, URLs, hashes). Publish both together, e.g. in a GitHub repo.
-- **[Servers](Servers)**: `evoker install server <pack-url>` downloads the server and its content; `evoker server start` updates and runs it.
+- **[Servers](Servers)**: `evoker server install <pack-url>` downloads the server and its content; `evoker server start` updates and runs it.
 - **[Clients](Clients)**: `evoker install <pack-url>` creates a Prism Launcher instance; every launch checks the pack for updates first.
 
 ## Quick start
@@ -31,7 +31,7 @@ evoker add distant-horizons --optional
 Push it to GitHub, then on a server:
 
 ```sh
-evoker install server https://raw.githubusercontent.com/me/my-pack/main/
+evoker server install https://raw.githubusercontent.com/me/my-pack/main/
 evoker server start
 ```
 

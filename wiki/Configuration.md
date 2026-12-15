@@ -18,7 +18,7 @@ It depends on where you run it:
 - **In a server folder** (one with a [`.evoker` folder](Servers#evoker-folder)): that server's settings, stored in `.evoker/config.json`.
 - **Anywhere else:** your user settings, stored in `%APPDATA%\evoker\config.json` (Windows), `~/Library/Application Support/evoker/config.json` (macOS) or `~/.config/evoker/config.json` (Linux, or `$XDG_CONFIG_HOME/evoker`).
 
-`--user` uses your user settings even inside a server folder.
+`--user` uses your user settings even inside a server folder. `evoker config` and every change print which settings they are and the file, e.g. `# server settings: /srv/mc/.evoker/config.json`.
 
 ## Server settings
 
@@ -26,7 +26,7 @@ It depends on where you run it:
 |---|---|---|
 | `java` | `java` | Java executable used to run the server. |
 | `jvmArgs` | `[]` | Arguments for that JVM, e.g. `["-Xmx4G"]`. |
-| `updateOnStart` | `true` | `server start` runs `server update` first. |
+| `updateOnStart` | `true` | `server start` runs `server sync` first. |
 
 ## User settings
 

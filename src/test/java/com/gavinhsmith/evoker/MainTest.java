@@ -110,7 +110,7 @@ class MainTest {
                   modrinth:ferrite-core      latest   -       run evoker update
                 """, out.replace("\r\n", "\n"));
 
-        String mods = Output.out(() -> assertEquals(0, run("list", "datapacks")));
+        String mods = Output.out(() -> assertEquals(0, run("list", "--type", "datapacks")));
         assertFalse(mods.contains("sodium"), mods);
         assertTrue(mods.contains("terralith"), mods);
     }

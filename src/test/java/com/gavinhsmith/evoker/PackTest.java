@@ -228,7 +228,7 @@ class PackTest {
         byte[] pack = "pack".getBytes();
         api.bytes("/dl/pack.zip", pack);
 
-        assertEquals(0, run("url", "mypack", api.base + "/dl/pack.zip", "resourcepack", "--optional"));
+        assertEquals(0, run("add", "url:mypack", api.base + "/dl/pack.zip", "--type", "resourcepack", "--optional"));
 
         assertEquals(new Manifest.Content(null, null, true, "resourcepack", api.base + "/dl/pack.zip"),
                 Manifest.read(dir).content().get("url:mypack"));
@@ -242,16 +242,18 @@ class PackTest {
     @Test
     void urlModsNeedASide() {
         fabricPack("both");
-        String err = Output.err(() -> assertEquals(1, run("url", "x", api.base + "/dl/x.jar", "mod")));
+        String err = Output.err(() -> assertEquals(1, run("add", "url:x", api.base + "/dl/x.jar", "--type", "mod")));
         assertTrue(err.contains("needs --side"), err);
-        assertEquals(1, run("url", "bad name", api.base + "/dl/x.jar", "plugin"));
+        assertEquals(1, run("add", "url:bad name", api.base + "/dl/x.jar", "--type", "plugin"));
+        err = Output.err(() -> assertEquals(1, run("add", "url:x", api.base + "/dl/x.jar")));
+        assertTrue(err.contains("--type <type>"), err);
     }
 
     @Test
     void addPointsUrlsAtTheUrlCommand() {
         fabricPack("both");
         String err = Output.err(() -> assertEquals(1, run("add", api.base + "/dl/x.jar")));
-        assertTrue(err.contains("evoker url"), err);
+        assertTrue(err.contains("evoker add url:<name> <url>"), err);
     }
 
     @Test

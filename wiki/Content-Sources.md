@@ -6,7 +6,7 @@ Content entries in `evoker.json` are keyed `source:name`. With no prefix, the so
 evoker add sodium                       # modrinth:sodium, latest
 evoker add modrinth:terralith@2.5.8     # pinned
 evoker add hangar:ViaVersion
-evoker url geyser https://…/spigot plugin
+evoker add url:geyser https://…/spigot --type plugin
 ```
 
 A version is `latest` or pinned: the version number Modrinth or Hangar shows, or its version id. Each entry resolves to one version, used on every side it is installed on.
@@ -92,7 +92,7 @@ Required dependencies are resolved automatically and recursively. They go into `
 
 ## Resource packs
 
-Clients install resource packs into the instance. A **server** doesn't host one: `server.properties` points players at a URL. For a resource pack whose side includes `server`, `install server` and `server update` set `resource-pack` to its download URL and `resource-pack-sha1` to its SHA-1, and nothing else in `server.properties`. `server.properties` holds a single pack: with more than one, evoker uses the first and warns.
+Clients install resource packs into the instance. A **server** doesn't host one: `server.properties` points players at a URL. For a resource pack whose side includes `server`, `server install` and `server sync` set `resource-pack` to its download URL and `resource-pack-sha1` to its SHA-1, and nothing else in `server.properties`. `server.properties` holds a single pack: with more than one, evoker uses the first and warns.
 
 ## Hangar
 
@@ -108,8 +108,8 @@ Paper plugins from [hangar.papermc.io](https://hangar.papermc.io), keyed `hangar
 Any file from a URL, for things on neither Modrinth nor Hangar:
 
 ```sh
-evoker url geyser https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot plugin
-evoker url my-shader https://example.com/MyShader.zip shaderpack --optional
+evoker add url:geyser https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot --type plugin
+evoker add url:my-shader https://example.com/MyShader.zip --type shaderpack --optional
 ```
 
 ```json
