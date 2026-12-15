@@ -42,6 +42,7 @@ public final class Main {
                                      move to a game version (default: newest) and everything to its newest version
               zip [file.zip]         zip the pack to install from disk or publish as a zip URL
               migrate                update the pack's files from an older evoker's format to this one's
+              serve [--port <port>]  host the pack over plain HTTP (default port 8080) until Ctrl+C
               export mrpack [file.mrpack] | export packwiz [folder]
                                      write the pack as a Modrinth modpack or a packwiz pack
               import <pack>          start a pack from a modpack: .mrpack (file, URL, Modrinth slug) or packwiz (pack.toml or its folder)
@@ -129,6 +130,7 @@ public final class Main {
                 }
                 case "zip" -> main.zip(rest.isEmpty() ? null : rest.get(0));
                 case "migrate" -> main.migrate();
+                case "serve" -> main.serve(flags.getOrDefault("--port", "8080"));
                 case "export" -> main.export(arg(rest, 0, "export mrpack [file.mrpack] | export packwiz [folder]"),
                         rest.size() > 1 ? rest.get(1) : null);
                 case "import" -> main.importPack(arg(rest, 0, "import <file.mrpack | url | modrinth-slug | pack.toml>"));
@@ -172,7 +174,7 @@ public final class Main {
         }
     }
 
-    private static final Set<String> VALUE_FLAGS = Set.of("--type", "--side", "--output");
+    private static final Set<String> VALUE_FLAGS = Set.of("--type", "--side", "--output", "--port");
     private static final Set<String> SWITCHES = Set.of("--git", "--optional", "--pinned", "--keep-pinned",
             "--accept-eula", "--user", "--dry-run");
 
@@ -463,6 +465,33 @@ public final class Main {
         }
         log("migrated " + String.join(" and ", upgraded) + " to " + current + "; servers and players need evoker "
                 + DataFixer.SINCE.get(DataFixer.FORMAT) + " or newer to read the pack once you publish it");
+    }
+
+    /** serve [--port]: hosts this pack folder as a pack URL until the process is stopped. */
+    void serve(String port) {
+        int number;
+        try {
+            number = Integer.parseInt(port);
+        } catch (NumberFormatException e) {
+            number = -1;
+        }
+        if (number < 1 || number > 65535) throw new EvokerException("--port is a number from 1 to 65535, not " + port);
+        Manifest manifest = Manifest.read(dir);
+        lockForExport();
+        PackServer.start(dir, number);
+        String host;
+        try {
+            host = java.net.InetAddress.getLocalHost().getHostName();
+        } catch (java.net.UnknownHostException e) {
+            host = "<this computer's address>";
+        }
+        log("serving " + manifest.name() + " at http://localhost:" + number + "/ (from other computers: http://" + host
+                + ":" + number + "/); Ctrl+C to stop");
+        try {
+            new java.util.concurrent.CountDownLatch(1).await(); // until Ctrl+C ends the process
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** The pack's lock, with the override files on disk recorded in it. */
