@@ -77,10 +77,10 @@ record Manifest(String name, String side, Game game, Map<String, Content> conten
         }
     }
 
-    /** Parses an evoker.json; where names it in errors. */
+    /** Parses an evoker.json in any format evoker can fix; where names it in errors. */
     static Manifest of(JsonNode json, String where) {
         try {
-            return Json.MAPPER.treeToValue(json, Manifest.class);
+            return Json.MAPPER.treeToValue(DataFixer.fix(FILE, json), Manifest.class);
         } catch (JacksonException e) {
             Throwable cause = e.getCause() instanceof EvokerException ee ? ee : e;
             throw new EvokerException("invalid " + where + ": " + cause.getMessage(), e);
@@ -96,7 +96,7 @@ record Manifest(String name, String side, Game game, Map<String, Content> conten
     }
 
     void write(Path dir) {
-        Json.write(dir.resolve(FILE), this);
+        DataFixer.write(dir.resolve(FILE), this);
     }
 
     record Game(String version, String loader, String build) {

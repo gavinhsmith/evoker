@@ -139,7 +139,7 @@ record Pack(Manifest manifest, Lock lock) {
     /** Remembers the zip this run read the pack from, once its lock is in state (see fetch). */
     static void saveZip(Http http, Source source, Path state) {
         Zip zip = http.zips.get(source.toString());
-        if (zip != null) Json.write(state.resolve(ZIP_STATE), new Zip(null, zip.sha256(), zip.etag()));
+        if (zip != null) DataFixer.write(state.resolve(ZIP_STATE), new Zip(null, zip.sha256(), zip.etag()));
     }
 
     /** Fetches evoker.json and evoker.lock; a pack without a lock can't be installed. */

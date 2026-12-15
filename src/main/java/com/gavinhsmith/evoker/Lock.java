@@ -12,17 +12,16 @@ import tools.jackson.databind.JsonNode;
  * evoker.lock: exactly which files a pack resolves to. Written only by evoker. overrides are the pack's override
  * files, pack path (e.g. "overrides/config/a.toml") → sha256.
  */
-record Lock(int lockVersion, Game game, Server server, Map<String, Entry> content, Map<String, String> overrides) {
+record Lock(Game game, Server server, Map<String, Entry> content, Map<String, String> overrides) {
     static final String FILE = "evoker.lock";
-    static final int VERSION = 2;
 
     Lock {
         content = content == null ? new TreeMap<>() : new TreeMap<>(content);
         overrides = overrides == null || overrides.isEmpty() ? null : new TreeMap<>(overrides);
     }
 
-    Lock(int lockVersion, Game game, Server server, Map<String, Entry> content) {
-        this(lockVersion, game, server, content, null);
+    Lock(Game game, Server server, Map<String, Entry> content) {
+        this(game, server, content, null);
     }
 
     /** The override files; never null. */
@@ -31,7 +30,7 @@ record Lock(int lockVersion, Game game, Server server, Map<String, Entry> conten
     }
 
     static Lock empty() {
-        return new Lock(VERSION, null, null, null);
+        return new Lock(null, null, null);
     }
 
     static Lock read(Path dir) {
@@ -44,24 +43,17 @@ record Lock(int lockVersion, Game game, Server server, Map<String, Entry> conten
         }
     }
 
-    /** Parses an evoker.lock; where names it in errors. */
+    /** Parses an evoker.lock in any format evoker can fix; where names it in errors. */
     static Lock of(JsonNode json, String where) {
-        int version = json.path("lockVersion").asInt(1);
-        if (version > VERSION) {
-            throw new EvokerException(where + " was written by a newer evoker (lockVersion " + version + ")");
-        }
-        if (version < VERSION) {
-            throw new EvokerException(where + " is from evoker 0.3 or older; start the pack again with evoker create");
-        }
         try {
-            return Json.MAPPER.treeToValue(json, Lock.class);
+            return Json.MAPPER.treeToValue(DataFixer.fix(FILE, json), Lock.class);
         } catch (JacksonException e) {
             throw new EvokerException("invalid " + where + ": " + e.getOriginalMessage(), e);
         }
     }
 
     void write(Path dir) {
-        Json.write(dir.resolve(FILE), this);
+        DataFixer.write(dir.resolve(FILE), this);
     }
 
     /** The resolved game: exact loader build (null for vanilla). */

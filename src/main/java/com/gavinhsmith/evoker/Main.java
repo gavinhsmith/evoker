@@ -105,6 +105,7 @@ public final class Main {
             if (output.equals("json") && !args[0].equals("list") && !dryRun) {
                 throw new EvokerException("--output=json only works with list and --dry-run");
             }
+            if (PACK_COMMANDS.contains(args[0])) DataFixer.upgrade(dir);
             switch (args[0]) {
                 case "create" -> main.create(rest, flags.get("--side"), flags.containsKey("--git"));
                 case "add" -> main.add(rest, flags);
@@ -169,6 +170,9 @@ public final class Main {
             return 1;
         }
     }
+
+    /** Commands run in a pack folder, whose evoker.json and evoker.lock are upgraded to the current format first. */
+    private static final Set<String> PACK_COMMANDS = Set.of("add", "remove", "list", "update", "upgrade", "zip", "export");
 
     private static final Set<String> VALUE_FLAGS = Set.of("--type", "--side", "--output");
     private static final Set<String> SWITCHES = Set.of("--git", "--optional", "--pinned", "--keep-pinned",
@@ -457,7 +461,7 @@ public final class Main {
         if (lock.game() == null) throw new EvokerException(Lock.FILE + " has no game version (run evoker update)");
         Map<String, String> overrides = Overrides.scan(dir);
         if (lock.overrideFiles().equals(overrides)) return lock;
-        lock = new Lock(lock.lockVersion(), lock.game(), lock.server(), lock.content(), overrides);
+        lock = new Lock(lock.game(), lock.server(), lock.content(), overrides);
         lock.write(dir);
         log("recorded the changed override files in " + Lock.FILE);
         return lock;
@@ -646,7 +650,7 @@ public final class Main {
         Predicate<String> refreshed = refresh;
         Map<String, Lock.Entry> content = planContent(manifest, before.content(), refresh);
         content.replaceAll((key, e) -> hash(key, e, before.content().get(key), refreshed.test(key)));
-        return new Lock(Lock.VERSION, game.game(), game.server(), content, Overrides.scan(dir));
+        return new Lock(game.game(), game.server(), content, Overrides.scan(dir));
     }
 
     private record GamePlan(Lock.Game game, Lock.Server server) {}
