@@ -6,7 +6,7 @@
 evoker config                      # every setting and its value
 evoker config jvmArgs              # one setting
 evoker config jvmArgs '["-Xmx6G"]' # change it
-evoker config updateOnStart false
+evoker config syncOnStart false
 ```
 
 List and true/false settings take JSON (`["-Xmx6G"]`, `false`); the others take the text as typed (`D:\Games\Prism\instances`). Unknown settings and values of the wrong kind are errors.
@@ -26,7 +26,7 @@ It depends on where you run it:
 |---|---|---|
 | `java` | `java` | Java executable used to run the server. |
 | `jvmArgs` | `[]` | Arguments for that JVM, e.g. `["-Xmx4G"]`. |
-| `updateOnStart` | `true` | `server start` runs `server sync` first. |
+| `syncOnStart` | `true` | `server start` runs `server sync` first. |
 
 ## User settings
 

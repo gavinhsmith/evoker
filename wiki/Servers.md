@@ -41,7 +41,7 @@ If the pack can't be fetched (offline, the URL is gone), evoker warns and keeps 
 evoker server start
 ```
 
-Runs `server sync` first (turn that off with `evoker config updateOnStart false`), then runs the server as a child process. The console works as usual; type `stop` to shut it down. Ctrl+C reaches the server too, and on Linux/macOS a SIGTERM (e.g. from systemd) is passed on so it saves and exits. evoker exits with the server's exit code.
+Runs `server sync` first (turn that off with `evoker config syncOnStart false`), then runs the server as a child process. The console works as usual; type `stop` to shut it down. Ctrl+C reaches the server too, and on Linux/macOS a SIGTERM (e.g. from systemd) is passed on so it saves and exits. evoker exits with the server's exit code.
 
 **`server start` is never blocked by updates:** if the pack can't be fetched, or something in it can't be downloaded, the installed files are used and evoker warns.
 
@@ -63,7 +63,7 @@ Settings for this server, changed with `evoker config` inside the server folder 
 |---|---|---|
 | `java` | `java` | Java executable used to run the server. |
 | `jvmArgs` | `[]` | Arguments for that JVM, e.g. `["-Xmx4G"]`. |
-| `updateOnStart` | `true` | `server start` runs `server sync` first. |
+| `syncOnStart` | `true` | `server start` runs `server sync` first. |
 
 ## `.evoker` folder
 

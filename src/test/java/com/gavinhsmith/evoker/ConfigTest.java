@@ -40,16 +40,16 @@ class ConfigTest {
         Config c = Config.server(dir);
         assertEquals("java", c.string("java"));
         assertEquals(List.of(), c.strings("jvmArgs"));
-        assertTrue(c.bool("updateOnStart"));
+        assertTrue(c.bool("syncOnStart"));
 
         c.set("jvmArgs", "[\"-Xmx4G\"]");
-        c.set("updateOnStart", "false");
+        c.set("syncOnStart", "false");
         c.set("java", "C:\\Program Files\\Java\\bin\\java.exe");
 
         assertEquals(List.of("-Xmx4G"), c.strings("jvmArgs"));
-        assertFalse(c.bool("updateOnStart"));
+        assertFalse(c.bool("syncOnStart"));
         assertEquals("C:\\Program Files\\Java\\bin\\java.exe", Config.server(dir).string("java"));
-        assertTrue(assertThrows(EvokerException.class, () -> c.set("updateOnStart", "maybe")).getMessage()
+        assertTrue(assertThrows(EvokerException.class, () -> c.set("syncOnStart", "maybe")).getMessage()
                 .contains("true or false"));
         assertTrue(assertThrows(EvokerException.class, () -> c.set("jvmArgs", "-Xmx4G")).getMessage()
                 .contains("a list"));
@@ -66,7 +66,7 @@ class ConfigTest {
         Path server = dir.resolve(ServerFolder.STATE).resolve("config.json").toAbsolutePath();
         assertEquals("jvmArgs = [\"-Xmx2G\"]\n# server settings: " + server, run("config", "jvmArgs", "[\"-Xmx2G\"]"));
         assertTrue(run("config").startsWith("# server settings: " + server + "\n"));
-        assertTrue(run("config").contains("updateOnStart = true"));
+        assertTrue(run("config").contains("syncOnStart = true"));
         assertEquals("instanceDir = \"D:\\\\Prism\\\\instances\"", run("config", "instanceDir", "--user"));
         assertEquals(1, Main.run(dir, Apis.DEFAULT, "config", "instanceDir"));
     }

@@ -10,7 +10,7 @@ Pack commands only change `evoker.json` and `evoker.lock`. They resolve versions
 
 | Command | What it does |
 |---|---|
-| `create <name> <loader> [game_version] [client\|server\|both] [--git]` | Writes a new `evoker.json` and `evoker.lock` (with the game's exact loader build) in the current folder. Refuses if one exists. `game_version` defaults to the newest release. The side defaults to `server` for `paper`, `purpur` and `spigot`, and `both` otherwise. `--git` also runs `git init`. |
+| `create <name> <loader> [game_version] [--side client\|server\|both] [--git]` | Writes a new `evoker.json` and `evoker.lock` (with the game's exact loader build) in the current folder. Refuses if one exists. `game_version` defaults to the newest release. `--side` defaults to `server` for `paper`, `purpur` and `spigot`, and `both` otherwise. `--git` also runs `git init`. |
 | `add <source:name>[@version] [--type <type>] [--side <side>] [--optional]` | Adds content: `latest` unless a version is given, which pins it. `sodium` means `modrinth:sodium`. `--type` only when the project is published as more than one type; `--side` only to override the [inferred side](Content-Sources#sides). `--optional` lets players choose. Adding an existing entry replaces its settings. |
 | `add url:<name> <url> --type <type> [--side <side>] [--optional]` | Adds a file from a URL as `url:<name>` (the name: letters, digits, `.`, `_`, `-`). `--type` is required. `--side` is required unless the type implies it (`plugin`, `datapack`: server; `shaderpack`: client). See [Content Sources](Content-Sources#url). |
 | `remove <name>` | Removes the entry, and every dependency nothing else needs anymore. |
@@ -34,7 +34,7 @@ Pack commands only change `evoker.json` and `evoker.lock`. They resolve versions
 |---|---|
 | `server install <pack> [--accept-eula]` | Installs the pack as a server in the **current folder**: the server jar, every server-side entry, and the [`.evoker` folder](Servers#evoker-folder). Asks you to accept the Minecraft EULA unless `--accept-eula` is given. |
 | `server sync [--dry-run]` | Fetches the pack again from where it was installed from, and applies the changes. `--dry-run` prints what would change, changing nothing. |
-| `server start` | Runs `server sync` (unless `updateOnStart` is off), then runs the server as a child process. The console is passed through; evoker exits with the server's exit code. |
+| `server start` | Runs `server sync` (unless `syncOnStart` is off), then runs the server as a child process. The console is passed through; evoker exits with the server's exit code. |
 | `server command` | Prints the command `server start` runs, on one line (arguments containing spaces are double-quoted). Offline. |
 
 See [Servers](Servers).

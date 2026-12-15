@@ -26,7 +26,7 @@ public final class Main {
             usage: evoker <command>
 
             pack commands (in the pack folder; they never install anything):
-              create <name> <loader> [game_version] [client|server|both] [--git]
+              create <name> <loader> [game_version] [--side client|server|both] [--git]
                                      start a pack (loader: vanilla, fabric, quilt, neoforge, paper, purpur, spigot)
               add <source:name>[@version] [--type <type>] [--side <side>] [--optional]
                                      add content (sodium, modrinth:lithium@0.14.3, hangar:ViaVersion)
@@ -47,7 +47,7 @@ public final class Main {
                                      install a pack (URL, folder or .zip) as a server in this folder
               server sync [--dry-run [--output=text|json]]
                                      fetch the pack again and apply its changes
-              server start           sync (see updateOnStart), then run the server
+              server start           sync (see syncOnStart), then run the server
               server command         print the command that starts the server (for systemd, Docker, panels)
 
             client commands:
@@ -103,7 +103,7 @@ public final class Main {
                 throw new EvokerException("--output=json only works with list and --dry-run");
             }
             switch (args[0]) {
-                case "create" -> main.create(rest, flags.containsKey("--git"));
+                case "create" -> main.create(rest, flags.get("--side"), flags.containsKey("--git"));
                 case "add" -> main.add(rest, flags);
                 case "remove" -> main.remove(arg(rest, 0, "remove <name>"));
                 case "list" -> {
@@ -142,7 +142,7 @@ public final class Main {
                 case "client" -> {
                     switch (arg(rest, 0, "client install | sync | options <pack>")) {
                         case "install" -> main.install(rest.subList(1, rest.size()), flags, false);
-                        // "update": what Prism instances installed before 0.6 run; sync rewrites their command.
+                        // "update": the pre-launch command of older instances; sync rewrites it to "client sync".
                         case "sync", "update" -> {
                             return PrismInstance.sync(main.http, arg(rest, 1, "client sync <pack>"));
                         }
@@ -218,17 +218,14 @@ public final class Main {
         System.err.println("evoker: warning: " + message);
     }
 
-    /** create <name> <loader> [game_version] [client|server|both] [--git] */
-    void create(List<String> positional, boolean git) {
-        String usage = "create <name> <loader> [game_version] [client|server|both] [--git]";
+    /** create <name> <loader> [game_version] [--side client|server|both] [--git] */
+    void create(List<String> positional, String side, boolean git) {
+        String usage = "create <name> <loader> [game_version] [--side client|server|both] [--git]";
         String name = arg(positional, 0, usage);
         String loader = arg(positional, 1, usage).toLowerCase();
-        String version = null, side = null;
-        for (String p : positional.subList(2, positional.size())) {
-            if (side == null && Manifest.SIDES.contains(p)) side = p;
-            else if (version == null) version = p;
-            else throw new EvokerException("usage: evoker " + usage);
-        }
+        if (positional.size() > 3) throw new EvokerException("usage: evoker " + usage);
+        String version = positional.size() == 3 ? positional.get(2) : null;
+        if (side != null && !Manifest.SIDES.contains(side)) throw new EvokerException("--side is client, server or both, not " + side);
         if (Files.exists(dir.resolve(Manifest.FILE))) throw new EvokerException(Manifest.FILE + " already exists in " + dir);
         if (!Manifest.LOADERS.contains(loader)) throw new EvokerException("unknown loader " + loader + "; one of " + Manifest.LOADERS);
         if (side == null) side = PLUGIN_LOADERS.contains(loader) ? "server" : "both";

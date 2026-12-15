@@ -45,7 +45,7 @@ class PackTest {
                 .json(FakeApi.modrinthVersions("BBBB", "1.21.4"), "modrinth-versions-beta.json", "sha512", "B512")
                 .json("/modrinth/v2/project/shiny", "modrinth-project-client.json")
                 .json(FakeApi.modrinthVersions("SSSS", "1.21.4"), "modrinth-versions-mixed.json");
-        assertEquals(0, run("create", "My Pack", "fabric", "1.21.4", side));
+        assertEquals(0, run("create", "My Pack", "fabric", "1.21.4", "--side", side));
     }
 
     /** Everything in the pack folder except evoker.json and evoker.lock. */
@@ -141,7 +141,8 @@ class PackTest {
     void aClientPackLocksNoServer() {
         fabric();
 
-        assertEquals(0, run("create", "Visuals", "fabric", "client", "1.21.4"));
+        assertEquals(0, run("create", "Visuals", "fabric", "1.21.4", "--side", "client"));
+        assertEquals(1, run("create", "X", "fabric", "1.21.4", "--side", "nether"));
 
         assertEquals("client", Manifest.read(dir).side());
         assertEquals("0.19.5", Lock.read(dir).game().build());

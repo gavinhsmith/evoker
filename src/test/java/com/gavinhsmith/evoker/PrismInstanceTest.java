@@ -426,7 +426,7 @@ class PrismInstanceTest {
     }
 
     @Test
-    void instancesFromBefore06StillRunClientUpdateAndAreMovedToClientSync() throws IOException {
+    void olderInstancesStillRunClientUpdateAndAreMovedToClientSync() throws IOException {
         installFabricPack();
         Path cfg = instance("My Pack").resolve("instance.cfg");
         Files.writeString(cfg, Files.readString(cfg).replace(" client sync ", " client update "));

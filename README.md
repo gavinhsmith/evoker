@@ -95,7 +95,7 @@ and launch the new instance from Prism.
 
 | Pack (in the pack folder) | |
 |---|---|
-| `evoker create <name> <loader> [version] [client\|server\|both]` | Start a pack |
+| `evoker create <name> <loader> [version] [--side client\|server\|both]` | Start a pack |
 | `evoker add <source:name>[@version] [--optional]` | Add content with its dependencies |
 | `evoker add url:<name> <url> --type <type>` | Add a file from a URL |
 | `evoker remove <name>` | Remove it and whatever only it needed |

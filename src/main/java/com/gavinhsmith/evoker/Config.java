@@ -15,7 +15,7 @@ import tools.jackson.databind.node.ObjectNode;
  * own configuration or a game's settings.
  */
 final class Config {
-    static final Map<String, JsonNode> SERVER = defaults("java", "java", "jvmArgs", List.of(), "updateOnStart", true);
+    static final Map<String, JsonNode> SERVER = defaults("java", "java", "jvmArgs", List.of(), "syncOnStart", true);
     /** An empty instanceDir means Prism's usual folder. */
     static final Map<String, JsonNode> USER = defaults("instanceDir", "");
 

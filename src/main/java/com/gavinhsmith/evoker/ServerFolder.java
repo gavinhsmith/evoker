@@ -153,10 +153,10 @@ final class ServerFolder {
         Pack.saveZip(http, requireSource(), state);
     }
 
-    /** server start: syncs (unless updateOnStart is off; never blocking), then runs the server; its exit code. */
+    /** server start: syncs (unless syncOnStart is off; never blocking), then runs the server; its exit code. */
     int start() {
         requireSource();
-        if (Config.server(dir).bool("updateOnStart")) {
+        if (Config.server(dir).bool("syncOnStart")) {
             try {
                 sync(false, "text");
             } catch (EvokerException e) {
