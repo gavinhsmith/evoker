@@ -295,6 +295,19 @@ class PrismInstanceTest {
     }
 
     @Test
+    void anEntryThatBecomesOptionalStaysInstalled() throws IOException {
+        installFabricPack();
+        entry("modrinth:sodium", "mod", "client", "Sodium");
+        writePack("My Pack", "both");
+
+        String out = Output.out(() -> assertEquals(0, update()));
+
+        assertTrue(Files.exists(instance("My Pack").resolve("minecraft/mods/modrinth-sodium.jar")), "installed before");
+        assertFalse(out.contains("left out"), out);
+        assertTrue(new PrismInstance(instance("My Pack"), new Http()).options().chosen().contains("modrinth:sodium"));
+    }
+
+    @Test
     void updateRepairsThePreLaunchCommandAndKeepsTheRestOfInstanceCfg() throws IOException {
         installFabricPack();
         Path cfg = instance("My Pack").resolve("instance.cfg");
