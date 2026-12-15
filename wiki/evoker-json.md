@@ -15,6 +15,7 @@ Publish the folder anywhere that serves plain files (a GitHub repo works: `https
 
 ```json
 {
+  "format": 1,
   "name": "My Pack",
   "side": "both",
   "game": { "version": "1.21.4", "loader": "fabric", "build": "latest" },
@@ -28,6 +29,10 @@ Publish the folder anywhere that serves plain files (a GitHub repo works: `https
   }
 }
 ```
+
+## `format`
+
+Written by evoker: the file format version. See [Formats](Formats). A pack written by hand can leave it out.
 
 ## `name` (required)
 

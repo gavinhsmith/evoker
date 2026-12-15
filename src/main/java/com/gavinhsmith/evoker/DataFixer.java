@@ -1,0 +1,120 @@
+package com.gavinhsmith.evoker;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.BiConsumer;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * Brings evoker's files from older formats to the current one. Every file evoker writes for itself carries the same
+ * "format" number; a file without one is in evoker 0.6.0's format (0). Each fixer takes one format to the next.
+ * <p>
+ * A file from a newer evoker is refused, pointing at the download. A pack in an older format is fixed in memory when
+ * it is read, with a warning to run evoker migrate ({@link #upgrade} on the pack folder). evoker's own state (a
+ * server's or an instance's .evoker/, the user's config) is upgraded without asking, when it is opened.
+ */
+final class DataFixer {
+    /** The files that carry a format: a pack's (also kept in .evoker/), and the state in .evoker/ and config.json. */
+    static final List<String> FILES = List.of(Manifest.FILE, Lock.FILE, "source.json", "installed.json", "options.json",
+            Pack.ZIP_STATE, "config.json");
+
+    /**
+     * FIXERS.get(n) takes a file (its name, its JSON) from format n to n + 1, in place. Add one, and bump nothing
+     * else: FORMAT is their count.
+     */
+    private static final List<BiConsumer<String, ObjectNode>> FIXERS = List.of(
+            // 0.6.0 → 1: the shared format number replaces evoker.lock's lockVersion.
+            (name, json) -> {
+                if (!name.equals(Lock.FILE)) return;
+                if (json.path("lockVersion").asInt(1) < 2) {
+                    throw new EvokerException(Lock.FILE + " is from evoker 0.3 or older; start the pack again with evoker create");
+                }
+                json.remove("lockVersion");
+            });
+
+    static final int FORMAT = FIXERS.size();
+
+    /** The evoker version that introduced each format: SINCE.get(n) for format n. Add one with every fixer. */
+    static final List<String> SINCE = List.of("0.6.0", "0.7.0");
+
+    static final String DOWNLOAD = "https://github.com/gavinhsmith/evoker/releases/latest";
+
+    /** Packs already warned about in this run, by folder or URL. */
+    private static final Set<String> warned = new HashSet<>();
+
+    private DataFixer() {}
+
+    /** json (a file called name) in the current format, "format" first; refuses a file from a newer evoker. */
+    static ObjectNode fix(String name, JsonNode json) {
+        return fix(name, json, name);
+    }
+
+    /** fix, naming the file as where (a path or URL) in errors. */
+    private static ObjectNode fix(String name, JsonNode json, String where) {
+        if (!(json instanceof ObjectNode object)) throw new EvokerException("invalid " + where + ": not a JSON object");
+        int format = object.path("format").asInt(0);
+        if (format > FORMAT) {
+            throw new EvokerException(where + " was written by a newer evoker (format " + format + "; evoker " + Main.VERSION
+                    + " reads up to " + FORMAT + "). Download the newest evoker: " + DOWNLOAD);
+        }
+        ObjectNode fixed = object.deepCopy();
+        for (int n = format; n < FORMAT; n++) FIXERS.get(n).accept(name, fixed);
+        return stamp(fixed);
+    }
+
+    /**
+     * fix, for a pack file at where (a path or URL): a pack in an older format is warned about once per run, with
+     * the command that migrates it.
+     */
+    static ObjectNode fixPack(String name, JsonNode json, String where) {
+        ObjectNode fixed = fix(name, json, where);
+        int format = json.path("format").asInt(0);
+        String pack = where.endsWith(name) ? where.substring(0, where.length() - name.length()) : where;
+        if (format < FORMAT && warned.add(pack)) {
+            boolean remote = pack.startsWith("http://") || pack.startsWith("https://");
+            Main.warn("the pack " + (remote ? "at " : "in ") + pack + " is in evoker " + SINCE.get(format) + "'s format; "
+                    + (remote ? "its author can update it by running evoker migrate in the pack folder"
+                    : "update it to evoker " + SINCE.get(FORMAT) + "'s by running evoker migrate in that folder"));
+        }
+        return fixed;
+    }
+
+    /** Writes value (a record or JSON object) as file, stamped with the current format. */
+    static void write(Path file, Object value) {
+        Json.write(file, stamp(Json.MAPPER.valueToTree(value)));
+    }
+
+    /** Rewrites, in the current format, every evoker file in folder that is in an older one; returns their names. */
+    static List<String> upgrade(Path folder) {
+        var upgraded = new ArrayList<String>();
+        for (String name : FILES) {
+            Path file = folder.resolve(name);
+            if (!Files.isRegularFile(file)) continue;
+            JsonNode json;
+            try {
+                json = Json.MAPPER.readTree(file);
+            } catch (JacksonException e) {
+                throw new EvokerException("invalid " + file + ": " + e.getOriginalMessage(), e);
+            }
+            if (json.path("format").asInt(0) != FORMAT) {
+                Json.write(file, fix(name, json, file.toString()));
+                upgraded.add(name);
+            }
+        }
+        return upgraded;
+    }
+
+    private static ObjectNode stamp(ObjectNode json) {
+        ObjectNode stamped = Json.MAPPER.createObjectNode().put("format", FORMAT);
+        json.properties().forEach(e -> {
+            if (!e.getKey().equals("format")) stamped.set(e.getKey(), e.getValue());
+        });
+        return stamped;
+    }
+}

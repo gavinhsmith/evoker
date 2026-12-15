@@ -41,6 +41,7 @@ public final class Main {
               upgrade [game_version] [--pinned|--keep-pinned] [--dry-run [--output=text|json]]
                                      move to a game version (default: newest) and everything to its newest version
               zip [file.zip]         zip the pack to install from disk or publish as a zip URL
+              migrate                update the pack's files from an older evoker's format to this one's
               export mrpack [file.mrpack] | export packwiz [folder]
                                      write the pack as a Modrinth modpack or a packwiz pack
               import <pack>          start a pack from a modpack: .mrpack (file, URL, Modrinth slug) or packwiz (pack.toml or its folder)
@@ -127,6 +128,7 @@ public final class Main {
                     main.upgrade(rest.isEmpty() ? null : rest.get(0), pinned, dryRun, output);
                 }
                 case "zip" -> main.zip(rest.isEmpty() ? null : rest.get(0));
+                case "migrate" -> main.migrate();
                 case "export" -> main.export(arg(rest, 0, "export mrpack [file.mrpack] | export packwiz [folder]"),
                         rest.size() > 1 ? rest.get(1) : null);
                 case "import" -> main.importPack(arg(rest, 0, "import <file.mrpack | url | modrinth-slug | pack.toml>"));
@@ -450,6 +452,19 @@ public final class Main {
         log("exported " + manifest.name() + " to " + out);
     }
 
+    /** migrate: rewrites the pack's evoker.json and evoker.lock in the current format. */
+    void migrate() {
+        if (!Files.exists(dir.resolve(Manifest.FILE))) throw new EvokerException("no " + Manifest.FILE + " in " + dir + " (migrate runs in a pack folder)");
+        String current = "evoker " + DataFixer.SINCE.get(DataFixer.FORMAT) + "'s format (" + DataFixer.FORMAT + ")";
+        List<String> upgraded = DataFixer.upgrade(dir);
+        if (upgraded.isEmpty()) {
+            log("the pack is already in " + current);
+            return;
+        }
+        log("migrated " + String.join(" and ", upgraded) + " to " + current + "; servers and players need evoker "
+                + DataFixer.SINCE.get(DataFixer.FORMAT) + " or newer to read the pack once you publish it");
+    }
+
     /** The pack's lock, with the override files on disk recorded in it. */
     private Lock lockForExport() {
         if (!Files.exists(dir.resolve(Lock.FILE))) throw new EvokerException("no " + Lock.FILE + " in " + dir + " (run evoker update)");
@@ -457,7 +472,7 @@ public final class Main {
         if (lock.game() == null) throw new EvokerException(Lock.FILE + " has no game version (run evoker update)");
         Map<String, String> overrides = Overrides.scan(dir);
         if (lock.overrideFiles().equals(overrides)) return lock;
-        lock = new Lock(lock.lockVersion(), lock.game(), lock.server(), lock.content(), overrides);
+        lock = new Lock(lock.game(), lock.server(), lock.content(), overrides);
         lock.write(dir);
         log("recorded the changed override files in " + Lock.FILE);
         return lock;
@@ -646,7 +661,7 @@ public final class Main {
         Predicate<String> refreshed = refresh;
         Map<String, Lock.Entry> content = planContent(manifest, before.content(), refresh);
         content.replaceAll((key, e) -> hash(key, e, before.content().get(key), refreshed.test(key)));
-        return new Lock(Lock.VERSION, game.game(), game.server(), content, Overrides.scan(dir));
+        return new Lock(game.game(), game.server(), content, Overrides.scan(dir));
     }
 
     private record GamePlan(Lock.Game game, Lock.Server server) {}

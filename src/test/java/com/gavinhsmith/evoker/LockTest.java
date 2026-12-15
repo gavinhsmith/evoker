@@ -20,14 +20,13 @@ class LockTest {
     @Test
     void missingFileIsAnEmptyLock() {
         Lock lock = Lock.read(dir);
-        assertEquals(Lock.VERSION, lock.lockVersion());
         assertNull(lock.game());
         assertTrue(lock.content().isEmpty());
     }
 
     @Test
     void roundTrips() {
-        var lock = new Lock(Lock.VERSION, new Lock.Game("1.21.4", "paper", "232"),
+        var lock = new Lock(new Lock.Game("1.21.4", "paper", "232"),
                 new Lock.Server("https://x/paper.jar", "sha256:abc"),
                 Map.of("modrinth:sodium", new Lock.Entry("mod", List.of("client"), true, "Sodium", "Fast", "AANobbMI",
                         "Yp8wLY1P", "0.6.0", "https://x/s.jar", "sha512:def", null, List.of("modrinth:other"))));
@@ -46,7 +45,7 @@ class LockTest {
 
     @Test
     void refusesALockFromANewerEvoker() throws IOException {
-        Files.writeString(dir.resolve(Lock.FILE), "{ \"lockVersion\": 99 }");
+        Files.writeString(dir.resolve(Lock.FILE), "{ \"format\": 99 }");
         var e = assertThrows(EvokerException.class, () -> Lock.read(dir));
         assertTrue(e.getMessage().contains("newer evoker"), e.getMessage());
     }
