@@ -421,13 +421,19 @@ final class PrismInstance {
         return wanted;
     }
 
-    /** Where a content entry lives in the game folder: {@code <source>-<projectId>.<ext>}; null for server-only types. */
+    /** Where a content entry lives in the game folder; null for server-only types. */
     Path path(String key, Lock.Entry entry) {
+        String path = gamePath(key, entry);
+        return path == null ? null : game.resolve(path);
+    }
+
+    /** A content entry's path in a game folder, {@code <folder>/<source>-<projectId>.<ext>}; null for server-only types. */
+    static String gamePath(String key, Lock.Entry entry) {
         String name = Resolver.source(key) + "-" + entry.projectId();
         return switch (entry.type()) {
-            case "mod" -> game.resolve("mods").resolve(name + ".jar");
-            case "resourcepack" -> game.resolve("resourcepacks").resolve(name + ".zip");
-            case "shaderpack" -> game.resolve("shaderpacks").resolve(name + ".zip");
+            case "mod" -> "mods/" + name + ".jar";
+            case "resourcepack" -> "resourcepacks/" + name + ".zip";
+            case "shaderpack" -> "shaderpacks/" + name + ".zip";
             default -> null;
         };
     }

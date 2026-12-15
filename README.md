@@ -35,7 +35,7 @@ Running a modded server usually means hunting down jars, matching versions by ha
 - **Optional content.** Mark something optional and players choose whether they want it.
 - **Configs that stay yours.** Packs can ship config files. Once a server owner or player changes one, evoker never overwrites it.
 - **Safe upgrades.** `evoker upgrade 1.21.5 --dry-run` shows what a new game version would change. Anything without a compatible release keeps its current version instead of breaking the pack.
-- **Bring your modpack.** `evoker import` turns a Modrinth `.mrpack` or a packwiz pack into an evoker pack, configs included.
+- **Bring your modpack, or take it with you.** `evoker import` turns a Modrinth `.mrpack` or a packwiz pack into an evoker pack, configs included; `evoker export` writes one back.
 
 ## Supported
 
@@ -102,7 +102,8 @@ and launch the new instance from Prism.
 | `evoker list [--type <type>] [--output=json]` | Show versions, pins, sides and dependencies |
 | `evoker update [name] [--dry-run]` | Move `latest` entries to their newest versions |
 | `evoker upgrade [version] [--dry-run]` | Move the pack to a new game version |
-| `evoker export [file.zip]` | Zip the pack (without git files) to install or publish |
+| `evoker zip [file.zip]` | Zip the pack to install from disk or publish |
+| `evoker export mrpack\|packwiz` | Write the pack as a Modrinth modpack or a packwiz pack |
 | `evoker import <modpack>` | Start a pack from a Modrinth modpack or a packwiz pack |
 
 | Server (in the server folder) | |
