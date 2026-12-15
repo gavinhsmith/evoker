@@ -71,7 +71,7 @@ record Manifest(String name, String side, Game game, Map<String, Content> conten
         Path file = dir.resolve(FILE);
         if (!Files.exists(file)) throw new EvokerException("no " + FILE + " in " + dir + " (run evoker create)");
         try {
-            return of(Json.MAPPER.readTree(file), FILE);
+            return of(Json.MAPPER.readTree(file), file.toString());
         } catch (JacksonException e) {
             throw new EvokerException("invalid " + FILE + ": " + e.getOriginalMessage(), e);
         }
@@ -80,7 +80,7 @@ record Manifest(String name, String side, Game game, Map<String, Content> conten
     /** Parses an evoker.json in any format evoker can fix; where names it in errors. */
     static Manifest of(JsonNode json, String where) {
         try {
-            return Json.MAPPER.treeToValue(DataFixer.fix(FILE, json), Manifest.class);
+            return Json.MAPPER.treeToValue(DataFixer.fixPack(FILE, json, where), Manifest.class);
         } catch (JacksonException e) {
             Throwable cause = e.getCause() instanceof EvokerException ee ? ee : e;
             throw new EvokerException("invalid " + where + ": " + cause.getMessage(), e);

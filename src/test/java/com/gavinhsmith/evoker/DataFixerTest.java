@@ -63,15 +63,54 @@ class DataFixerTest {
     }
 
     @Test
-    void packCommandsUpgradeThePackFolder() throws IOException {
+    void packCommandsWarnOnceAndMigrateUpgradesThePack() throws IOException {
         pack060(dir);
 
-        Output.out(() -> assertEquals(0, Main.run(dir, Apis.DEFAULT, "list")));
+        String err = Output.err(() -> Output.out(() -> assertEquals(0, Main.run(dir, Apis.DEFAULT, "list"))));
 
+        assertTrue(err.contains("is in evoker 0.6.0's format"), err);
+        assertTrue(err.contains("running evoker migrate in that folder"), err);
+        assertEquals(1, err.split("evoker migrate", -1).length - 1, "one warning for the pack, not one per file: " + err);
+        assertEquals(MANIFEST_060, Files.readString(dir.resolve(Manifest.FILE)), "only migrate rewrites the pack");
+
+        String out = Output.out(() -> assertEquals(0, Main.run(dir, Apis.DEFAULT, "migrate")));
+
+        assertTrue(out.contains("migrated evoker.json and evoker.lock to evoker " + DataFixer.SINCE.get(DataFixer.FORMAT)), out);
         assertEquals(DataFixer.FORMAT, Json.MAPPER.readTree(dir.resolve(Manifest.FILE)).path("format").asInt());
         var lock = Json.MAPPER.readTree(dir.resolve(Lock.FILE));
         assertEquals(DataFixer.FORMAT, lock.path("format").asInt());
         assertFalse(lock.has("lockVersion"));
+        out = Output.out(() -> assertEquals(0, Main.run(dir, Apis.DEFAULT, "migrate")));
+        assertTrue(out.contains("already in"), out);
+    }
+
+    @Test
+    void migrateNeedsAPackFolder() {
+        String err = Output.err(() -> assertEquals(1, Main.run(dir, Apis.DEFAULT, "migrate")));
+        assertTrue(err.contains("migrate runs in a pack folder"), err);
+    }
+
+    @Test
+    void aPackAtAUrlTellsItsAuthor() {
+        try (var api = new FakeApi()) {
+            api.bytes("/old/" + Manifest.FILE, MANIFEST_060.getBytes()).bytes("/old/" + Lock.FILE, LOCK_060.getBytes());
+            String err = Output.err(() -> Pack.fetch(new Http(), Pack.Source.of(api.base + "/old/", null)));
+            assertTrue(err.contains("the pack at " + api.base + "/old/ is in evoker 0.6.0's format"), err);
+            assertTrue(err.contains("its author can update it"), err);
+        }
+    }
+
+    @Test
+    void aNewerPackPointsAtTheDownload() {
+        var e = assertThrows(EvokerException.class, () -> Manifest.of(Json.MAPPER.readTree("{ \"format\": 999 }"),
+                "https://example.com/pack/evoker.json"));
+        assertTrue(e.getMessage().contains("https://example.com/pack/evoker.json was written by a newer evoker"), e.getMessage());
+        assertTrue(e.getMessage().contains(DataFixer.DOWNLOAD), e.getMessage());
+    }
+
+    @Test
+    void everyFormatNamesItsVersion() {
+        assertEquals(DataFixer.FORMAT + 1, DataFixer.SINCE.size());
     }
 
     @Test

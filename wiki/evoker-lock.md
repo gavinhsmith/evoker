@@ -74,4 +74,4 @@ A download that doesn't match `hash` is **never installed**: the file at that UR
 
 ## `format`
 
-The file format version, shared by every file evoker writes. See [Formats](Formats). Locks from evoker 0.6.0 have `"lockVersion": 2` instead, and are upgraded. Older locks (`lockVersion` `1`, evoker 0.3 and older) aren't read; start the pack again with `evoker create`.
+The file format version, shared by every file evoker writes. See [Formats](Formats). Locks from evoker 0.6.0 have `"lockVersion": 2` instead; they still work, with a warning, and `evoker migrate` updates them. Older locks (`lockVersion` `1`, evoker 0.3 and older) aren't read; start the pack again with `evoker create`.

@@ -104,6 +104,7 @@ and launch the new instance from Prism.
 | `evoker upgrade [version] [--dry-run]` | Move the pack to a new game version |
 | `evoker zip [file.zip]` | Zip the pack to install from disk or publish |
 | `evoker export mrpack\|packwiz` | Write the pack as a Modrinth modpack or a packwiz pack |
+| `evoker migrate` | Update the pack from an older evoker's format |
 | `evoker import <modpack>` | Start a pack from a Modrinth modpack or a packwiz pack |
 
 | Server (in the server folder) | |

@@ -41,6 +41,7 @@ public final class Main {
               upgrade [game_version] [--pinned|--keep-pinned] [--dry-run [--output=text|json]]
                                      move to a game version (default: newest) and everything to its newest version
               zip [file.zip]         zip the pack to install from disk or publish as a zip URL
+              migrate                update the pack's files from an older evoker's format to this one's
               export mrpack [file.mrpack] | export packwiz [folder]
                                      write the pack as a Modrinth modpack or a packwiz pack
               import <pack>          start a pack from a modpack: .mrpack (file, URL, Modrinth slug) or packwiz (pack.toml or its folder)
@@ -105,7 +106,6 @@ public final class Main {
             if (output.equals("json") && !args[0].equals("list") && !dryRun) {
                 throw new EvokerException("--output=json only works with list and --dry-run");
             }
-            if (PACK_COMMANDS.contains(args[0])) DataFixer.upgrade(dir);
             switch (args[0]) {
                 case "create" -> main.create(rest, flags.get("--side"), flags.containsKey("--git"));
                 case "add" -> main.add(rest, flags);
@@ -128,6 +128,7 @@ public final class Main {
                     main.upgrade(rest.isEmpty() ? null : rest.get(0), pinned, dryRun, output);
                 }
                 case "zip" -> main.zip(rest.isEmpty() ? null : rest.get(0));
+                case "migrate" -> main.migrate();
                 case "export" -> main.export(arg(rest, 0, "export mrpack [file.mrpack] | export packwiz [folder]"),
                         rest.size() > 1 ? rest.get(1) : null);
                 case "import" -> main.importPack(arg(rest, 0, "import <file.mrpack | url | modrinth-slug | pack.toml>"));
@@ -170,9 +171,6 @@ public final class Main {
             return 1;
         }
     }
-
-    /** Commands run in a pack folder, whose evoker.json and evoker.lock are upgraded to the current format first. */
-    private static final Set<String> PACK_COMMANDS = Set.of("add", "remove", "list", "update", "upgrade", "zip", "export");
 
     private static final Set<String> VALUE_FLAGS = Set.of("--type", "--side", "--output");
     private static final Set<String> SWITCHES = Set.of("--git", "--optional", "--pinned", "--keep-pinned",
@@ -452,6 +450,19 @@ public final class Main {
         if (format.equals("mrpack")) Mrpack.write(http, dir, manifest, lock, out, TEMP);
         else Packwiz.write(dir, manifest, lock, out);
         log("exported " + manifest.name() + " to " + out);
+    }
+
+    /** migrate: rewrites the pack's evoker.json and evoker.lock in the current format. */
+    void migrate() {
+        if (!Files.exists(dir.resolve(Manifest.FILE))) throw new EvokerException("no " + Manifest.FILE + " in " + dir + " (migrate runs in a pack folder)");
+        String current = "evoker " + DataFixer.SINCE.get(DataFixer.FORMAT) + "'s format (" + DataFixer.FORMAT + ")";
+        List<String> upgraded = DataFixer.upgrade(dir);
+        if (upgraded.isEmpty()) {
+            log("the pack is already in " + current);
+            return;
+        }
+        log("migrated " + String.join(" and ", upgraded) + " to " + current + "; servers and players need evoker "
+                + DataFixer.SINCE.get(DataFixer.FORMAT) + " or newer to read the pack once you publish it");
     }
 
     /** The pack's lock, with the override files on disk recorded in it. */

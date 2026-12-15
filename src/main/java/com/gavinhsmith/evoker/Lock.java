@@ -37,7 +37,7 @@ record Lock(Game game, Server server, Map<String, Entry> content, Map<String, St
         Path file = dir.resolve(FILE);
         if (!Files.exists(file)) return empty();
         try {
-            return of(Json.MAPPER.readTree(file), FILE);
+            return of(Json.MAPPER.readTree(file), file.toString());
         } catch (JacksonException e) {
             throw new EvokerException("invalid " + FILE + ": " + e.getOriginalMessage(), e);
         }
@@ -46,7 +46,7 @@ record Lock(Game game, Server server, Map<String, Entry> content, Map<String, St
     /** Parses an evoker.lock in any format evoker can fix; where names it in errors. */
     static Lock of(JsonNode json, String where) {
         try {
-            return Json.MAPPER.treeToValue(DataFixer.fix(FILE, json), Lock.class);
+            return Json.MAPPER.treeToValue(DataFixer.fixPack(FILE, json, where), Lock.class);
         } catch (JacksonException e) {
             throw new EvokerException("invalid " + where + ": " + e.getOriginalMessage(), e);
         }

@@ -8,18 +8,29 @@ Every file evoker writes for itself starts with a `format` number:
 
 The number is shared: it goes up by one whenever any of these files changes shape. A file without one is in evoker 0.6.0's format (`0`). The current format is `1`.
 
-## Older files
+## An older pack
 
-evoker reads files from 0.6.0 onward and brings them to the current format, one step at a time:
+A pack in an older format still works: evoker reads it and brings it up to date in memory. It warns once per pack, naming the evoker version whose format the pack is in:
 
-- **Files evoker owns are rewritten.** A pack command (`add`, `remove`, `list`, `update`, `upgrade`, `zip`, `export`) upgrades the pack folder it runs in. A server folder's and a Prism instance's `.evoker/`, and your user config, are upgraded the first time a new evoker uses them.
-- **A pack fetched from somewhere else is never rewritten.** When a server or client installs or syncs a pack (from a URL, a zip or another folder), it's upgraded in memory only. The author upgrades the published files by running any pack command with the new evoker, then publishing them.
+```
+evoker: warning: the pack in /home/me/my-pack/ is in evoker 0.6.0's format; update it to evoker 0.7.0's by running evoker migrate in that folder
+```
 
-Once a file has been rewritten, an older evoker can't read it. In particular, **evoker 0.6.0 can't read a pack published after its author ran a pack command with 0.7.0 or newer** (it calls the lock "from evoker 0.3 or older"). Servers and players need to update evoker too.
+On a server or a player's computer, a pack fetched from a URL says that its author can run `evoker migrate`. Nothing is rewritten until someone runs it.
 
-## Newer files
+**`evoker migrate`**, in the pack folder, rewrites `evoker.json` and `evoker.lock` in the current format. Then publish them as usual. Once it's published, **servers and players need an evoker at least as new to read the pack**. evoker 0.6.0, in particular, reports a migrated lock as "from evoker 0.3 or older". Any pack command that changes `evoker.json` or `evoker.lock` writes it in the current format too.
 
-A file with a higher `format` than this evoker knows was written by a newer evoker. It's refused with an error: update evoker (re-run the [install script](Getting-Started#1-install)).
+evoker's own files are upgraded without asking, the first time a new evoker opens them: a server's or a Prism instance's `.evoker/` folder, and your user config. Older evokers can't read them afterwards.
+
+## A newer pack
+
+A file with a higher `format` than this evoker knows was written by a newer evoker, and is refused:
+
+```
+error: https://example.com/pack/evoker.lock was written by a newer evoker (format 2; evoker 0.7.0 reads up to 1). Download the newest evoker: https://github.com/gavinhsmith/evoker/releases/latest
+```
+
+Update evoker from that page, or re-run the [install script](Getting-Started#1-install). `server start` and Prism launches still go ahead with what's installed, with this as a warning.
 
 | Format | Since | Change |
 |---|---|---|
