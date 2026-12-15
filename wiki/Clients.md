@@ -43,7 +43,7 @@ Before every launch, Prism runs `evoker client update`:
 1. Fetches the pack again from where it was installed from.
 2. **Nothing changed:** the launch continues.
 3. **Content changed:** downloads and deletes files to match, then the launch continues with the new content.
-4. **New optional entries:** a window asks whether to install them. The answers are remembered.
+4. **New optional entries:** a window asks whether to install them. The answers are remembered. An entry that was installed and is now optional starts out chosen.
 5. **The game version or loader changed:** evoker updates the instance, then **stops the launch** (by exiting with an error, which Prism treats as "don't launch") and shows a message, e.g. *"My Pack was updated to Minecraft 1.21.5. Press Launch again."* Prism reads the instance's versions before it runs the pre-launch command, so the new ones only take effect on the next launch.
 
 Prism saves its own copy of `mmc-pack.json` about five seconds after loading it, which would undo the change. So when the versions change, evoker keeps the launch waiting about seven seconds and redoes the change if Prism saved over it. Every update also compares the instance's versions with the pack, not only what changed upstream, so anything that slips through is corrected on the next launch.
@@ -77,7 +77,7 @@ In the instance folder:
 | `instance.cfg` | Name, icon, and `PreLaunchCommand` (with `OverrideCommands=true`): `"$INST_JAVA" -jar "<path to evoker.jar>" client update "$INST_DIR"`. Prism fills in `$INST_JAVA` (the instance's own Java, so nothing else is needed on `PATH`) and `$INST_DIR` itself, on every OS, and runs it in the instance's `minecraft/` folder. On Windows that Java is `javaw.exe`, which has no console: questions and messages during an update need a window. |
 | `mmc-pack.json` | The Minecraft and loader components: `net.minecraft`, plus `net.fabricmc.fabric-loader`, `org.quiltmc.quilt-loader` or `net.neoforged`. Prism adds the rest (LWJGL, intermediary mappings) itself on the first launch. Later version changes edit the `version` fields in place. |
 | `minecraft/` | The game folder: `mods/`, `resourcepacks/`, `shaderpacks/`. |
-| `.evoker/` | evoker's state: `source.json` (where the pack came from), `evoker.json` / `evoker.lock` (the pack as last installed), `options.json` (your optional choices), `installed.json` (files evoker installed). |
+| `.evoker/` | evoker's state: `source.json` (where the pack came from), `evoker.json` / `evoker.lock` (the pack as last installed), `options.json` (your optional choices), `installed.json` (files evoker installed), `pack-zip.json` (for a zipped pack: the hash and ETag of the zip last installed). |
 
 The pack icon is copied to Prism's icons folder as `evoker-<instance>.png` (icon key `evoker-<instance>`).
 

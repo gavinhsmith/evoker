@@ -105,6 +105,78 @@ class ServerFolderTest {
     }
 
     @Test
+    void installAndUpdateFromAZippedPack() throws IOException {
+        Files.createDirectories(pack().resolve("server-overrides"));
+        Files.writeString(pack().resolve("server-overrides/motd.txt"), "v1");
+        paperPack();
+        Path zip = packs.resolve("pack.zip");
+        Files.write(zip, PrismInstanceTest.zip(pack(), "pack-main/"));
+
+        assertEquals(0, run("install", "server", "--local", zip.toString(), "--accept-eula"));
+
+        assertEquals("via", Files.readString(dir.resolve("plugins/hangar-31.jar")));
+        assertEquals("terra", Files.readString(dir.resolve("world/datapacks/modrinth-TTTT.zip")));
+        assertTrue(Files.exists(dir.resolve("server.jar")));
+        assertEquals("v1", Files.readString(dir.resolve("motd.txt")));
+
+        Files.writeString(pack().resolve("server-overrides/motd.txt"), "v2");
+        content.remove("hangar:ViaVersion");
+        writePack("both", "paper", "232", api.base + "/files/server.jar", sha256(FakeServer.jar()));
+        Files.write(zip, PrismInstanceTest.zip(pack(), "pack-main/"));
+
+        Output.out(() -> assertEquals(0, run("server", "update")));
+
+        assertFalse(Files.exists(dir.resolve("plugins/hangar-31.jar")), "dropped from the pack");
+        assertEquals("v2", Files.readString(dir.resolve("motd.txt")));
+    }
+
+    @Test
+    void anUnchangedLocalZipIsNotUnpackedAgain() throws IOException {
+        paperPack();
+        Path zip = packs.resolve("pack.zip"), state = dir.resolve(".evoker");
+        Files.write(zip, PrismInstanceTest.zip(pack(), ""));
+        assertEquals(0, run("install", "server", "--local", zip.toString(), "--accept-eula"));
+        var source = Pack.Source.of(null, zip.toString());
+
+        var http = new Http();
+        assertEquals(Lock.read(state), Pack.fetch(http, source, state).lock());
+        assertTrue(http.unpacked.isEmpty(), "same hash: the installed pack");
+
+        dropViaVersion();
+        Files.write(zip, PrismInstanceTest.zip(pack(), ""));
+        http = new Http();
+        assertFalse(Pack.fetch(http, source, state).lock().content().containsKey("hangar:ViaVersion"));
+        assertFalse(http.unpacked.isEmpty(), "new hash: unpacked");
+    }
+
+    @Test
+    void anUnchangedZipUrlIsNotDownloadedAgain() throws IOException {
+        paperPack();
+        Path state = dir.resolve(".evoker");
+        api.bytes("/pack.zip", PrismInstanceTest.zip(pack(), "pack-main/"));
+        assertEquals(0, run("install", "server", api.base + "/pack.zip", "--accept-eula"));
+        var saved = Json.MAPPER.readValue(state.resolve(Pack.ZIP_STATE).toFile(), Pack.Zip.class);
+        assertTrue(saved.etag() != null && saved.sha256().startsWith("sha256:"), saved.toString());
+        var source = Pack.Source.of(api.base + "/pack.zip", null);
+
+        var http = new Http();
+        assertEquals(Lock.read(state), Pack.fetch(http, source, state).lock());
+        assertTrue(http.zips.isEmpty(), "same ETag: not downloaded");
+
+        dropViaVersion();
+        api.bytes("/pack.zip", PrismInstanceTest.zip(pack(), "pack-main/"));
+        Output.out(() -> assertEquals(0, run("server", "update")));
+
+        assertFalse(Files.exists(dir.resolve("plugins/hangar-31.jar")), "new ETag: installed");
+        assertFalse(saved.equals(Json.MAPPER.readValue(state.resolve(Pack.ZIP_STATE).toFile(), Pack.Zip.class)));
+    }
+
+    private void dropViaVersion() {
+        content.remove("hangar:ViaVersion");
+        writePack("both", "paper", "232", api.base + "/files/server.jar", sha256(FakeServer.jar()));
+    }
+
+    @Test
     void installRefusesClientPacksPackFoldersAndADifferentPack() throws IOException {
         writePack("client", "fabric", "0.19.5", "https://x", null);
         String err = Output.err(() -> assertEquals(1, run("install", "server", "--local", pack().toString())));

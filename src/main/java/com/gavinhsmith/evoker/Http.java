@@ -14,11 +14,17 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import tools.jackson.databind.JsonNode;
 
 /** GET JSON and download files, with the User-Agent the upstream APIs ask for. */
 final class Http {
     static final String USER_AGENT = "evoker/" + Main.VERSION + " (https://github.com/gavinhsmith/evoker)";
+
+    /** Zipped packs read in this run (see Pack.Source): zip URL or path → its local file, and its unpacked folder. */
+    final Map<String, Pack.Zip> zips = new ConcurrentHashMap<>();
+    final Map<String, String> unpacked = new ConcurrentHashMap<>();
 
     private final HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
 
@@ -54,12 +60,30 @@ final class Http {
         return Json.MAPPER.readTree(response.body());
     }
 
-    /** A downloaded temp file, its sha256 / sha1, and its hash with the requested algorithm (lock format, or null). */
-    record Fetched(Path file, String sha256, String sha1, String hash) {}
+    /**
+     * A downloaded temp file, its sha256 / sha1, its hash with the requested algorithm (lock format, or null), and the
+     * server's ETag (or null).
+     */
+    record Fetched(Path file, String sha256, String sha1, String hash, String etag) {}
 
     /** Downloads url into a temp file in dir, hashing it with SHA-256, SHA-1 and algo (if not null). */
     Fetched download(String url, Path dir, String algo) {
-        HttpResponse<InputStream> response = send(url, HttpResponse.BodyHandlers.ofInputStream());
+        return download(url, dir, algo, null);
+    }
+
+    /** download, but with an etag, null when the server answers that url hasn't changed since (HTTP 304). */
+    Fetched download(String url, Path dir, String algo, String etag) {
+        var request = HttpRequest.newBuilder(URI.create(url)).header("User-Agent", USER_AGENT);
+        if (etag != null) request.header("If-None-Match", etag);
+        HttpResponse<InputStream> response = send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
+        if (response.statusCode() == 304) {
+            try {
+                response.body().close();
+            } catch (IOException ignored) {
+                // no body to read
+            }
+            return null;
+        }
         check(url, response);
         Path temp = null;
         try (InputStream in = response.body()) {
@@ -76,7 +100,8 @@ final class Http {
                     if (other != null) other.update(buf, 0, n);
                 }
             }
-            Fetched fetched = new Fetched(temp, hex(sha256), hex(sha1), other == null ? null : hash(algo, hex(other)));
+            Fetched fetched = new Fetched(temp, hex(sha256), hex(sha1), other == null ? null : hash(algo, hex(other)),
+                    response.headers().firstValue("ETag").orElse(null));
             temp = null;
             return fetched;
         } catch (IOException e) {

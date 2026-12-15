@@ -59,7 +59,7 @@ final class Overrides {
             String hash = overrides.get(packPath), old = before.get(target);
             Path file = inside(root, target);
             if (!Files.exists(file)) {
-                if (fetch(installer, source, packPath, file, hash)) installed.put(target, hash);
+                if (fetch(installer, source, http, packPath, file, hash)) installed.put(target, hash);
                 return;
             }
             String disk = Http.hash(file, "SHA-256");
@@ -68,7 +68,7 @@ final class Overrides {
             } else if (old == null) {
                 Main.log("keeping " + target + ": it was there before the pack");
             } else if (disk.equals(old)) {
-                installed.put(target, fetch(installer, source, packPath, file, hash) ? hash : old);
+                installed.put(target, fetch(installer, source, http, packPath, file, hash) ? hash : old);
             } else {
                 Main.warn("keeping your changed " + target + "; the pack's new version of it isn't installed");
                 installed.put(target, old);
@@ -84,8 +84,10 @@ final class Overrides {
     }
 
     /** Installs one override from the pack: downloaded from a pack URL, copied from a local pack. */
-    private static boolean fetch(Installer installer, Pack.Source source, String packPath, Path file, String hash) {
+    private static boolean fetch(Installer installer, Pack.Source source, Http http, String packPath, Path file,
+                                 String hash) {
         try {
+            source = source.local(http);
             Files.createDirectories(file.getParent());
             if (source.url() != null) {
                 installer.fetch(packPath, source.url() + encode(packPath), file, hash);

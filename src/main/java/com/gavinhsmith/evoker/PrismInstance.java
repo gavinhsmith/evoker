@@ -131,7 +131,7 @@ final class PrismInstance {
         Pack installed = instance.installedPack();
         Pack pack;
         try {
-            pack = Pack.fetch(http, instance.source());
+            pack = Pack.fetch(http, instance.source(), instance.state);
         } catch (EvokerException e) {
             Main.warn("cannot fetch the pack (" + e.getMessage() + "); launching with what is installed");
             pack = installed;
@@ -142,6 +142,8 @@ final class PrismInstance {
             if (Boolean.TRUE.equals(e.optional())) known.add(key);
         });
         var chosen = new TreeSet<>(instance.options().chosen());
+        // Installed now counts as chosen: an entry that was required and became optional starts out kept.
+        chosen.addAll(wanted(installed.lock(), installed.manifest().content().keySet(), chosen));
         Set<String> asked = instance.ask(pack, chosen, known);
         instance.apply(pack, asked);
         Main.printChanges(clientSide(installed.lock()), clientSide(pack.lock()), pack.manifest().withContent(Map.of()),
@@ -393,6 +395,7 @@ final class PrismInstance {
         Json.write(state.resolve("options.json"), new Options(List.copyOf(chosen)));
         pack.manifest().write(state);
         lock.write(state);
+        Pack.saveZip(http, source(), state);
     }
 
     /** Client entries to install: evoker.json entries (optional ones if chosen), then what they need. */
