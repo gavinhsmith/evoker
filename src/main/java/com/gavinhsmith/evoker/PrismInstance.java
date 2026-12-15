@@ -88,12 +88,12 @@ final class PrismInstance {
                 Path.of(home, ".var", "app", "org.prismlauncher.PrismLauncher", "data", "PrismLauncher"));
     }
 
-    /** install <pack-url> | --local: the pack as a new instance, then the optional questions. */
+    /** install <pack>: the pack as a new instance, then the optional questions. */
     static void install(Http http, Pack.Source source) {
         Pack pack = Pack.fetch(http, source);
         String name = pack.manifest().name();
         if (!pack.manifest().sides().contains("client")) {
-            throw new EvokerException(name + " is a server pack; install it with evoker install server");
+            throw new EvokerException(name + " is a server pack; install it with evoker server install");
         }
         if (pack.lock().game() == null) throw new EvokerException("the pack's " + Lock.FILE + " has no game version");
         Folders folders = folders();
@@ -101,7 +101,7 @@ final class PrismInstance {
         Path dir = folders.instances().resolve(folder);
         for (int n = 2; Files.exists(dir); n++) {
             if (source.equals(new PrismInstance(dir, http).source())) {
-                throw new EvokerException(name + " is already installed in " + dir + " (update it with evoker client update)");
+                throw new EvokerException(name + " is already installed in " + dir + " (update it with evoker client sync)");
             }
             dir = folders.instances().resolve(folder + " (" + n + ")");
         }
@@ -120,12 +120,12 @@ final class PrismInstance {
     }
 
     /**
-     * client update <pack>, also what Prism runs before every launch: fetches the pack, installs what changed and
+     * client sync <pack>, also what Prism runs before every launch: fetches the pack, installs what changed and
      * returns 0, or, when the instance's game or loader version had to change, returns 1 so Prism stops this launch
      * (it read the versions before running us). Never blocks a launch otherwise: if the pack can't be fetched or a
      * file can't be downloaded, what is installed stays.
      */
-    static int update(Http http, String ref) {
+    static int sync(Http http, String ref) {
         PrismInstance instance = find(http, ref);
         instance.hook();
         Pack installed = instance.installedPack();
@@ -228,7 +228,7 @@ final class PrismInstance {
      * and $INST_DIR itself, on every OS.
      */
     static String preLaunchCommand() {
-        return "\"$INST_JAVA\" -jar \"" + Main.jar() + "\" client update \"$INST_DIR\"";
+        return "\"$INST_JAVA\" -jar \"" + Main.jar() + "\" client sync \"$INST_DIR\"";
     }
 
     /** Points the pre-launch command at this evoker.jar (it may have moved); writes instance.cfg only if it changed. */
@@ -421,13 +421,19 @@ final class PrismInstance {
         return wanted;
     }
 
-    /** Where a content entry lives in the game folder: {@code <source>-<projectId>.<ext>}; null for server-only types. */
+    /** Where a content entry lives in the game folder; null for server-only types. */
     Path path(String key, Lock.Entry entry) {
+        String path = gamePath(key, entry);
+        return path == null ? null : game.resolve(path);
+    }
+
+    /** A content entry's path in a game folder, {@code <folder>/<source>-<projectId>.<ext>}; null for server-only types. */
+    static String gamePath(String key, Lock.Entry entry) {
         String name = Resolver.source(key) + "-" + entry.projectId();
         return switch (entry.type()) {
-            case "mod" -> game.resolve("mods").resolve(name + ".jar");
-            case "resourcepack" -> game.resolve("resourcepacks").resolve(name + ".zip");
-            case "shaderpack" -> game.resolve("shaderpacks").resolve(name + ".zip");
+            case "mod" -> "mods/" + name + ".jar";
+            case "resourcepack" -> "resourcepacks/" + name + ".zip";
+            case "shaderpack" -> "shaderpacks/" + name + ".zip";
             default -> null;
         };
     }

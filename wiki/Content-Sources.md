@@ -6,7 +6,7 @@ Content entries in `evoker.json` are keyed `source:name`. With no prefix, the so
 evoker add sodium                       # modrinth:sodium, latest
 evoker add modrinth:terralith@2.5.8     # pinned
 evoker add hangar:ViaVersion
-evoker url geyser https://…/spigot plugin
+evoker add url:geyser https://…/spigot --type plugin
 ```
 
 A version is `latest` or pinned: the version number Modrinth or Hangar shows, or its version id. Each entry resolves to one version, used on every side it is installed on.
@@ -92,7 +92,7 @@ Required dependencies are resolved automatically and recursively. They go into `
 
 ## Resource packs
 
-Clients install resource packs into the instance. A **server** doesn't host one: `server.properties` points players at a URL. For a resource pack whose side includes `server`, `install server` and `server update` set `resource-pack` to its download URL and `resource-pack-sha1` to its SHA-1, and nothing else in `server.properties`. `server.properties` holds a single pack: with more than one, evoker uses the first and warns.
+Clients install resource packs into the instance. A **server** doesn't host one: `server.properties` points players at a URL. For a resource pack whose side includes `server`, `server install` and `server sync` set `resource-pack` to its download URL and `resource-pack-sha1` to its SHA-1, and nothing else in `server.properties`. `server.properties` holds a single pack: with more than one, evoker uses the first and warns.
 
 ## Hangar
 
@@ -108,8 +108,8 @@ Paper plugins from [hangar.papermc.io](https://hangar.papermc.io), keyed `hangar
 Any file from a URL, for things on neither Modrinth nor Hangar:
 
 ```sh
-evoker url geyser https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot plugin
-evoker url my-shader https://example.com/MyShader.zip shaderpack --optional
+evoker add url:geyser https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot --type plugin
+evoker add url:my-shader https://example.com/MyShader.zip --type shaderpack --optional
 ```
 
 ```json
@@ -155,3 +155,20 @@ evoker import ./my-packwiz-pack
    - `[option] optional = true` makes the entry optional.
    - CurseForge-only files (no download URL) are skipped, with a warning.
 3. **Other files** in `index.toml` (configs, mostly) are checked against their hash and copied into the pack's `overrides/`.
+
+## Exporting
+
+`evoker export` writes the pack in another format, for launchers and tools that don't run evoker. It changes nothing in the pack.
+
+```sh
+evoker export mrpack                  # My Pack.mrpack, for the Modrinth App, Prism and others
+evoker export packwiz                 # a packwiz pack in packwiz/
+evoker export packwiz ../my-pack-pw   # somewhere else
+```
+
+- Only `vanilla`, `fabric`, `quilt` and `neoforge` packs: the formats can't describe a plugin server.
+- Mods, resource packs and shaders are exported with their locked versions, named as evoker installs them (`mods/modrinth-<projectId>.jar`). Plugins and data packs are left out, with a warning.
+- **mrpack:** each entry's `env` comes from its sides: `required` where it runs, `unsupported` where it doesn't, and `optional` on the client for optional entries. The format needs each file's sha1, sha512 and size, so every file is downloaded once and checked against its locked hash; a file that changed upstream fails the export. The override folders go in as they are.
+- **packwiz:** a `.pw.toml` per entry with its side, locked hash, `[option]` for optional entries and `[update.modrinth]` for Modrinth ones; nothing is downloaded. `overrides/` become plain files. packwiz's plain files have no side, so `client-overrides/` and `server-overrides/` are left out, with a warning.
+- The version (`versionId`, packwiz `version`) is the start of `evoker.lock`'s sha256, so it changes exactly when the pack does.
+- Exporting packwiz into a folder that holds an earlier export replaces it (other files there, like `.git` or a README, stay). Any other non-empty folder is refused.

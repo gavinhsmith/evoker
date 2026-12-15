@@ -20,7 +20,7 @@ evoker locks the exact versions and builds it on your server and on your players
 ```sh
 evoker create "My Pack" fabric 1.21.4      # write the pack
 evoker add lithium                         # content from Modrinth or Hangar, dependencies included
-evoker install server <pack-url>           # on the server
+evoker server install <pack-url>           # on the server
 evoker install <pack-url>                  # on a player's computer: a Prism Launcher instance
 ```
 
@@ -34,8 +34,8 @@ Running a modded server usually means hunting down jars, matching versions by ha
 - **Dependencies handled.** Required dependencies are resolved recursively and dropped again when nothing needs them.
 - **Optional content.** Mark something optional and players choose whether they want it.
 - **Configs that stay yours.** Packs can ship config files. Once a server owner or player changes one, evoker never overwrites it.
-- **Safe upgrades.** `evoker upgrade list 1.21.5` shows what a new game version would change. Anything without a compatible release keeps its current version instead of breaking the pack.
-- **Bring your modpack.** `evoker import` turns a Modrinth `.mrpack` or a packwiz pack into an evoker pack, configs included.
+- **Safe upgrades.** `evoker upgrade 1.21.5 --dry-run` shows what a new game version would change. Anything without a compatible release keeps its current version instead of breaking the pack.
+- **Bring your modpack, or take it with you.** `evoker import` turns a Modrinth `.mrpack` or a packwiz pack into an evoker pack, configs included; `evoker export` writes one back.
 
 ## Supported
 
@@ -78,7 +78,7 @@ Commit `evoker.json` and `evoker.lock` (and an `icon.png`, and any configs in `o
 **Run the server**, in an empty folder:
 
 ```sh
-evoker install server https://raw.githubusercontent.com/you/my-pack/main/
+evoker server install https://raw.githubusercontent.com/you/my-pack/main/
 evoker config jvmArgs '["-Xmx4G"]'
 evoker server start
 ```
@@ -95,30 +95,31 @@ and launch the new instance from Prism.
 
 | Pack (in the pack folder) | |
 |---|---|
-| `evoker create <name> <loader> [version] [client\|server\|both]` | Start a pack |
+| `evoker create <name> <loader> [version] [--side client\|server\|both]` | Start a pack |
 | `evoker add <source:name>[@version] [--optional]` | Add content with its dependencies |
-| `evoker url <name> <url> <type>` | Add a file from a URL |
+| `evoker add url:<name> <url> --type <type>` | Add a file from a URL |
 | `evoker remove <name>` | Remove it and whatever only it needed |
-| `evoker list [type] [--output=json]` | Show versions, pins, sides and dependencies |
-| `evoker update [name \| list]` | Move `latest` entries to their newest versions |
-| `evoker upgrade [version \| list]` | Move the pack to a new game version |
-| `evoker export [file.zip]` | Zip the pack (without git files) to install or publish |
+| `evoker list [--type <type>] [--output=json]` | Show versions, pins, sides and dependencies |
+| `evoker update [name] [--dry-run]` | Move `latest` entries to their newest versions |
+| `evoker upgrade [version] [--dry-run]` | Move the pack to a new game version |
+| `evoker zip [file.zip]` | Zip the pack to install from disk or publish |
+| `evoker export mrpack\|packwiz` | Write the pack as a Modrinth modpack or a packwiz pack |
 | `evoker import <modpack>` | Start a pack from a Modrinth modpack or a packwiz pack |
 
 | Server (in the server folder) | |
 |---|---|
-| `evoker install server <pack-url>` | Install the pack as a server here |
-| `evoker server start` | Update, then run the server |
-| `evoker server update [list]` | Apply the pack's latest changes |
+| `evoker server install <pack>` | Install the pack (URL, folder or zip) as a server here |
+| `evoker server start` | Sync, then run the server |
+| `evoker server sync [--dry-run]` | Apply the pack's latest changes |
 | `evoker server command` | Print the launch command, for systemd, Docker or a panel |
 
 | Client | |
 |---|---|
-| `evoker install <pack-url>` | Install the pack as a Prism Launcher instance |
-| `evoker client update <pack>` | Update the instance (Prism runs this before every launch) |
+| `evoker install <pack>` | Install the pack (URL, folder or zip) as a Prism Launcher instance |
+| `evoker client sync <pack>` | Update the instance (Prism runs this before every launch) |
 | `evoker client options <pack>` | Choose optional content again |
 
-`evoker config [setting] [value]` changes evoker's own settings. Full reference: [Commands](https://github.com/gavinhsmith/evoker/wiki/Commands) · [evoker.json](https://github.com/gavinhsmith/evoker/wiki/evoker-json) · [Servers](https://github.com/gavinhsmith/evoker/wiki/Servers) · [Clients](https://github.com/gavinhsmith/evoker/wiki/Clients) · [Overrides](https://github.com/gavinhsmith/evoker/wiki/Overrides) · [Content Sources](https://github.com/gavinhsmith/evoker/wiki/Content-Sources)
+`evoker config [setting] [value]` changes evoker's own settings, and says which file they are in. Full reference: [Commands](https://github.com/gavinhsmith/evoker/wiki/Commands) · [evoker.json](https://github.com/gavinhsmith/evoker/wiki/evoker-json) · [Servers](https://github.com/gavinhsmith/evoker/wiki/Servers) · [Clients](https://github.com/gavinhsmith/evoker/wiki/Clients) · [Overrides](https://github.com/gavinhsmith/evoker/wiki/Overrides) · [Content Sources](https://github.com/gavinhsmith/evoker/wiki/Content-Sources)
 
 ## Feedback
 

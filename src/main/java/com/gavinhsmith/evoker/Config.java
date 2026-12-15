@@ -15,7 +15,7 @@ import tools.jackson.databind.node.ObjectNode;
  * own configuration or a game's settings.
  */
 final class Config {
-    static final Map<String, JsonNode> SERVER = defaults("java", "java", "jvmArgs", List.of(), "updateOnStart", true);
+    static final Map<String, JsonNode> SERVER = defaults("java", "java", "jvmArgs", List.of(), "syncOnStart", true);
     /** An empty instanceDir means Prism's usual folder. */
     static final Map<String, JsonNode> USER = defaults("instanceDir", "");
 
@@ -93,6 +93,11 @@ final class Config {
         ObjectNode stored = stored();
         stored.set(key, value);
         Json.write(file, stored);
+    }
+
+    /** Which settings these are and where they are stored, e.g. "# server settings: /srv/mc/.evoker/config.json". */
+    String where() {
+        return "# " + scope + " settings: " + file.toAbsolutePath();
     }
 
     /** Every setting, one "key = value" per line. */

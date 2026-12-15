@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -26,38 +27,36 @@ public final class Main {
             usage: evoker <command>
 
             pack commands (in the pack folder; they never install anything):
-              create <name> <loader> [game_version] [client|server|both] [--git]
+              create <name> <loader> [game_version] [--side client|server|both] [--git]
                                      start a pack (loader: vanilla, fabric, quilt, neoforge, paper, purpur, spigot)
               add <source:name>[@version] [--type <type>] [--side <side>] [--optional]
                                      add content (sodium, modrinth:lithium@0.14.3, hangar:ViaVersion)
-              url <name> <url> <type> [--side <side>] [--optional]
+              add url:<name> <url> --type <type> [--side <side>] [--optional]
                                      add a file from a URL
               remove <name>          remove content and whatever only it needed
-              list [type] [--output=text|json]
+              list [--type <type>] [--output=text|json]
                                      show the game and content: versions, pins, sides, dependencies
-              update [name]          move "latest" entries (and the build) to their newest versions
-              update list [--output=text|json]
-                                     show what update would change
-              upgrade [game_version] [--pinned|--keep-pinned]
+              update [name] [--dry-run [--output=text|json]]
+                                     move "latest" entries (and the build) to their newest versions
+              upgrade [game_version] [--pinned|--keep-pinned] [--dry-run [--output=text|json]]
                                      move to a game version (default: newest) and everything to its newest version
-              upgrade list [game_version] [--output=text|json]
-                                     show what upgrade would change
-              export [file.zip]      zip the pack folder (without git files) to install or publish
+              zip [file.zip]         zip the pack to install from disk or publish as a zip URL
+              export mrpack [file.mrpack] | export packwiz [folder]
+                                     write the pack as a Modrinth modpack or a packwiz pack
               import <pack>          start a pack from a modpack: .mrpack (file, URL, Modrinth slug) or packwiz (pack.toml or its folder)
 
             server commands (in the server folder):
-              install server <pack-url> | --local <pack-folder|zip> [--accept-eula]
-                                     install a pack as a server in this folder
-              server update          fetch the pack again and apply its changes
-              server update list [--output=text|json]
-                                     show what server update would change
-              server start           update (see updateOnStart), then run the server
+              server install <pack> [--accept-eula]
+                                     install a pack (URL, folder or .zip) as a server in this folder
+              server sync [--dry-run [--output=text|json]]
+                                     fetch the pack again and apply its changes
+              server start           sync (see syncOnStart), then run the server
               server command         print the command that starts the server (for systemd, Docker, panels)
 
             client commands:
-              install <pack-url> | --local <pack-folder|zip>
-                                     install a pack as a new Prism Launcher instance
-              client update <pack>   install the pack's newest version (Prism runs this before every launch)
+              install <pack>         install a pack (URL, folder or .zip) as a new Prism Launcher instance
+                                     (same as client install)
+              client sync <pack>     install the pack's newest version (Prism runs this before every launch)
               client options <pack>  choose the pack's optional content again
 
               config [setting] [value] [--user]
@@ -102,20 +101,21 @@ public final class Main {
             Map<String, String> flags = flags(Arrays.asList(args).subList(1, args.length), rest);
             String output = flags.getOrDefault("--output", "text");
             if (!output.equals("text") && !output.equals("json")) throw new EvokerException("--output must be text or json");
-            boolean list = !rest.isEmpty() && rest.get(0).equals("list");
-            boolean serverList = args[0].equals("server") && rest.size() > 1 && rest.get(1).equals("list");
-            if (output.equals("json") && !args[0].equals("list") && !list && !serverList) {
-                throw new EvokerException("--output=json only works with list, update list, upgrade list and server update list");
+            boolean dryRun = flags.containsKey("--dry-run");
+            if (output.equals("json") && !args[0].equals("list") && !dryRun) {
+                throw new EvokerException("--output=json only works with list and --dry-run");
             }
             switch (args[0]) {
-                case "create" -> main.create(rest, flags.containsKey("--git"));
-                case "add" -> main.add(arg(rest, 0, "add <source:name>[@version]"), flags);
-                case "url" -> main.url(rest, flags);
+                case "create" -> main.create(rest, flags.get("--side"), flags.containsKey("--git"));
+                case "add" -> main.add(rest, flags);
                 case "remove" -> main.remove(arg(rest, 0, "remove <name>"));
-                case "list" -> System.out.println(main.list(rest.isEmpty() ? null : rest.get(0), output));
+                case "list" -> {
+                    if (!rest.isEmpty()) throw new EvokerException("usage: evoker list [--type <type>] [--output=text|json]");
+                    System.out.println(main.list(flags.get("--type"), output));
+                }
                 case "update" -> {
-                    if (list) main.updateList(output);
-                    else main.update(rest.isEmpty() ? null : rest.get(0));
+                    if (rest.size() > 1) throw new EvokerException("usage: evoker update [name] [--dry-run]");
+                    main.update(rest.isEmpty() ? null : rest.get(0), dryRun, output);
                 }
                 case "upgrade" -> {
                     if (flags.containsKey("--pinned") && flags.containsKey("--keep-pinned")) {
@@ -123,31 +123,36 @@ public final class Main {
                     }
                     Boolean pinned = flags.containsKey("--pinned") ? Boolean.TRUE
                             : flags.containsKey("--keep-pinned") ? Boolean.FALSE : null;
-                    List<String> versions = list ? rest.subList(1, rest.size()) : rest;
-                    main.upgrade(versions.isEmpty() ? null : versions.get(0), pinned, list, output);
+                    if (rest.size() > 1) throw new EvokerException("usage: evoker upgrade [game_version] [--dry-run]");
+                    main.upgrade(rest.isEmpty() ? null : rest.get(0), pinned, dryRun, output);
                 }
-                case "export" -> main.export(rest.isEmpty() ? null : rest.get(0));
+                case "zip" -> main.zip(rest.isEmpty() ? null : rest.get(0));
+                case "export" -> main.export(arg(rest, 0, "export mrpack [file.mrpack] | export packwiz [folder]"),
+                        rest.size() > 1 ? rest.get(1) : null);
                 case "import" -> main.importPack(arg(rest, 0, "import <file.mrpack | url | modrinth-slug | pack.toml>"));
-                case "install" -> main.install(rest, flags);
+                case "install" -> main.install(rest, flags, false);
                 case "server" -> {
                     var folder = new ServerFolder(dir, main.http);
-                    switch (arg(rest, 0, "server start | update [list] | command")) {
+                    switch (arg(rest, 0, "server install | start | sync | command")) {
+                        case "install" -> main.install(rest.subList(1, rest.size()), flags, true);
                         case "start" -> {
                             return folder.start();
                         }
-                        case "update" -> folder.update(serverList, output);
+                        case "sync" -> folder.sync(dryRun, output);
                         case "command" -> System.out.println(folder.command().stream()
                                 .map(a -> a.matches(".*\\s.*") ? '"' + a + '"' : a).collect(Collectors.joining(" ")));
-                        default -> throw new EvokerException("usage: evoker server start | update [list] | command");
+                        default -> throw new EvokerException("usage: evoker server install | start | sync | command");
                     }
                 }
                 case "client" -> {
-                    switch (arg(rest, 0, "client update | options <pack>")) {
-                        case "update" -> {
-                            return PrismInstance.update(main.http, arg(rest, 1, "client update <pack>"));
+                    switch (arg(rest, 0, "client install | sync | options <pack>")) {
+                        case "install" -> main.install(rest.subList(1, rest.size()), flags, false);
+                        // "update": the pre-launch command of older instances; sync rewrites it to "client sync".
+                        case "sync", "update" -> {
+                            return PrismInstance.sync(main.http, arg(rest, 1, "client sync <pack>"));
                         }
                         case "options" -> PrismInstance.options(main.http, arg(rest, 1, "client options <pack>"));
-                        default -> throw new EvokerException("usage: evoker client update | options <pack>");
+                        default -> throw new EvokerException("usage: evoker client install | sync | options <pack>");
                     }
                 }
                 case "config" -> System.out.println(main.config(rest, flags.containsKey("--user")));
@@ -165,9 +170,9 @@ public final class Main {
         }
     }
 
-    private static final Set<String> VALUE_FLAGS = Set.of("--type", "--side", "--output", "--local");
+    private static final Set<String> VALUE_FLAGS = Set.of("--type", "--side", "--output");
     private static final Set<String> SWITCHES = Set.of("--git", "--optional", "--pinned", "--keep-pinned",
-            "--accept-eula", "--user");
+            "--accept-eula", "--user", "--dry-run");
 
     /** Splits args into positional (added to positional) and flags: --flag value, --flag=value, or a bare switch. */
     static Map<String, String> flags(List<String> args, List<String> positional) {
@@ -218,17 +223,14 @@ public final class Main {
         System.err.println("evoker: warning: " + message);
     }
 
-    /** create <name> <loader> [game_version] [client|server|both] [--git] */
-    void create(List<String> positional, boolean git) {
-        String usage = "create <name> <loader> [game_version] [client|server|both] [--git]";
+    /** create <name> <loader> [game_version] [--side client|server|both] [--git] */
+    void create(List<String> positional, String side, boolean git) {
+        String usage = "create <name> <loader> [game_version] [--side client|server|both] [--git]";
         String name = arg(positional, 0, usage);
         String loader = arg(positional, 1, usage).toLowerCase();
-        String version = null, side = null;
-        for (String p : positional.subList(2, positional.size())) {
-            if (side == null && Manifest.SIDES.contains(p)) side = p;
-            else if (version == null) version = p;
-            else throw new EvokerException("usage: evoker " + usage);
-        }
+        if (positional.size() > 3) throw new EvokerException("usage: evoker " + usage);
+        String version = positional.size() == 3 ? positional.get(2) : null;
+        if (side != null && !Manifest.SIDES.contains(side)) throw new EvokerException("--side is client, server or both, not " + side);
         if (Files.exists(dir.resolve(Manifest.FILE))) throw new EvokerException(Manifest.FILE + " already exists in " + dir);
         if (!Manifest.LOADERS.contains(loader)) throw new EvokerException("unknown loader " + loader + "; one of " + Manifest.LOADERS);
         if (side == null) side = PLUGIN_LOADERS.contains(loader) ? "server" : "both";
@@ -259,11 +261,17 @@ public final class Main {
         }
     }
 
-    /** add <source:name>[@version] [--type] [--side] [--optional] */
-    void add(String ref, Map<String, String> flags) {
-        if (ref.startsWith("https://") || ref.startsWith("http://") || ref.startsWith("url:")) {
-            throw new EvokerException("for a file from a URL, use: evoker url <name> <url> <type>");
+    /** add <source:name>[@version] [--type] [--side] [--optional], or add url:<name> <url> --type <type> */
+    void add(List<String> positional, Map<String, String> flags) {
+        String ref = arg(positional, 0, "add <source:name>[@version]");
+        if (ref.startsWith("url:")) {
+            url(ref.substring(4), positional, flags);
+            return;
         }
+        if (ref.startsWith("https://") || ref.startsWith("http://")) {
+            throw new EvokerException("for a file from a URL, use: evoker add url:<name> <url> --type <type>");
+        }
+        if (positional.size() > 1) throw new EvokerException("usage: evoker add <source:name>[@version]");
         String version = "latest";
         int at = ref.indexOf('@');
         if (at > 0) {
@@ -278,10 +286,11 @@ public final class Main {
         log("added " + key);
     }
 
-    /** url <name> <url> <type> [--side] [--optional] */
-    void url(List<String> positional, Map<String, String> flags) {
-        String usage = "url <name> <url> <type> [--side <side>] [--optional]";
-        String name = arg(positional, 0, usage), url = arg(positional, 1, usage), type = arg(positional, 2, usage);
+    /** add url:<name> <url> --type <type> [--side] [--optional] */
+    private void url(String name, List<String> positional, Map<String, String> flags) {
+        String usage = "add url:<name> <url> --type <type> [--side <side>] [--optional]";
+        String url = arg(positional, 1, usage), type = flags.get("--type");
+        if (type == null || positional.size() > 2) throw new EvokerException("usage: evoker " + usage);
         if (!name.matches("[A-Za-z0-9._-]+")) {
             throw new EvokerException("a url entry's name can only use letters, digits, '.', '_' and '-'");
         }
@@ -325,14 +334,18 @@ public final class Main {
         if (!lock.equals(oldLock)) lock.write(dir);
     }
 
-    /** All "latest" entries and the build, or one entry (moving its pin, if pinned); dependencies keep their locks. */
-    void update(String ref) {
+    /**
+     * All "latest" entries and the build, or one entry (moving its pin, if pinned); dependencies keep their locks.
+     * dryRun prints the changes without writing them.
+     */
+    void update(String ref, boolean dryRun, String output) {
         Manifest manifest = Manifest.read(dir);
         Lock before = Lock.read(dir);
         if (ref == null) {
             Lock after = lock(manifest, before, key -> true, true);
-            save(manifest, after, manifest, before);
-            printChanges(before, after, manifest, Set.of(), "text");
+            if (!dryRun) save(manifest, after, manifest, before);
+            printChanges(before, after, manifest, Set.of(), output);
+            if (dryRun && output.equals("text")) log("nothing was changed (--dry-run)");
             return;
         }
         String key = Manifest.key(ref);
@@ -343,15 +356,9 @@ public final class Main {
         Lock after = lock(manifest.withContent(content), before, key::equals, false);
         if (wanted.pinned()) content.put(key, wanted.withVersion(after.content().get(key).version()));
         Manifest updated = manifest.withContent(content);
-        save(updated, after, manifest, before);
-        printChanges(before, after, updated, Set.of(), "text");
-    }
-
-    void updateList(String output) {
-        Manifest manifest = Manifest.read(dir);
-        Lock before = Lock.read(dir);
-        printChanges(before, lock(manifest, before, key -> true, true), manifest, Set.of(), output);
-        if (output.equals("text")) log("nothing was changed (update list)");
+        if (!dryRun) save(updated, after, manifest, before);
+        printChanges(before, after, updated, Set.of(), output);
+        if (dryRun && output.equals("text")) log("nothing was changed (--dry-run)");
     }
 
     /**
@@ -376,7 +383,7 @@ public final class Main {
         Set<String> kept = move ? Set.of() : Set.copyOf(pins);
         if (listOnly) {
             printChanges(before, after, manifest, kept, output);
-            if (output.equals("text")) log("nothing was changed (upgrade list)");
+            if (output.equals("text")) log("nothing was changed (--dry-run)");
             return;
         }
         // Write the new versions back into the pins that moved, and into a pinned build.
@@ -409,73 +416,111 @@ public final class Main {
     }
 
     /**
-     * export [file.zip]: the pack folder as a zip for install --local or a zip URL. Leaves out git files (.git,
-     * .gitignore, .github, ...) and the zip itself; the same pack always makes the same bytes.
+     * zip [file.zip]: the pack as a zip to install from disk or a zip URL: evoker.json, evoker.lock, the icon and the
+     * override files (recorded in evoker.lock first, if they changed). The same pack always makes the same bytes.
      */
-    void export(String file) {
+    void zip(String file) {
         Manifest manifest = Manifest.read(dir);
+        Lock lock = lockForExport();
+        Path zip = output(file, manifest, ".zip");
+        var entries = new TreeMap<String, byte[]>();
+        for (String name : List.of(Manifest.FILE, Lock.FILE, "icon.png", "icon.jpg")) {
+            if (Files.exists(dir.resolve(name))) entries.put(name, read(dir.resolve(name)));
+        }
+        lock.overrideFiles().keySet().forEach(path -> entries.put(path, read(Overrides.inside(dir, path))));
+        writeZip(zip, entries);
+        log("zipped " + manifest.name() + " to " + zip + " (" + entries.size() + " files)");
+    }
+
+    /** export mrpack [file.mrpack] | export packwiz [folder]: the pack in another launcher's format. */
+    void export(String format, String file) {
+        if (!format.equals("mrpack") && !format.equals("packwiz")) {
+            throw new EvokerException("usage: evoker export mrpack [file.mrpack] | export packwiz [folder]");
+        }
+        Manifest manifest = Manifest.read(dir);
+        if (PLUGIN_LOADERS.contains(manifest.game().loader())) {
+            throw new EvokerException(format + " packs can't run " + manifest.game().loader()
+                    + "; only vanilla, fabric, quilt and neoforge packs can be exported");
+        }
+        Lock lock = lockForExport();
+        Path out = format.equals("mrpack") ? output(file, manifest, ".mrpack")
+                : dir.resolve(file != null ? file : "packwiz").toAbsolutePath().normalize();
+        if (format.equals("mrpack")) Mrpack.write(http, dir, manifest, lock, out, TEMP);
+        else Packwiz.write(dir, manifest, lock, out);
+        log("exported " + manifest.name() + " to " + out);
+    }
+
+    /** The pack's lock, with the override files on disk recorded in it. */
+    private Lock lockForExport() {
         if (!Files.exists(dir.resolve(Lock.FILE))) throw new EvokerException("no " + Lock.FILE + " in " + dir + " (run evoker update)");
         Lock lock = Lock.read(dir);
-        if (!lock.overrideFiles().equals(Overrides.scan(dir))) {
-            new Lock(lock.lockVersion(), lock.game(), lock.server(), lock.content(), Overrides.scan(dir)).write(dir);
-            log("recorded the changed override files in " + Lock.FILE);
-        }
-        Path zip = dir.resolve(file != null ? file : manifest.name().replaceAll("[\\\\/:*?\"<>|]", "-") + ".zip")
+        if (lock.game() == null) throw new EvokerException(Lock.FILE + " has no game version (run evoker update)");
+        Map<String, String> overrides = Overrides.scan(dir);
+        if (lock.overrideFiles().equals(overrides)) return lock;
+        lock = new Lock(lock.lockVersion(), lock.game(), lock.server(), lock.content(), overrides);
+        lock.write(dir);
+        log("recorded the changed override files in " + Lock.FILE);
+        return lock;
+    }
+
+    /** file, or the pack's name with extension, here; it must end in extension. */
+    private Path output(String file, Manifest manifest, String extension) {
+        Path out = dir.resolve(file != null ? file : manifest.name().replaceAll("[\\\\/:*?\"<>|]", "-") + extension)
                 .toAbsolutePath().normalize();
-        if (!zip.getFileName().toString().endsWith(".zip")) throw new EvokerException("export writes a .zip, not " + zip);
-        Path root = dir.toAbsolutePath().normalize();
-        List<Path> files;
-        try (var walk = Files.walk(root)) {
-            files = walk.filter(Files::isRegularFile).filter(f -> !f.equals(zip))
-                    .filter(f -> !gitFile(root.relativize(f)))
-                    .sorted(java.util.Comparator.comparing(f -> entryName(root, f))).toList();
-        } catch (IOException e) {
-            throw new EvokerException("cannot read " + dir + ": " + e.getMessage(), e);
+        if (!out.getFileName().toString().endsWith(extension)) {
+            throw new EvokerException("this writes a " + extension + " file, not " + out.getFileName());
         }
+        return out;
+    }
+
+    static byte[] read(Path file) {
+        try {
+            return Files.readAllBytes(file);
+        } catch (IOException e) {
+            throw new EvokerException("cannot read " + file + ": " + e.getMessage(), e);
+        }
+    }
+
+    /** A zip of entries (name → bytes) in name order, with fixed times: the same entries make the same bytes. */
+    static void writeZip(Path zip, java.util.SortedMap<String, byte[]> entries) {
         try {
             Files.createDirectories(zip.getParent());
-        } catch (IOException e) {
-            throw new EvokerException("cannot create " + zip.getParent() + ": " + e.getMessage(), e);
-        }
-        try (var out = new java.util.zip.ZipOutputStream(Files.newOutputStream(zip))) {
-            for (Path f : files) {
-                var entry = new java.util.zip.ZipEntry(entryName(root, f));
-                entry.setTimeLocal(java.time.LocalDateTime.of(2000, 1, 1, 0, 0)); // fixed: same pack, same hash
-                out.putNextEntry(entry);
-                Files.copy(f, out);
+            try (var out = new java.util.zip.ZipOutputStream(Files.newOutputStream(zip))) {
+                for (var e : entries.entrySet()) {
+                    var entry = new java.util.zip.ZipEntry(e.getKey());
+                    entry.setTimeLocal(java.time.LocalDateTime.of(2000, 1, 1, 0, 0));
+                    out.putNextEntry(entry);
+                    out.write(e.getValue());
+                }
             }
         } catch (IOException e) {
             throw new EvokerException("cannot write " + zip + ": " + e.getMessage(), e);
         }
-        log("exported " + manifest.name() + " to " + zip + " (" + files.size() + " files)");
     }
 
-    private static String entryName(Path root, Path file) {
-        return root.relativize(file).toString().replace('\\', '/');
-    }
-
-    /** A path that is git's or a git host's: any part named .git* (.git, .gitignore, .github, ...). */
-    static boolean gitFile(Path path) {
-        for (Path part : path) if (part.toString().startsWith(".git")) return true;
-        return false;
-    }
-
-    /** install [client|server] <pack-url> | --local <path> [--accept-eula]: a Prism instance, or a server here. */
-    void install(List<String> positional, Map<String, String> flags) {
-        String usage = "install [server] <pack-url> | install [server] --local <pack-folder|zip> [--accept-eula]";
-        boolean server = !positional.isEmpty() && positional.get(0).equals("server");
-        List<String> args = !positional.isEmpty() && (server || positional.get(0).equals("client"))
-                ? positional.subList(1, positional.size()) : positional;
-        String url = args.isEmpty() ? null : args.get(0), local = flags.get("--local");
-        if ((url == null) == (local == null) || args.size() > 1) throw new EvokerException("usage: evoker " + usage);
-        if (url != null && !url.startsWith("https://") && !url.startsWith("http://")) {
-            throw new EvokerException(url + " is not a pack URL; for a pack on disk use --local");
+    /**
+     * install <pack> (client) / server install <pack> [--accept-eula]: a Prism instance, or a server here. The pack
+     * is an http(s) URL, or else a path: a pack folder, its evoker.json, or a .zip of it.
+     */
+    void install(List<String> positional, Map<String, String> flags, boolean server) {
+        String usage = (server ? "server install" : "install") + " <pack-url | pack-folder | pack.zip>"
+                + (server ? " [--accept-eula]" : "");
+        if (positional.size() != 1) {
+            if (!server && positional.size() == 2 && positional.get(0).equals("server")) {
+                throw new EvokerException("to install a server, use: evoker server install " + positional.get(1));
+            }
+            throw new EvokerException("usage: evoker " + usage);
         }
-        var source = Pack.Source.of(url, local == null ? null : dir.resolve(local).toString());
+        String pack = positional.get(0);
+        boolean url = pack.startsWith("https://") || pack.startsWith("http://");
+        if (pack.endsWith(".mrpack") || Packwiz.is(pack, dir)) {
+            throw new EvokerException(pack + " is a modpack, not an evoker pack; make it one with: evoker import " + pack);
+        }
+        var source = Pack.Source.of(url ? pack : null, url ? null : dir.resolve(pack).toString());
         if (server) {
             new ServerFolder(dir, http).install(source, flags.containsKey("--accept-eula"));
         } else {
-            if (flags.containsKey("--accept-eula")) throw new EvokerException("--accept-eula is for servers: evoker install server");
+            if (flags.containsKey("--accept-eula")) throw new EvokerException("--accept-eula is for servers: evoker server install");
             PrismInstance.install(http, source);
         }
     }
@@ -483,17 +528,22 @@ public final class Main {
     /** config [setting] [value] [--user]: this server's settings in a server folder, the user's otherwise. */
     String config(List<String> positional, boolean user) {
         Config config = !user && Files.isDirectory(dir.resolve(ServerFolder.STATE)) ? Config.server(dir) : Config.user();
-        if (positional.isEmpty()) return config.show();
+        if (positional.isEmpty()) return config.where() + "\n" + config.show();
         String key = positional.get(0);
         if (positional.size() > 2) throw new EvokerException("usage: evoker config [setting] [value] [--user]");
-        if (positional.size() == 2) config.set(key, positional.get(1));
-        return key + " = " + config.get(key);
+        if (positional.size() == 1) return key + " = " + config.get(key);
+        config.set(key, positional.get(1));
+        return key + " = " + config.get(key) + "\n" + config.where();
     }
 
     /** import <file.mrpack | url | modrinth-slug | packwiz pack.toml or folder>: a modpack becomes a new pack. */
     void importPack(String ref) {
         if (Files.exists(dir.resolve(Manifest.FILE))) {
             throw new EvokerException(Manifest.FILE + " already exists in " + dir + "; import starts a new pack");
+        }
+        boolean web = ref.startsWith("https://") || ref.startsWith("http://");
+        if (ref.endsWith(Manifest.FILE) || !web && Files.exists(dir.resolve(ref).resolve(Manifest.FILE))) {
+            throw new EvokerException(ref + " is already an evoker pack; install it with: evoker install " + ref);
         }
         if (Packwiz.is(ref, dir)) {
             Packwiz packwiz = Packwiz.of(http, ref, dir);
