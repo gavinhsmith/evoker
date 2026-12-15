@@ -131,6 +131,30 @@ class ServerFolderTest {
     }
 
     @Test
+    void anUnchangedZipIsNotUnpackedAgain() throws IOException {
+        paperPack();
+        Path zip = packs.resolve("pack.zip"), state = dir.resolve(".evoker");
+        Files.write(zip, PrismInstanceTest.zip(pack(), ""));
+        assertEquals(0, run("install", "server", "--local", zip.toString(), "--accept-eula"));
+        assertEquals(Http.hash(zip, "SHA-256"), Files.readString(state.resolve(Pack.ZIP_HASH)).strip());
+        var source = Pack.Source.of(null, zip.toString());
+
+        var http = new Http();
+        assertEquals(Lock.read(state), Pack.fetch(http, source, state).lock());
+        assertTrue(http.unpacked.isEmpty(), "same hash: the installed pack");
+
+        content.remove("hangar:ViaVersion");
+        writePack("both", "paper", "232", api.base + "/files/server.jar", sha256(FakeServer.jar()));
+        Files.write(zip, PrismInstanceTest.zip(pack(), ""));
+        http = new Http();
+        assertFalse(Pack.fetch(http, source, state).lock().content().containsKey("hangar:ViaVersion"));
+        assertFalse(http.unpacked.isEmpty(), "new hash: unpacked");
+
+        Output.out(() -> assertEquals(0, run("server", "update")));
+        assertEquals(Http.hash(zip, "SHA-256"), Files.readString(state.resolve(Pack.ZIP_HASH)).strip());
+    }
+
+    @Test
     void installRefusesClientPacksPackFoldersAndADifferentPack() throws IOException {
         writePack("client", "fabric", "0.19.5", "https://x", null);
         String err = Output.err(() -> assertEquals(1, run("install", "server", "--local", pack().toString())));

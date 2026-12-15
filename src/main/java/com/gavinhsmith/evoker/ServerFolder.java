@@ -75,7 +75,7 @@ final class ServerFolder {
         Pack.Source source = requireSource();
         Pack pack;
         try {
-            pack = Pack.fetch(http, source);
+            pack = Pack.fetch(http, source, state);
         } catch (EvokerException e) {
             Main.warn("cannot fetch the pack (" + e.getMessage() + "); keeping what is installed");
             return;
@@ -150,6 +150,7 @@ final class ServerFolder {
                 List.copyOf(files), overrides));
         pack.manifest().write(state);
         lock.write(state);
+        Pack.saveZipHash(http, requireSource(), state);
     }
 
     /** server start: updates (unless updateOnStart is off; never blocking), then runs the server; its exit code. */

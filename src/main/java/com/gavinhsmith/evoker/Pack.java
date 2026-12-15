@@ -26,38 +26,41 @@ record Pack(Manifest manifest, Lock lock) {
             return new Source(null, p.toString());
         }
 
-        /** This source as a folder to read files from: a zip (downloaded if a URL) is unpacked once per run. */
+        boolean zip() {
+            return toString().endsWith(".zip");
+        }
+
+        /** The zip's file: the local zip, or the URL's, downloaded once per run. */
+        private Path zipFile(Http http) {
+            return http.zips.computeIfAbsent(toString(), k -> {
+                if (url != null) return http.download(url, tempDir(), null).file();
+                if (!Files.isRegularFile(Path.of(path))) throw new EvokerException("no pack zip at " + path);
+                return Path.of(path);
+            });
+        }
+
+        /** This source as a folder to read files from: a zip is unpacked once per run. */
         Source local(Http http) {
-            if (!toString().endsWith(".zip")) return this;
-            return new Source(null, http.unpacked.computeIfAbsent(toString(), z -> unzip(http, this).toString()));
+            if (!zip()) return this;
+            return new Source(null, http.unpacked.computeIfAbsent(toString(), k -> unzip(zipFile(http), this).toString()));
         }
 
         /**
-         * Unpacks a zipped pack into a temp folder (deleted on exit) and returns the folder holding evoker.json: the
-         * zip's root, or its one top folder (as in GitHub's source zips).
+         * Unpacks a zipped pack into a temp folder and returns the folder holding evoker.json: the zip's root, or its
+         * one top folder (as in GitHub's source zips).
          */
-        private static Path unzip(Http http, Source source) {
-            try {
-                Path dir = Files.createTempDirectory("evoker-pack-");
-                Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteTree(dir)));
-                if (source.url() == null && !Files.isRegularFile(Path.of(source.path()))) {
-                    throw new EvokerException("no pack zip at " + source.path());
-                }
-                Path zip = source.url() != null ? http.download(source.url(), dir, null).file() : Path.of(source.path());
-                try (ZipFile z = new ZipFile(zip.toFile())) {
-                    for (var it = z.entries().asIterator(); it.hasNext(); ) {
-                        var e = it.next();
-                        if (e.isDirectory()) continue;
-                        Path target = Overrides.inside(dir.resolve("pack"), e.getName());
-                        Files.createDirectories(target.getParent());
-                        try (var in = z.getInputStream(e)) {
-                            Files.copy(in, target);
-                        }
+        private static Path unzip(Path zip, Source source) {
+            Path root = tempDir();
+            try (ZipFile z = new ZipFile(zip.toFile())) {
+                for (var it = z.entries().asIterator(); it.hasNext(); ) {
+                    var e = it.next();
+                    if (e.isDirectory()) continue;
+                    Path target = Overrides.inside(root, e.getName());
+                    Files.createDirectories(target.getParent());
+                    try (var in = z.getInputStream(e)) {
+                        Files.copy(in, target);
                     }
-                } finally {
-                    if (source.url() != null) Files.delete(zip);
                 }
-                Path root = dir.resolve("pack");
                 if (Files.exists(root.resolve(Manifest.FILE))) return root;
                 try (Stream<Path> top = Files.list(root)) {
                     List<Path> dirs = top.toList();
@@ -66,6 +69,17 @@ record Pack(Manifest manifest, Lock lock) {
                 throw new EvokerException("no " + Manifest.FILE + " in " + source);
             } catch (IOException e) {
                 throw new EvokerException("cannot unpack " + source + ": " + e.getMessage(), e);
+            }
+        }
+
+        /** A temp folder, deleted when evoker exits. */
+        private static Path tempDir() {
+            try {
+                Path dir = Files.createTempDirectory("evoker-pack-");
+                Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteTree(dir)));
+                return dir;
+            } catch (IOException e) {
+                throw new EvokerException("cannot create a temp folder: " + e.getMessage(), e);
             }
         }
 
@@ -85,6 +99,38 @@ record Pack(Manifest manifest, Lock lock) {
 
     /** A pack icon: its bytes and extension. */
     record Icon(byte[] data, String extension) {}
+
+    /** Where an install keeps the SHA-256 of the zip its pack came from. */
+    static final String ZIP_HASH = "pack-zip.sha256";
+
+    /**
+     * fetch, for an update of what is installed in state: a zipped pack whose hash hasn't changed since it was
+     * installed is the installed pack, and isn't unpacked.
+     */
+    static Pack fetch(Http http, Source source, Path state) {
+        if (source.zip()) {
+            String hash = Http.hash(source.zipFile(http), "SHA-256");
+            try {
+                if (Files.exists(state.resolve(Lock.FILE)) && hash.equals(Files.readString(state.resolve(ZIP_HASH)).strip())) {
+                    return new Pack(Manifest.read(state), Lock.read(state));
+                }
+            } catch (IOException e) {
+                // no hash saved yet: unpack it
+            }
+        }
+        return fetch(http, source);
+    }
+
+    /** Remembers the hash of the zip this run read the pack from, once its lock is in state (see fetch). */
+    static void saveZipHash(Http http, Source source, Path state) {
+        Path zip = http.zips.get(source.toString());
+        if (zip == null) return;
+        try {
+            Files.writeString(state.resolve(ZIP_HASH), Http.hash(zip, "SHA-256") + "\n");
+        } catch (IOException e) {
+            throw new EvokerException("cannot write " + state.resolve(ZIP_HASH) + ": " + e.getMessage(), e);
+        }
+    }
 
     /** Fetches evoker.json and evoker.lock; a pack without a lock can't be installed. */
     static Pack fetch(Http http, Source source) {

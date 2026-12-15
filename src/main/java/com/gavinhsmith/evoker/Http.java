@@ -22,7 +22,8 @@ import tools.jackson.databind.JsonNode;
 final class Http {
     static final String USER_AGENT = "evoker/" + Main.VERSION + " (https://github.com/gavinhsmith/evoker)";
 
-    /** Zipped packs unpacked in this run: zip URL or path → its unpacked folder (see Pack.Source.local). */
+    /** Zipped packs read in this run (see Pack.Source): zip URL or path → its local file, and its unpacked folder. */
+    final Map<String, Path> zips = new ConcurrentHashMap<>();
     final Map<String, String> unpacked = new ConcurrentHashMap<>();
 
     private final HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
