@@ -142,6 +142,8 @@ final class PrismInstance {
             if (Boolean.TRUE.equals(e.optional())) known.add(key);
         });
         var chosen = new TreeSet<>(instance.options().chosen());
+        // Installed now counts as chosen: an entry that was required and became optional starts out kept.
+        chosen.addAll(wanted(installed.lock(), installed.manifest().content().keySet(), chosen));
         Set<String> asked = instance.ask(pack, chosen, known);
         instance.apply(pack, asked);
         Main.printChanges(clientSide(installed.lock()), clientSide(pack.lock()), pack.manifest().withContent(Map.of()),
