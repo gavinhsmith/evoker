@@ -32,6 +32,7 @@ evoker is a Java 21 CLI package manager for Minecraft. A pack is `evoker.json` (
 - `PrismInstance`: `install <pack>` as a Prism Launcher instance, client content, optional choices (`client options`), and `client sync` (Prism's pre-launch hook)
 - `Overrides`: a pack's override folders (configs): scanning them into the lock, installing them without overwriting files someone changed
 - `Dialogs`: the Swing windows shown when Prism runs evoker before a launch (no console there): optional choices and update messages
+- `SelfUpdate`: `evoker self-update`, replacing the running jar with the newest GitHub release (on Windows, after exit)
 - `Installer`: file placement, lock-hash checks, `server.properties` / `eula.txt`
 - `DataFixer`: the shared `format` number of evoker's own files, the fixers from 0.6.0's formats onward, warning about old packs (`evoker migrate`), and upgrading evoker's own state
 - `Config`: `evoker config`, evoker's own settings (a server's `.evoker/config.json`, or the user's)

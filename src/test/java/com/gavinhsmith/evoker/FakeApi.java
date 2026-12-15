@@ -46,7 +46,7 @@ final class FakeApi implements AutoCloseable {
     Apis apis() {
         return new Apis(base + "/mojang", base + "/paper", base + "/purpur", base + "/fabric", base + "/quilt",
                 base + "/neoforge", base + "/spigot", base + "/modrinth",
-                base + "/hangar");
+                base + "/hangar", base + "/github");
     }
 
     FakeApi bytes(String path, byte[] body) {

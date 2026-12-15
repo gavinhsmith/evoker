@@ -121,7 +121,7 @@ and launch the new instance from Prism.
 | `evoker client sync <pack>` | Update the instance (Prism runs this before every launch) |
 | `evoker client options <pack>` | Choose optional content again |
 
-`evoker config [setting] [value]` changes evoker's own settings, and says which file they are in. Full reference: [Commands](https://github.com/gavinhsmith/evoker/wiki/Commands) · [evoker.json](https://github.com/gavinhsmith/evoker/wiki/evoker-json) · [Servers](https://github.com/gavinhsmith/evoker/wiki/Servers) · [Clients](https://github.com/gavinhsmith/evoker/wiki/Clients) · [Overrides](https://github.com/gavinhsmith/evoker/wiki/Overrides) · [Content Sources](https://github.com/gavinhsmith/evoker/wiki/Content-Sources)
+`evoker config [setting] [value]` changes evoker's own settings, and says which file they are in. `evoker self-update` updates evoker to the newest release. Full reference: [Commands](https://github.com/gavinhsmith/evoker/wiki/Commands) · [evoker.json](https://github.com/gavinhsmith/evoker/wiki/evoker-json) · [Servers](https://github.com/gavinhsmith/evoker/wiki/Servers) · [Clients](https://github.com/gavinhsmith/evoker/wiki/Clients) · [Overrides](https://github.com/gavinhsmith/evoker/wiki/Overrides) · [Content Sources](https://github.com/gavinhsmith/evoker/wiki/Content-Sources)
 
 ## Feedback
 

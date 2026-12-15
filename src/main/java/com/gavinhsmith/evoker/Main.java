@@ -63,6 +63,8 @@ public final class Main {
 
               config [setting] [value] [--user]
                                      show or change evoker's own settings (this server's, or with --user yours)
+              self-update [--dry-run]
+                                     update evoker itself to the newest release
               version                print the evoker version
             """;
 
@@ -160,6 +162,7 @@ public final class Main {
                     }
                 }
                 case "config" -> System.out.println(main.config(rest, flags.containsKey("--user")));
+                case "self-update" -> SelfUpdate.run(main.http, apis.github(), jar(), VERSION, dryRun);
                 case "version", "--version" -> System.out.println("evoker " + VERSION);
                 case "help", "-h", "--help" -> System.out.print(USAGE);
                 default -> {
