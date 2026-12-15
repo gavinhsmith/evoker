@@ -73,7 +73,7 @@ evoker add distant-horizons --optional   # players choose
 evoker list
 ```
 
-Commit `evoker.json` and `evoker.lock` (and an `icon.png`, and any configs in `overrides/`) and push them to GitHub. The folder's raw URL is the pack URL, e.g. `https://raw.githubusercontent.com/you/my-pack/main/`.
+Commit `evoker.json` and `evoker.lock` (and an `icon.png`, and any configs in `overrides/`) and push them to GitHub. The folder's raw URL is the pack URL, e.g. `https://raw.githubusercontent.com/you/my-pack/main/`. A URL to a `.zip` of the folder works too.
 
 **Run the server**, in an empty folder:
 
@@ -102,6 +102,7 @@ and launch the new instance from Prism.
 | `evoker list [type] [--output=json]` | Show versions, pins, sides and dependencies |
 | `evoker update [name \| list]` | Move `latest` entries to their newest versions |
 | `evoker upgrade [version \| list]` | Move the pack to a new game version |
+| `evoker export [file.zip]` | Zip the pack (without git files) to install or publish |
 | `evoker import <modpack>` | Start a pack from a Modrinth modpack or a packwiz pack |
 
 | Server (in the server folder) | |

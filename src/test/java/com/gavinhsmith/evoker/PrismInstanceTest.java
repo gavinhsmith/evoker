@@ -131,6 +131,108 @@ class PrismInstanceTest {
         assertFalse(Files.exists(game.resolve("server.properties")));
     }
 
+    /** A pack folder zipped under top/ (as GitHub's source zips have it), or at the root when top is empty. */
+    static byte[] zip(Path pack, String top) throws IOException {
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var zip = new java.util.zip.ZipOutputStream(bytes); var files = Files.walk(pack)) {
+            for (Path f : files.filter(Files::isRegularFile).toList()) {
+                zip.putNextEntry(new java.util.zip.ZipEntry(top + pack.relativize(f).toString().replace('\\', '/')));
+                zip.write(Files.readAllBytes(f));
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    /** Serves the pack folder at /pack.zip. */
+    private String zipPack() throws IOException {
+        api.bytes("/pack.zip", zip(pack(), "pack-main/"));
+        return api.base + "/pack.zip";
+    }
+
+    @Test
+    void aZippedPackInstallsAndUpdates() throws IOException {
+        Files.createDirectories(pack().resolve("overrides/config"));
+        Files.writeString(pack().resolve("overrides/config/a.toml"), "v1");
+        Files.write(pack().resolve("icon.png"), new byte[] {1, 2, 3});
+        fabricPack();
+        String url = zipPack();
+
+        Output.out(() -> assertEquals(0, run("install", url)));
+
+        Path game = instance("My Pack").resolve("minecraft");
+        assertTrue(Files.exists(game.resolve("mods/modrinth-sodium.jar")));
+        assertEquals("v1", Files.readString(game.resolve("config/a.toml")));
+        assertTrue(Files.exists(prism.resolve("icons/evoker-My Pack.png")));
+
+        Files.writeString(pack().resolve("overrides/config/a.toml"), "v2");
+        entry("modrinth:lambdynamiclights", "mod", "client", null);
+        new Lock(Lock.VERSION, new Lock.Game("1.21.4", "fabric", "0.19.5"), null, content, Overrides.scan(pack())).write(pack());
+        writePack("My Pack", "both");
+        zipPack();
+
+        Output.out(() -> assertEquals(0, update()));
+
+        assertTrue(Files.exists(game.resolve("mods/modrinth-lambdynamiclights.jar")));
+        assertEquals("v2", Files.readString(game.resolve("config/a.toml")));
+    }
+
+    @Test
+    void aLocalZippedPackInstallsAndUpdatesLikeAFolder() throws IOException {
+        Files.createDirectories(pack().resolve("overrides/config"));
+        Files.writeString(pack().resolve("overrides/config/a.toml"), "v1");
+        Files.write(pack().resolve("icon.png"), new byte[] {1, 2, 3});
+        fabricPack();
+        Path zip = packs.resolve("pack.zip");
+        Files.write(zip, zip(pack(), ""));
+
+        Output.out(() -> assertEquals(0, run("install", "--local", "pack.zip")));
+
+        Path game = instance("My Pack").resolve("minecraft");
+        assertTrue(Files.exists(game.resolve("mods/modrinth-sodium.jar")));
+        assertEquals("v1", Files.readString(game.resolve("config/a.toml")));
+        assertTrue(Files.exists(prism.resolve("icons/evoker-My Pack.png")));
+        assertTrue(Files.readString(instance("My Pack").resolve(".evoker/source.json")).contains("pack.zip"));
+
+        Files.writeString(pack().resolve("overrides/config/a.toml"), "v2");
+        entry("modrinth:lambdynamiclights", "mod", "client", null);
+        writePack("My Pack", "both");
+        Files.write(zip, zip(pack(), ""));
+
+        Output.out(() -> assertEquals(0, update()));
+
+        assertTrue(Files.exists(game.resolve("mods/modrinth-lambdynamiclights.jar")));
+        assertEquals("v2", Files.readString(game.resolve("config/a.toml")));
+
+        Files.delete(zip);
+        String err = Output.err(() -> assertEquals(0, update()));
+        assertTrue(err.contains("cannot fetch the pack"), err);
+        assertTrue(Files.exists(game.resolve("mods/modrinth-sodium.jar")));
+    }
+
+    @Test
+    void aBrokenZippedPackDoesNotBlockTheLaunch() throws IOException {
+        fabricPack();
+        String url = zipPack();
+        Output.out(() -> assertEquals(0, run("install", url)));
+        api.bytes("/pack.zip", "not a zip".getBytes());
+
+        String err = Output.err(() -> assertEquals(0, update()));
+
+        assertTrue(err.contains("cannot fetch the pack"), err);
+        assertTrue(Files.exists(instance("My Pack").resolve("minecraft/mods/modrinth-sodium.jar")));
+    }
+
+    @Test
+    void aZipWithoutAPackIsRefused() throws IOException {
+        fabricPack();
+        Files.delete(pack().resolve(Manifest.FILE));
+        String url = zipPack();
+
+        String err = Output.err(() -> assertEquals(1, run("install", url)));
+
+        assertTrue(err.contains("no evoker.json in " + url), err);
+    }
+
     @Test
     void choosingAnOptionalEntryInstallsItAndItsDependencies() throws IOException {
         fabricPack();

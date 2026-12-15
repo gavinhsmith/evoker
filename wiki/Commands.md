@@ -19,6 +19,7 @@ Pack commands only change `evoker.json` and `evoker.lock`. They resolve versions
 | `update list [--output=text\|json]` | Prints what `update` would change (`name: old -> new`), changing nothing. |
 | `upgrade [game_version]` | Moves the pack to `game_version` (default: the newest release) and everything to its newest version for it. If there are pinned entries, asks whether to upgrade them too (`--pinned` / `--keep-pinned` answer without asking). |
 | `upgrade list [game_version] [--output=text\|json]` | Prints what `upgrade` would change, changing nothing. Pinned entries are included as if upgraded, and marked; with `--keep-pinned` they show as `kept`. |
+| `export [file.zip]` | Zips the pack folder (default: `<pack name>.zip` here) to install with `--local` or publish as a [zip URL](#pack-urls). Leaves out git files (`.git`, `.gitignore`, `.github`, ...) and the zip itself, and first records any changed [override](Overrides) files in `evoker.lock`. The same pack always makes the same zip, so re-exporting an unchanged pack doesn't make clients and servers update. |
 | `import <pack.mrpack \| url \| modrinth-slug \| pack.toml>` | Writes a new pack from a Modrinth modpack or a packwiz pack. See [Content Sources](Content-Sources#modpacks-mrpack). |
 
 `--output=json` works only with `list`, `update list` and `upgrade list`. Errors print `error: ...` and exit with code 1; a failed command leaves `evoker.json` and `evoker.lock` unchanged. Warnings print `evoker: warning: ...` and never stop the command.
@@ -63,7 +64,9 @@ See [Servers](Servers).
 
 A pack URL is the folder that holds `evoker.json`, e.g. `https://raw.githubusercontent.com/me/pack/main/`. A URL ending in `/evoker.json` works too. evoker fetches `evoker.json`, `evoker.lock` and, if present, `icon.png` or `icon.jpg` from it. A pack without `evoker.lock` can't be installed.
 
-`--local` takes the pack folder (or its `evoker.json`) on disk instead. Installs remember where they came from, so a local pack updates when its files change.
+A URL (or `--local` path) ending in `.zip` is the pack folder zipped, e.g. `https://example.com/pack-live.zip` or a GitHub source zip (`https://github.com/me/pack/archive/refs/heads/main.zip`). `evoker.json` sits at the zip's root or in its one top folder. Every update checks whether the zip changed since the last install or update. For a URL, evoker sends the zip's saved ETag, and if the server answers that it hasn't changed, nothing is downloaded. Otherwise evoker hashes the zip and compares it with the saved hash. Unchanged: the installed pack is used and the zip isn't unpacked. A new hash: the zip is unpacked and installed as a pack folder would be.
+
+`--local` takes the pack folder (or its `evoker.json`, or a `.zip` of it) on disk instead. Installs remember where they came from, so a local pack updates when its files change.
 
 ## list --output=json
 

@@ -73,6 +73,45 @@ class PackTest {
         assertEquals(List.of(), otherFiles());
     }
 
+    /** The names in a zip, in order. */
+    private static List<String> entries(Path zip) throws IOException {
+        try (var z = new java.util.zip.ZipFile(zip.toFile())) {
+            return z.stream().map(java.util.zip.ZipEntry::getName).toList();
+        }
+    }
+
+    @Test
+    void exportZipsThePackWithoutGitFiles() throws IOException {
+        fabric();
+        assertEquals(0, run("create", "My Pack", "fabric", "1.21.4"));
+        Files.createDirectories(dir.resolve("overrides/config"));
+        Files.writeString(dir.resolve("overrides/config/a.toml"), "a");
+        Files.createDirectories(dir.resolve(".git/objects"));
+        Files.writeString(dir.resolve(".git/HEAD"), "ref");
+        Files.writeString(dir.resolve(".gitignore"), "x");
+        Files.createDirectories(dir.resolve(".github/workflows"));
+        Files.writeString(dir.resolve(".github/workflows/ci.yml"), "x");
+        Files.writeString(dir.resolve("README.md"), "readme");
+
+        String out = Output.out(() -> assertEquals(0, run("export")));
+
+        Path zip = dir.resolve("My Pack.zip");
+        assertEquals(List.of("README.md", "evoker.json", "evoker.lock", "overrides/config/a.toml"), entries(zip));
+        assertTrue(out.contains("recorded the changed override files"), out);
+        assertTrue(Lock.read(dir).overrideFiles().containsKey("overrides/config/a.toml"), "edited without an update");
+
+        byte[] first = Files.readAllBytes(zip);
+        assertEquals(0, run("export"));
+        assertEquals(List.of("README.md", "evoker.json", "evoker.lock", "overrides/config/a.toml"), entries(zip),
+                "the zip leaves itself out");
+        org.junit.jupiter.api.Assertions.assertArrayEquals(first, Files.readAllBytes(zip), "same pack, same bytes");
+
+        assertEquals(0, run("export", "out/live.zip"));
+        assertTrue(Files.exists(dir.resolve("out/live.zip")));
+        String err = Output.err(() -> assertEquals(1, run("export", "pack.tar")));
+        assertTrue(err.contains("export writes a .zip"), err);
+    }
+
     @Test
     void updateRecordsTheOverrideFiles() throws IOException {
         fabric();

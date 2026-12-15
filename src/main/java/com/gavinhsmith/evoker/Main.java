@@ -42,10 +42,11 @@ public final class Main {
                                      move to a game version (default: newest) and everything to its newest version
               upgrade list [game_version] [--output=text|json]
                                      show what upgrade would change
+              export [file.zip]      zip the pack folder (without git files) to install or publish
               import <pack>          start a pack from a modpack: .mrpack (file, URL, Modrinth slug) or packwiz (pack.toml or its folder)
 
             server commands (in the server folder):
-              install server <pack-url> | --local <pack-folder> [--accept-eula]
+              install server <pack-url> | --local <pack-folder|zip> [--accept-eula]
                                      install a pack as a server in this folder
               server update          fetch the pack again and apply its changes
               server update list [--output=text|json]
@@ -54,7 +55,7 @@ public final class Main {
               server command         print the command that starts the server (for systemd, Docker, panels)
 
             client commands:
-              install <pack-url> | --local <pack-folder>
+              install <pack-url> | --local <pack-folder|zip>
                                      install a pack as a new Prism Launcher instance
               client update <pack>   install the pack's newest version (Prism runs this before every launch)
               client options <pack>  choose the pack's optional content again
@@ -125,6 +126,7 @@ public final class Main {
                     List<String> versions = list ? rest.subList(1, rest.size()) : rest;
                     main.upgrade(versions.isEmpty() ? null : versions.get(0), pinned, list, output);
                 }
+                case "export" -> main.export(rest.isEmpty() ? null : rest.get(0));
                 case "import" -> main.importPack(arg(rest, 0, "import <file.mrpack | url | modrinth-slug | pack.toml>"));
                 case "install" -> main.install(rest, flags);
                 case "server" -> {
@@ -406,9 +408,61 @@ public final class Main {
         return answer != null && answer.trim().toLowerCase().startsWith("y");
     }
 
+    /**
+     * export [file.zip]: the pack folder as a zip for install --local or a zip URL. Leaves out git files (.git,
+     * .gitignore, .github, ...) and the zip itself; the same pack always makes the same bytes.
+     */
+    void export(String file) {
+        Manifest manifest = Manifest.read(dir);
+        if (!Files.exists(dir.resolve(Lock.FILE))) throw new EvokerException("no " + Lock.FILE + " in " + dir + " (run evoker update)");
+        Lock lock = Lock.read(dir);
+        if (!lock.overrideFiles().equals(Overrides.scan(dir))) {
+            new Lock(lock.lockVersion(), lock.game(), lock.server(), lock.content(), Overrides.scan(dir)).write(dir);
+            log("recorded the changed override files in " + Lock.FILE);
+        }
+        Path zip = dir.resolve(file != null ? file : manifest.name().replaceAll("[\\\\/:*?\"<>|]", "-") + ".zip")
+                .toAbsolutePath().normalize();
+        if (!zip.getFileName().toString().endsWith(".zip")) throw new EvokerException("export writes a .zip, not " + zip);
+        Path root = dir.toAbsolutePath().normalize();
+        List<Path> files;
+        try (var walk = Files.walk(root)) {
+            files = walk.filter(Files::isRegularFile).filter(f -> !f.equals(zip))
+                    .filter(f -> !gitFile(root.relativize(f)))
+                    .sorted(java.util.Comparator.comparing(f -> entryName(root, f))).toList();
+        } catch (IOException e) {
+            throw new EvokerException("cannot read " + dir + ": " + e.getMessage(), e);
+        }
+        try {
+            Files.createDirectories(zip.getParent());
+        } catch (IOException e) {
+            throw new EvokerException("cannot create " + zip.getParent() + ": " + e.getMessage(), e);
+        }
+        try (var out = new java.util.zip.ZipOutputStream(Files.newOutputStream(zip))) {
+            for (Path f : files) {
+                var entry = new java.util.zip.ZipEntry(entryName(root, f));
+                entry.setTimeLocal(java.time.LocalDateTime.of(2000, 1, 1, 0, 0)); // fixed: same pack, same hash
+                out.putNextEntry(entry);
+                Files.copy(f, out);
+            }
+        } catch (IOException e) {
+            throw new EvokerException("cannot write " + zip + ": " + e.getMessage(), e);
+        }
+        log("exported " + manifest.name() + " to " + zip + " (" + files.size() + " files)");
+    }
+
+    private static String entryName(Path root, Path file) {
+        return root.relativize(file).toString().replace('\\', '/');
+    }
+
+    /** A path that is git's or a git host's: any part named .git* (.git, .gitignore, .github, ...). */
+    static boolean gitFile(Path path) {
+        for (Path part : path) if (part.toString().startsWith(".git")) return true;
+        return false;
+    }
+
     /** install [client|server] <pack-url> | --local <path> [--accept-eula]: a Prism instance, or a server here. */
     void install(List<String> positional, Map<String, String> flags) {
-        String usage = "install [server] <pack-url> | install [server] --local <pack-folder> [--accept-eula]";
+        String usage = "install [server] <pack-url> | install [server] --local <pack-folder|zip> [--accept-eula]";
         boolean server = !positional.isEmpty() && positional.get(0).equals("server");
         List<String> args = !positional.isEmpty() && (server || positional.get(0).equals("client"))
                 ? positional.subList(1, positional.size()) : positional;

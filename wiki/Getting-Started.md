@@ -56,6 +56,8 @@ Commit `evoker.json`, `evoker.lock` and the icon, and push to GitHub (or put the
 https://raw.githubusercontent.com/<you>/<pack>/main/
 ```
 
+Or run `evoker export` and put the zip anywhere: its URL works as the pack URL (e.g. `https://example.com/my-pack.zip`), and `--local my-pack.zip` installs it from disk.
+
 Every `update` / `upgrade` you push reaches servers on their next `server start`, and players on their next launch.
 
 ## 4. Run a server

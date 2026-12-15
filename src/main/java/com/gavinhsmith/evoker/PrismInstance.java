@@ -131,7 +131,7 @@ final class PrismInstance {
         Pack installed = instance.installedPack();
         Pack pack;
         try {
-            pack = Pack.fetch(http, instance.source());
+            pack = Pack.fetch(http, instance.source(), instance.state);
         } catch (EvokerException e) {
             Main.warn("cannot fetch the pack (" + e.getMessage() + "); launching with what is installed");
             pack = installed;
@@ -395,6 +395,7 @@ final class PrismInstance {
         Json.write(state.resolve("options.json"), new Options(List.copyOf(chosen)));
         pack.manifest().write(state);
         lock.write(state);
+        Pack.saveZip(http, source(), state);
     }
 
     /** Client entries to install: evoker.json entries (optional ones if chosen), then what they need. */
