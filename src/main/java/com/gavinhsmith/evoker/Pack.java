@@ -11,7 +11,7 @@ import tools.jackson.databind.JsonNode;
 
 /** A published pack, as servers and clients fetch it: evoker.json, evoker.lock and maybe an icon. */
 record Pack(Manifest manifest, Lock lock) {
-    /** Where a pack comes from: a pack URL (the folder holding evoker.json, or a .zip of it) or a local pack folder. */
+    /** Where a pack comes from: a pack URL or a local pack folder; either may be a .zip of the pack folder. */
     record Source(String url, String path) {
         /** A URL or path ending in evoker.json means its folder. */
         static Source of(String url, String path) {
@@ -21,25 +21,29 @@ record Pack(Manifest manifest, Lock lock) {
                 return new Source(url.endsWith("/") ? url : url + "/", null);
             }
             Path p = Path.of(path).toAbsolutePath().normalize();
+            if (path.endsWith(".zip")) return new Source(null, p.toString());
             if (p.getFileName() != null && p.getFileName().toString().equals(Manifest.FILE)) p = p.getParent();
             return new Source(null, p.toString());
         }
 
-        /** This source as one to read files from: a zip URL is downloaded and unpacked once per run. */
+        /** This source as a folder to read files from: a zip (downloaded if a URL) is unpacked once per run. */
         Source local(Http http) {
-            if (url == null || !url.endsWith(".zip")) return this;
-            return new Source(null, http.unpacked.computeIfAbsent(url, u -> unzip(http, u).toString()));
+            if (!toString().endsWith(".zip")) return this;
+            return new Source(null, http.unpacked.computeIfAbsent(toString(), z -> unzip(http, this).toString()));
         }
 
         /**
-         * Downloads a zipped pack into a temp folder (deleted on exit) and returns the folder holding evoker.json: the
+         * Unpacks a zipped pack into a temp folder (deleted on exit) and returns the folder holding evoker.json: the
          * zip's root, or its one top folder (as in GitHub's source zips).
          */
-        private static Path unzip(Http http, String url) {
+        private static Path unzip(Http http, Source source) {
             try {
                 Path dir = Files.createTempDirectory("evoker-pack-");
                 Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteTree(dir)));
-                Path zip = http.download(url, dir, null).file();
+                if (source.url() == null && !Files.isRegularFile(Path.of(source.path()))) {
+                    throw new EvokerException("no pack zip at " + source.path());
+                }
+                Path zip = source.url() != null ? http.download(source.url(), dir, null).file() : Path.of(source.path());
                 try (ZipFile z = new ZipFile(zip.toFile())) {
                     for (var it = z.entries().asIterator(); it.hasNext(); ) {
                         var e = it.next();
@@ -51,7 +55,7 @@ record Pack(Manifest manifest, Lock lock) {
                         }
                     }
                 } finally {
-                    Files.delete(zip);
+                    if (source.url() != null) Files.delete(zip);
                 }
                 Path root = dir.resolve("pack");
                 if (Files.exists(root.resolve(Manifest.FILE))) return root;
@@ -59,9 +63,9 @@ record Pack(Manifest manifest, Lock lock) {
                     List<Path> dirs = top.toList();
                     if (dirs.size() == 1 && Files.exists(dirs.get(0).resolve(Manifest.FILE))) return dirs.get(0);
                 }
-                throw new EvokerException("no " + Manifest.FILE + " in " + url);
+                throw new EvokerException("no " + Manifest.FILE + " in " + source);
             } catch (IOException e) {
-                throw new EvokerException("cannot unpack " + url + ": " + e.getMessage(), e);
+                throw new EvokerException("cannot unpack " + source + ": " + e.getMessage(), e);
             }
         }
 

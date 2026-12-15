@@ -105,6 +105,32 @@ class ServerFolderTest {
     }
 
     @Test
+    void installAndUpdateFromAZippedPack() throws IOException {
+        Files.createDirectories(pack().resolve("server-overrides"));
+        Files.writeString(pack().resolve("server-overrides/motd.txt"), "v1");
+        paperPack();
+        Path zip = packs.resolve("pack.zip");
+        Files.write(zip, PrismInstanceTest.zip(pack(), "pack-main/"));
+
+        assertEquals(0, run("install", "server", "--local", zip.toString(), "--accept-eula"));
+
+        assertEquals("via", Files.readString(dir.resolve("plugins/hangar-31.jar")));
+        assertEquals("terra", Files.readString(dir.resolve("world/datapacks/modrinth-TTTT.zip")));
+        assertTrue(Files.exists(dir.resolve("server.jar")));
+        assertEquals("v1", Files.readString(dir.resolve("motd.txt")));
+
+        Files.writeString(pack().resolve("server-overrides/motd.txt"), "v2");
+        content.remove("hangar:ViaVersion");
+        writePack("both", "paper", "232", api.base + "/files/server.jar", sha256(FakeServer.jar()));
+        Files.write(zip, PrismInstanceTest.zip(pack(), "pack-main/"));
+
+        Output.out(() -> assertEquals(0, run("server", "update")));
+
+        assertFalse(Files.exists(dir.resolve("plugins/hangar-31.jar")), "dropped from the pack");
+        assertEquals("v2", Files.readString(dir.resolve("motd.txt")));
+    }
+
+    @Test
     void installRefusesClientPacksPackFoldersAndADifferentPack() throws IOException {
         writePack("client", "fabric", "0.19.5", "https://x", null);
         String err = Output.err(() -> assertEquals(1, run("install", "server", "--local", pack().toString())));

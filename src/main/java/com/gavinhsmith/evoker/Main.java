@@ -45,7 +45,7 @@ public final class Main {
               import <pack>          start a pack from a modpack: .mrpack (file, URL, Modrinth slug) or packwiz (pack.toml or its folder)
 
             server commands (in the server folder):
-              install server <pack-url> | --local <pack-folder> [--accept-eula]
+              install server <pack-url> | --local <pack-folder|zip> [--accept-eula]
                                      install a pack as a server in this folder
               server update          fetch the pack again and apply its changes
               server update list [--output=text|json]
@@ -54,7 +54,7 @@ public final class Main {
               server command         print the command that starts the server (for systemd, Docker, panels)
 
             client commands:
-              install <pack-url> | --local <pack-folder>
+              install <pack-url> | --local <pack-folder|zip>
                                      install a pack as a new Prism Launcher instance
               client update <pack>   install the pack's newest version (Prism runs this before every launch)
               client options <pack>  choose the pack's optional content again
@@ -408,7 +408,7 @@ public final class Main {
 
     /** install [client|server] <pack-url> | --local <path> [--accept-eula]: a Prism instance, or a server here. */
     void install(List<String> positional, Map<String, String> flags) {
-        String usage = "install [server] <pack-url> | install [server] --local <pack-folder> [--accept-eula]";
+        String usage = "install [server] <pack-url> | install [server] --local <pack-folder|zip> [--accept-eula]";
         boolean server = !positional.isEmpty() && positional.get(0).equals("server");
         List<String> args = !positional.isEmpty() && (server || positional.get(0).equals("client"))
                 ? positional.subList(1, positional.size()) : positional;
