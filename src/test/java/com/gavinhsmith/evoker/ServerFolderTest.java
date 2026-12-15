@@ -131,27 +131,49 @@ class ServerFolderTest {
     }
 
     @Test
-    void anUnchangedZipIsNotUnpackedAgain() throws IOException {
+    void anUnchangedLocalZipIsNotUnpackedAgain() throws IOException {
         paperPack();
         Path zip = packs.resolve("pack.zip"), state = dir.resolve(".evoker");
         Files.write(zip, PrismInstanceTest.zip(pack(), ""));
         assertEquals(0, run("install", "server", "--local", zip.toString(), "--accept-eula"));
-        assertEquals(Http.hash(zip, "SHA-256"), Files.readString(state.resolve(Pack.ZIP_HASH)).strip());
         var source = Pack.Source.of(null, zip.toString());
 
         var http = new Http();
         assertEquals(Lock.read(state), Pack.fetch(http, source, state).lock());
         assertTrue(http.unpacked.isEmpty(), "same hash: the installed pack");
 
-        content.remove("hangar:ViaVersion");
-        writePack("both", "paper", "232", api.base + "/files/server.jar", sha256(FakeServer.jar()));
+        dropViaVersion();
         Files.write(zip, PrismInstanceTest.zip(pack(), ""));
         http = new Http();
         assertFalse(Pack.fetch(http, source, state).lock().content().containsKey("hangar:ViaVersion"));
         assertFalse(http.unpacked.isEmpty(), "new hash: unpacked");
+    }
 
+    @Test
+    void anUnchangedZipUrlIsNotDownloadedAgain() throws IOException {
+        paperPack();
+        Path state = dir.resolve(".evoker");
+        api.bytes("/pack.zip", PrismInstanceTest.zip(pack(), "pack-main/"));
+        assertEquals(0, run("install", "server", api.base + "/pack.zip", "--accept-eula"));
+        var saved = Json.MAPPER.readValue(state.resolve(Pack.ZIP_STATE).toFile(), Pack.Zip.class);
+        assertTrue(saved.etag() != null && saved.sha256().startsWith("sha256:"), saved.toString());
+        var source = Pack.Source.of(api.base + "/pack.zip", null);
+
+        var http = new Http();
+        assertEquals(Lock.read(state), Pack.fetch(http, source, state).lock());
+        assertTrue(http.zips.isEmpty(), "same ETag: not downloaded");
+
+        dropViaVersion();
+        api.bytes("/pack.zip", PrismInstanceTest.zip(pack(), "pack-main/"));
         Output.out(() -> assertEquals(0, run("server", "update")));
-        assertEquals(Http.hash(zip, "SHA-256"), Files.readString(state.resolve(Pack.ZIP_HASH)).strip());
+
+        assertFalse(Files.exists(dir.resolve("plugins/hangar-31.jar")), "new ETag: installed");
+        assertFalse(saved.equals(Json.MAPPER.readValue(state.resolve(Pack.ZIP_STATE).toFile(), Pack.Zip.class)));
+    }
+
+    private void dropViaVersion() {
+        content.remove("hangar:ViaVersion");
+        writePack("both", "paper", "232", api.base + "/files/server.jar", sha256(FakeServer.jar()));
     }
 
     @Test

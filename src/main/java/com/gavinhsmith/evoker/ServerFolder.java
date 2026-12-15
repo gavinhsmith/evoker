@@ -150,7 +150,7 @@ final class ServerFolder {
                 List.copyOf(files), overrides));
         pack.manifest().write(state);
         lock.write(state);
-        Pack.saveZipHash(http, requireSource(), state);
+        Pack.saveZip(http, requireSource(), state);
     }
 
     /** server start: updates (unless updateOnStart is off; never blocking), then runs the server; its exit code. */

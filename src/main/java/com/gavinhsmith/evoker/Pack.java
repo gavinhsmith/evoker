@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 import java.util.zip.ZipFile;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 /** A published pack, as servers and clients fetch it: evoker.json, evoker.lock and maybe an icon. */
@@ -26,23 +27,33 @@ record Pack(Manifest manifest, Lock lock) {
             return new Source(null, p.toString());
         }
 
-        boolean zip() {
+        boolean isZip() {
             return toString().endsWith(".zip");
         }
 
-        /** The zip's file: the local zip, or the URL's, downloaded once per run. */
-        private Path zipFile(Http http) {
-            return http.zips.computeIfAbsent(toString(), k -> {
-                if (url != null) return http.download(url, tempDir(), null).file();
+        /**
+         * The zip: the local file, or the URL's, downloaded once per run. With an etag, null when the server answers
+         * that the zip hasn't changed since.
+         */
+        private Zip zip(Http http, String etag) {
+            Zip zip = http.zips.get(toString());
+            if (zip != null) return zip;
+            if (url != null) {
+                Http.Fetched f = http.download(url, tempDir(), null, etag);
+                if (f == null) return null;
+                zip = new Zip(f.file(), Http.hash("SHA-256", f.sha256()), f.etag());
+            } else {
                 if (!Files.isRegularFile(Path.of(path))) throw new EvokerException("no pack zip at " + path);
-                return Path.of(path);
-            });
+                zip = new Zip(Path.of(path), Http.hash(Path.of(path), "SHA-256"), null);
+            }
+            http.zips.put(toString(), zip);
+            return zip;
         }
 
         /** This source as a folder to read files from: a zip is unpacked once per run. */
         Source local(Http http) {
-            if (!zip()) return this;
-            return new Source(null, http.unpacked.computeIfAbsent(toString(), k -> unzip(zipFile(http), this).toString()));
+            if (!isZip()) return this;
+            return new Source(null, http.unpacked.computeIfAbsent(toString(), k -> unzip(zip(http, null).file(), this).toString()));
         }
 
         /**
@@ -100,36 +111,35 @@ record Pack(Manifest manifest, Lock lock) {
     /** A pack icon: its bytes and extension. */
     record Icon(byte[] data, String extension) {}
 
-    /** Where an install keeps the SHA-256 of the zip its pack came from. */
-    static final String ZIP_HASH = "pack-zip.sha256";
+    /** A zipped pack: its local file, SHA-256 (lock format) and, for a URL, the server's ETag (or null). */
+    record Zip(Path file, String sha256, String etag) {}
+
+    /** Where an install keeps the hash and ETag of the zip its pack came from. */
+    static final String ZIP_STATE = "pack-zip.json";
 
     /**
-     * fetch, for an update of what is installed in state: a zipped pack whose hash hasn't changed since it was
-     * installed is the installed pack, and isn't unpacked.
+     * fetch, for an update of what is installed in state: a zipped pack that hasn't changed since it was installed
+     * (the server answers so to its ETag, or its hash is the same) is the installed pack, and isn't unpacked.
      */
     static Pack fetch(Http http, Source source, Path state) {
-        if (source.zip()) {
-            String hash = Http.hash(source.zipFile(http), "SHA-256");
+        Path saved = state.resolve(ZIP_STATE);
+        if (source.isZip() && Files.exists(saved) && Files.exists(state.resolve(Lock.FILE))) {
+            Zip before;
             try {
-                if (Files.exists(state.resolve(Lock.FILE)) && hash.equals(Files.readString(state.resolve(ZIP_HASH)).strip())) {
-                    return new Pack(Manifest.read(state), Lock.read(state));
-                }
-            } catch (IOException e) {
-                // no hash saved yet: unpack it
+                before = Json.MAPPER.readValue(saved.toFile(), Zip.class);
+            } catch (JacksonException e) {
+                return fetch(http, source);
             }
+            Zip now = source.zip(http, before.etag());
+            if (now == null || now.sha256().equals(before.sha256())) return new Pack(Manifest.read(state), Lock.read(state));
         }
         return fetch(http, source);
     }
 
-    /** Remembers the hash of the zip this run read the pack from, once its lock is in state (see fetch). */
-    static void saveZipHash(Http http, Source source, Path state) {
-        Path zip = http.zips.get(source.toString());
-        if (zip == null) return;
-        try {
-            Files.writeString(state.resolve(ZIP_HASH), Http.hash(zip, "SHA-256") + "\n");
-        } catch (IOException e) {
-            throw new EvokerException("cannot write " + state.resolve(ZIP_HASH) + ": " + e.getMessage(), e);
-        }
+    /** Remembers the zip this run read the pack from, once its lock is in state (see fetch). */
+    static void saveZip(Http http, Source source, Path state) {
+        Zip zip = http.zips.get(source.toString());
+        if (zip != null) Json.write(state.resolve(ZIP_STATE), new Zip(null, zip.sha256(), zip.etag()));
     }
 
     /** Fetches evoker.json and evoker.lock; a pack without a lock can't be installed. */

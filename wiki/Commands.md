@@ -63,7 +63,7 @@ See [Servers](Servers).
 
 A pack URL is the folder that holds `evoker.json`, e.g. `https://raw.githubusercontent.com/me/pack/main/`. A URL ending in `/evoker.json` works too. evoker fetches `evoker.json`, `evoker.lock` and, if present, `icon.png` or `icon.jpg` from it. A pack without `evoker.lock` can't be installed.
 
-A URL (or `--local` path) ending in `.zip` is the pack folder zipped, e.g. `https://example.com/pack-live.zip` or a GitHub source zip (`https://github.com/me/pack/archive/refs/heads/main.zip`). `evoker.json` sits at the zip's root or in its one top folder. Every update hashes the zip (downloading it, for a URL) and compares it with the hash saved at the last install or update. The same hash means nothing changed: the installed pack is used and the zip isn't unpacked. A new hash: the zip is unpacked and installed as a pack folder would be.
+A URL (or `--local` path) ending in `.zip` is the pack folder zipped, e.g. `https://example.com/pack-live.zip` or a GitHub source zip (`https://github.com/me/pack/archive/refs/heads/main.zip`). `evoker.json` sits at the zip's root or in its one top folder. Every update checks whether the zip changed since the last install or update. For a URL, evoker sends the zip's saved ETag, and if the server answers that it hasn't changed, nothing is downloaded. Otherwise evoker hashes the zip and compares it with the saved hash. Unchanged: the installed pack is used and the zip isn't unpacked. A new hash: the zip is unpacked and installed as a pack folder would be.
 
 `--local` takes the pack folder (or its `evoker.json`, or a `.zip` of it) on disk instead. Installs remember where they came from, so a local pack updates when its files change.
 

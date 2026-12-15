@@ -27,9 +27,13 @@ final class FakeApi implements AutoCloseable {
         server.createContext("/", exchange -> {
             hits.incrementAndGet();
             byte[] body = routes.get(exchange.getRequestURI().toString());
+            String etag = body == null ? null : "\"" + FakeServer.hash("SHA-256", body) + "\"";
             if (body == null) {
                 exchange.sendResponseHeaders(404, -1);
+            } else if (etag.equals(exchange.getRequestHeaders().getFirst("If-None-Match"))) {
+                exchange.sendResponseHeaders(304, -1);
             } else {
+                exchange.getResponseHeaders().set("ETag", etag);
                 exchange.sendResponseHeaders(200, body.length);
                 exchange.getResponseBody().write(body);
             }

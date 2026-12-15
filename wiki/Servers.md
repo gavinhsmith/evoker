@@ -74,7 +74,7 @@ evoker's state for this server. Don't edit it; deleting it makes evoker forget t
 | `config.json` | The [configuration](#configuration) above. |
 | `source.json` | Where the pack was installed from (URL or local path). |
 | `evoker.json`, `evoker.lock` | The pack as last installed. `server update` compares the fetched pack with these. |
-| `pack-zip.sha256` | Only for a zipped pack: the SHA-256 of the zip last installed, so an unchanged zip isn't unpacked again. |
+| `pack-zip.json` | Only for a zipped pack: the SHA-256 and ETag of the zip last installed, so an unchanged zip isn't downloaded or unpacked again. |
 | `installed.json` | Every file evoker installed, with its hash. Also pins the server jar or installer when its upstream publishes no checksum. |
 | `installer.log` | Output of the last installer run (Quilt, NeoForge, Spigot). |
 | `installer.stamp` | Which loader, version, build and installer last ran, so the installer only runs again when one of them changes. |
