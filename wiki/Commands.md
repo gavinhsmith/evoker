@@ -63,6 +63,8 @@ See [Servers](Servers).
 
 A pack URL is the folder that holds `evoker.json`, e.g. `https://raw.githubusercontent.com/me/pack/main/`. A URL ending in `/evoker.json` works too. evoker fetches `evoker.json`, `evoker.lock` and, if present, `icon.png` or `icon.jpg` from it. A pack without `evoker.lock` can't be installed.
 
+A URL ending in `.zip` is the pack folder zipped, e.g. `https://example.com/pack-live.zip` or a GitHub source zip (`https://github.com/me/pack/archive/refs/heads/main.zip`). `evoker.json` sits at the zip's root or in its one top folder. evoker downloads the whole zip on every install and update, so keep it small.
+
 `--local` takes the pack folder (or its `evoker.json`) on disk instead. Installs remember where they came from, so a local pack updates when its files change.
 
 ## list --output=json

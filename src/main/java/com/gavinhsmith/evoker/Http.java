@@ -14,11 +14,16 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import tools.jackson.databind.JsonNode;
 
 /** GET JSON and download files, with the User-Agent the upstream APIs ask for. */
 final class Http {
     static final String USER_AGENT = "evoker/" + Main.VERSION + " (https://github.com/gavinhsmith/evoker)";
+
+    /** Zipped packs unpacked in this run: url → their local folder (see Pack.Source.local). */
+    final Map<String, String> unpacked = new ConcurrentHashMap<>();
 
     private final HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
 

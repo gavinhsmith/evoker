@@ -11,7 +11,7 @@ A pack is a folder:
 | `icon.png` or `icon.jpg` | Optional. Used as the Prism instance icon. |
 | `overrides/`, `client-overrides/`, `server-overrides/` | Optional. Files installed as they are, mostly configs. See [Overrides](Overrides). |
 
-Publish the folder anywhere that serves plain files (a GitHub repo works: `https://raw.githubusercontent.com/<you>/<pack>/main/`). That folder URL is the **pack URL**.
+Publish the folder anywhere that serves plain files (a GitHub repo works: `https://raw.githubusercontent.com/<you>/<pack>/main/`). That folder URL is the **pack URL**. A `.zip` of the folder works too (see [Pack URLs](Commands#pack-urls)).
 
 ```json
 {

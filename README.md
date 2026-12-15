@@ -73,7 +73,7 @@ evoker add distant-horizons --optional   # players choose
 evoker list
 ```
 
-Commit `evoker.json` and `evoker.lock` (and an `icon.png`, and any configs in `overrides/`) and push them to GitHub. The folder's raw URL is the pack URL, e.g. `https://raw.githubusercontent.com/you/my-pack/main/`.
+Commit `evoker.json` and `evoker.lock` (and an `icon.png`, and any configs in `overrides/`) and push them to GitHub. The folder's raw URL is the pack URL, e.g. `https://raw.githubusercontent.com/you/my-pack/main/`. A URL to a `.zip` of the folder works too.
 
 **Run the server**, in an empty folder:
 
