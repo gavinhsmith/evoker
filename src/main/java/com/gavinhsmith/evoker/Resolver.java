@@ -44,6 +44,11 @@ final class Resolver {
         var keyByProject = new HashMap<String, String>();
         var requiredBy = new HashMap<String, Set<String>>();
         var incompatible = new ArrayList<String[]>();
+        // Forced entries (add --force) and what they need: a dependency of one that can't be resolved is left out.
+        var forced = new java.util.HashSet<String>();
+        manifest.content().forEach((key, content) -> {
+            if (content.forced()) forced.add(key);
+        });
 
         while (!queue.isEmpty()) {
             Job job = queue.poll();
@@ -74,6 +79,11 @@ final class Resolver {
                     r = sourceNamed(job.source()).resolve(job.ref(), job.wanted(), exact, manifest.game());
                 } catch (EvokerException e) {
                     // Nothing compatible (or upstream trouble): keep what is installed and let the user decide.
+                    if (lockedKey == null && job.parent() != null && forced.contains(job.parent())) {
+                        Main.warn(job.parent() + " needs " + job.source() + ":" + job.ref() + ", which can't be resolved ("
+                                + e.getMessage() + "); left out (added with --force)");
+                        continue;
+                    }
                     if (lockedKey == null) throw e;
                     Main.warn(e.getMessage() + "; keeping " + lockedKey + " " + locked.get(lockedKey).version());
                     r = keep(lockedKey, locked);
@@ -82,6 +92,7 @@ final class Resolver {
                 keyByProject.put(job.source() + ":" + r.entry().projectId(), key);
                 if (job.parent() != null) requiredBy.computeIfAbsent(key, k -> new TreeSet<>()).add(job.parent());
             }
+            if (job.parent() != null && forced.contains(job.parent())) forced.add(key);
             resolved.put(key, r);
             for (Source.Dependency d : r.dependencies()) {
                 if (d.incompatible()) {

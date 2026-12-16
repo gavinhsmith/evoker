@@ -29,8 +29,9 @@ public final class Main {
             pack commands (in the pack folder; they never install anything):
               create <name> <loader> [game_version] [--side client|server|both] [--git]
                                      start a pack (loader: vanilla, fabric, quilt, neoforge, paper, purpur, spigot)
-              add <source:name>[@version] [--type <type>] [--side <side>] [--optional]
-                                     add content (sodium, modrinth:lithium@0.14.3, hangar:ViaVersion)
+              add <source:name>[@version] [--type <type>] [--side <side>] [--optional] [--force]
+                                     add content (sodium, modrinth:lithium@0.14.3, hangar:ViaVersion); --force adds
+                                     it even if some of its dependencies can't be resolved
               add url:<name> <url> --type <type> [--side <side>] [--optional]
                                      add a file from a URL
               remove <name>          remove content and whatever only it needed
@@ -187,7 +188,7 @@ public final class Main {
 
     private static final Set<String> VALUE_FLAGS = Set.of("--type", "--side", "--output", "--port");
     private static final Set<String> SWITCHES = Set.of("--git", "--optional", "--pinned", "--keep-pinned",
-            "--accept-eula", "--user", "--dry-run", "--options-txt");
+            "--accept-eula", "--user", "--dry-run", "--options-txt", "--force");
 
     /** Splits args into positional (added to positional) and flags: --flag value, --flag=value, or a bare switch. */
     static Map<String, String> flags(List<String> args, List<String> positional) {
@@ -296,7 +297,7 @@ public final class Main {
         if (version.isEmpty()) throw new EvokerException("usage: evoker add <source:name>[@version]");
         String key = Manifest.key(ref);
         var entry = new Manifest.Content(version, flags.get("--side"), flags.containsKey("--optional"),
-                flags.get("--type"), null);
+                flags.get("--type"), null, flags.containsKey("--force"));
         change(content -> content.put(key, entry), key::equals);
         log("added " + key);
     }
@@ -306,6 +307,7 @@ public final class Main {
         String usage = "add url:<name> <url> --type <type> [--side <side>] [--optional]";
         String url = arg(positional, 1, usage), type = flags.get("--type");
         if (type == null || positional.size() > 2) throw new EvokerException("usage: evoker " + usage);
+        if (flags.containsKey("--force")) throw new EvokerException("--force is for entries with dependencies; url entries have none");
         if (!name.matches("[A-Za-z0-9._-]+")) {
             throw new EvokerException("a url entry's name can only use letters, digits, '.', '_' and '-'");
         }
