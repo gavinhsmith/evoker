@@ -40,7 +40,8 @@ final class Packwiz {
     /** Is ref a packwiz pack: a pack.toml (URL or file), or a folder with one? */
     static boolean is(String ref, Path cwd) {
         if (ref.endsWith("pack.toml")) return true;
-        return !ref.startsWith("https://") && !ref.startsWith("http://") && Files.isRegularFile(cwd.resolve(ref).resolve("pack.toml"));
+        Path local = Main.localPath(cwd, ref);
+        return local != null && Files.isRegularFile(local.resolve("pack.toml"));
     }
 
     static Packwiz of(Http http, String ref, Path cwd) {

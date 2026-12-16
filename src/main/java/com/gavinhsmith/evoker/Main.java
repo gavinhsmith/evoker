@@ -656,25 +656,24 @@ public final class Main {
         if (Files.exists(dir.resolve(Manifest.FILE))) {
             throw new EvokerException(Manifest.FILE + " already exists in " + dir + "; import starts a new pack");
         }
-        boolean web = ref.startsWith("https://") || ref.startsWith("http://");
-        if (ref.endsWith(Manifest.FILE) || !web && Files.exists(dir.resolve(ref).resolve(Manifest.FILE))) {
-            throw new EvokerException(ref + " is already an evoker pack; install it with: evoker install " + ref);
-        }
         if (ref.startsWith("prism:")) {
             importPrism(PrismInstance.named(ref.substring("prism:".length())), optionsTxt);
             return true;
+        }
+        Path local = localPath(dir, ref);
+        if (ref.endsWith(Manifest.FILE) || local != null && Files.exists(local.resolve(Manifest.FILE))) {
+            throw new EvokerException(ref + " is already an evoker pack; install it with: evoker install " + ref);
         }
         if (Packwiz.is(ref, dir)) {
             Packwiz packwiz = Packwiz.of(http, ref, dir);
             importPack(packwiz.read(), () -> packwiz.copyOverrides(dir));
             return false;
         }
-        Path local = dir.resolve(ref);
-        if (!web && PrismInstance.isInstance(local)) {
+        if (local != null && PrismInstance.isInstance(local)) {
             importPrism(local, optionsTxt);
             return true;
         }
-        if (!web && Files.isRegularFile(local)) return importPack(local, optionsTxt);
+        if (local != null && Files.isRegularFile(local)) return importPack(local, optionsTxt);
         String url = ref.startsWith("https://") || ref.startsWith("http://") ? ref
                 : modrinth.packUrl(ref.startsWith("modrinth:") ? ref.substring("modrinth:".length()) : ref);
         log("downloading " + url);
@@ -683,6 +682,19 @@ public final class Main {
             return importPack(temp, optionsTxt);
         } finally {
             Http.deleteQuietly(temp);
+        }
+    }
+
+    /**
+     * ref as a path in dir, or null when it can't be one: a URL, or a name with a prefix (modrinth:, prism:), which
+     * Windows refuses as a path.
+     */
+    static Path localPath(Path dir, String ref) {
+        if (ref.startsWith("https://") || ref.startsWith("http://")) return null;
+        try {
+            return dir.resolve(ref);
+        } catch (java.nio.file.InvalidPathException e) {
+            return null;
         }
     }
 

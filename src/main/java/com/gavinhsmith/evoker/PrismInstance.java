@@ -587,8 +587,11 @@ final class PrismInstance {
 
     /** A pack's instance: by its folder, or by name in Prism's instance folder. */
     static PrismInstance find(Http http, String ref) {
-        var direct = new PrismInstance(Path.of(ref).toAbsolutePath(), http);
-        if (direct.source() != null) return direct;
+        Path path = Main.localPath(Path.of("").toAbsolutePath(), ref);
+        if (path != null) {
+            var direct = new PrismInstance(path, http);
+            if (direct.source() != null) return direct;
+        }
         Path instances = folders().instances();
         var byFolder = new PrismInstance(instances.resolve(folderName(ref)), http);
         if (byFolder.source() != null) return byFolder;

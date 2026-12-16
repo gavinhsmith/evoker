@@ -395,6 +395,16 @@ class ImportTest {
     }
 
     @Test
+    void aRefThatCantBeAPathIsNotALocalFile() {
+        // On Windows "prism:x", "modrinth:x" and URLs can't be paths; NUL can't be one anywhere.
+        assertEquals(null, Main.localPath(dir, "bad\0ref"));
+        assertEquals(null, Main.localPath(dir, "https://example.com/pack.mrpack"));
+        assertEquals(false, Packwiz.is("bad\0ref", dir));
+        String err = Output.err(() -> assertEquals(1, run("import", "bad\0ref")));
+        assertTrue(err.contains("no Modrinth modpack"), "looked up on Modrinth, not crashed: " + err);
+    }
+
+    @Test
     void onlyAPackTomlUrlIsAPackwizUrl() {
         assertTrue(Packwiz.is("https://example.com/wiz/pack.toml", dir));
         assertEquals(false, Packwiz.is("https://example.com/pack.mrpack", dir), "a URL is never read as a path");
