@@ -47,7 +47,9 @@ public final class Main {
                                      write the pack as a Modrinth modpack or a packwiz pack
               export prism <pack-url> [file.zip]
                                      write a Prism Launcher instance that updates from pack-url, with evoker inside
-              import <pack>          start a pack from a modpack: .mrpack (file, URL, Modrinth slug) or packwiz (pack.toml or its folder)
+              import <pack> [--options-txt]
+                                     start a pack from a modpack: .mrpack (file, URL, Modrinth slug), packwiz (pack.toml
+                                     or its folder) or a Prism instance (its folder, a zip of it, or prism:<name>)
 
             server commands (in the server folder):
               server install <pack> [--accept-eula]
@@ -136,7 +138,8 @@ public final class Main {
                 case "migrate" -> main.migrate();
                 case "serve" -> main.serve(flags.getOrDefault("--port", "8080"));
                 case "export" -> main.export(rest);
-                case "import" -> main.importPack(arg(rest, 0, "import <file.mrpack | url | modrinth-slug | pack.toml>"));
+                case "import" -> main.importPack(arg(rest, 0, "import <file.mrpack | url | modrinth-slug | pack.toml"
+                        + " | prism-instance | prism:<name>> [--options-txt]"), flags.containsKey("--options-txt"));
                 case "install" -> main.install(rest, flags, false);
                 case "server" -> {
                     var folder = new ServerFolder(dir, main.http);
@@ -180,7 +183,7 @@ public final class Main {
 
     private static final Set<String> VALUE_FLAGS = Set.of("--type", "--side", "--output", "--port");
     private static final Set<String> SWITCHES = Set.of("--git", "--optional", "--pinned", "--keep-pinned",
-            "--accept-eula", "--user", "--dry-run");
+            "--accept-eula", "--user", "--dry-run", "--options-txt");
 
     /** Splits args into positional (added to positional) and flags: --flag value, --flag=value, or a bare switch. */
     static Map<String, String> flags(List<String> args, List<String> positional) {
@@ -637,7 +640,13 @@ public final class Main {
     }
 
     /** import <file.mrpack | url | modrinth-slug | packwiz pack.toml or folder>: a modpack becomes a new pack. */
-    void importPack(String ref) {
+    void importPack(String ref, boolean optionsTxt) {
+        boolean prism = importAny(ref, optionsTxt);
+        if (optionsTxt && !prism) warn("--options-txt is for Prism instances; there was no options.txt to import");
+    }
+
+    /** import, returning whether ref was a Prism instance. */
+    private boolean importAny(String ref, boolean optionsTxt) {
         if (Files.exists(dir.resolve(Manifest.FILE))) {
             throw new EvokerException(Manifest.FILE + " already exists in " + dir + "; import starts a new pack");
         }
@@ -645,33 +654,77 @@ public final class Main {
         if (ref.endsWith(Manifest.FILE) || !web && Files.exists(dir.resolve(ref).resolve(Manifest.FILE))) {
             throw new EvokerException(ref + " is already an evoker pack; install it with: evoker install " + ref);
         }
+        if (ref.startsWith("prism:")) {
+            importPrism(PrismInstance.named(ref.substring("prism:".length())), optionsTxt);
+            return true;
+        }
         if (Packwiz.is(ref, dir)) {
             Packwiz packwiz = Packwiz.of(http, ref, dir);
             importPack(packwiz.read(), () -> packwiz.copyOverrides(dir));
-            return;
+            return false;
         }
         Path local = dir.resolve(ref);
-        if (Files.isRegularFile(local)) {
-            importPack(local);
-            return;
+        if (!web && PrismInstance.isInstance(local)) {
+            importPrism(local, optionsTxt);
+            return true;
         }
+        if (!web && Files.isRegularFile(local)) return importPack(local, optionsTxt);
         String url = ref.startsWith("https://") || ref.startsWith("http://") ? ref
                 : modrinth.packUrl(ref.startsWith("modrinth:") ? ref.substring("modrinth:".length()) : ref);
         log("downloading " + url);
         Path temp = http.download(url, TEMP, null).file();
         try {
-            importPack(temp);
+            return importPack(temp, optionsTxt);
         } finally {
             Http.deleteQuietly(temp);
         }
     }
 
     /**
-     * Every mod, resource pack and shader in the pack becomes an entry, optional (and for mods, the side) taken
-     * from the file's env: files Modrinth knows (by hash) as pinned modrinth: entries, the rest as url: entries.
+     * A .mrpack or a zipped Prism instance, returning whether it was an instance. Every mod, resource pack and
+     * shader in the pack becomes an entry, optional (and for mods, the side) taken from the file's env: files
+     * Modrinth knows (by hash) as pinned modrinth: entries, the rest as url: entries.
      */
-    private void importPack(Path zip) {
+    private boolean importPack(Path zip, boolean optionsTxt) {
+        Path instance = PrismInstance.unzip(zip);
+        if (instance != null) {
+            importPrism(instance, optionsTxt);
+            return true;
+        }
         importPack(Mrpack.read(zip), () -> Mrpack.extractOverrides(zip, dir));
+        return false;
+    }
+
+    /**
+     * A Prism instance folder as a new pack. An instance Prism made from a Modrinth modpack can import that pack
+     * instead, if the user says so (the instance may have changed since).
+     */
+    private void importPrism(Path instance, boolean optionsTxt) {
+        Pack.Source evoker = PrismInstance.evokerSource(instance);
+        if (evoker != null) {
+            throw new EvokerException("this Prism instance is the evoker pack at " + evoker + "; work on that pack instead"
+                    + " (or install it with evoker install " + evoker + ")");
+        }
+        PrismInstance.ModrinthPack modrinthPack = PrismInstance.modrinthPack(instance);
+        if (modrinthPack != null) {
+            String question = "This instance is the Modrinth modpack " + modrinthPack.label() + ". Import that pack from"
+                    + " Modrinth instead of the instance as it is now (which keeps changes made in Prism)?";
+            if (System.console() == null) {
+                log("this instance is the Modrinth modpack " + modrinthPack.label() + "; importing the instance as it is"
+                        + " (to import the original pack: evoker import modrinth:" + modrinthPack.projectId() + ")");
+            } else if (ask(question)) {
+                String url = modrinth.packVersionUrl(modrinthPack.versionId(), modrinthPack.label());
+                log("downloading " + url);
+                Path temp = http.download(url, TEMP, null).file();
+                try {
+                    importPack(Mrpack.read(temp), () -> Mrpack.extractOverrides(temp, dir));
+                } finally {
+                    Http.deleteQuietly(temp);
+                }
+                return;
+            }
+        }
+        importPack(PrismInstance.read(instance, optionsTxt), () -> PrismInstance.copyOverrides(instance, dir, optionsTxt));
     }
 
     /** A modpack (a .mrpack, or a packwiz pack read into the same shape) as a new pack; copyOverrides writes its configs. */
@@ -683,6 +736,7 @@ public final class Main {
 
         var content = new LinkedHashMap<String, Manifest.Content>();
         var skipped = new ArrayList<String>();
+        var unsourced = new ArrayList<String>();
         for (Mrpack.PackFile f : pack.files()) {
             String folder = f.path().substring(0, Math.max(0, f.path().indexOf('/')));
             String type = switch (folder) {
@@ -703,6 +757,10 @@ public final class Main {
             String side = !type.equals("mod") || unknown ? null : client && server ? "both" : client ? "client" : "server";
             Boolean optional = client && f.client().equals("optional");
             var v = byHash.get(f.sha512());
+            if (v == null && f.url() == null) {
+                unsourced.add(f.path());
+                continue;
+            }
             if (v != null) {
                 content.put("modrinth:" + slugs.get(v.path("project_id").asString()),
                         new Manifest.Content(v.path("version_number").asString(), side, optional, type, null));
@@ -712,6 +770,10 @@ public final class Main {
             }
         }
         if (!skipped.isEmpty()) warn("skipping " + skipped.size() + " files evoker doesn't handle: " + skipped);
+        if (!unsourced.isEmpty()) {
+            warn("skipping " + unsourced.size() + " files that aren't on Modrinth and have no download URL: " + unsourced
+                    + "; add them with evoker add url:<name> <url> --type <type>");
+        }
         copyOverrides.run();
 
         String name = pack.name().isBlank() ? "Imported pack" : pack.name();

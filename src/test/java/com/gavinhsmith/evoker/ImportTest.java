@@ -228,6 +228,162 @@ class ImportTest {
         checkWizPack(err);
     }
 
+    // --- Prism instances ---
+
+    /**
+     * A Prism instance: alpha (on Modrinth, disabled in Prism), zoom (from Prism's mod browser: a metafile with its
+     * URL), a jar nobody knows, a resource pack folder, a config, options.txt and a world.
+     */
+    private Path prismInstance(Path at, String extraCfg) throws IOException {
+        byte[] alpha = "alpha jar".getBytes();
+        api.bytes("/modrinth/v2/version_files", """
+                {"%s": {"id": "a2", "project_id": "AAAA", "version_number": "2.0"}}
+                """.formatted(FakeServer.hash("SHA-512", alpha)).getBytes());
+        Path game = at.resolve("minecraft");
+        Files.createDirectories(game.resolve("mods/.index"));
+        Files.writeString(at.resolve("instance.cfg"), "[General]\nInstanceType=OneSix\nname=\"Prism Pack\"\n" + extraCfg);
+        Files.writeString(at.resolve("mmc-pack.json"), """
+                {"components": [
+                  {"uid": "org.lwjgl3", "version": "3.3.3", "dependencyOnly": true},
+                  {"uid": "net.minecraft", "version": "1.21.4", "important": true},
+                  {"uid": "net.fabricmc.intermediary", "version": "1.21.4", "dependencyOnly": true},
+                  {"uid": "net.fabricmc.fabric-loader", "version": "0.19.5"}
+                ], "formatVersion": 1}
+                """);
+        Files.write(game.resolve("mods/alpha-2.0.jar.disabled"), alpha);
+        Files.writeString(game.resolve("mods/zoom-1.0.jar"), "zoom jar");
+        Files.writeString(game.resolve("mods/.index/zoom.pw.toml"), """
+                name = "Zoom"
+                filename = "zoom-1.0.jar"
+                side = "client"
+
+                [download]
+                url = "%s/files/client.jar"
+                hash-format = "sha1"
+                hash = "abc"
+
+                [option]
+                optional = true
+                """.formatted(api.base));
+        Files.writeString(game.resolve("mods/mystery.jar"), "who knows");
+        Files.createDirectories(game.resolve("resourcepacks/My Folder Pack"));
+        Files.writeString(game.resolve("resourcepacks/My Folder Pack/pack.mcmeta"), "{}");
+        Files.createDirectories(game.resolve("config/alpha"));
+        Files.writeString(game.resolve("config/alpha/alpha.toml"), "configured");
+        Files.writeString(game.resolve("options.txt"), "renderDistance:12");
+        Files.createDirectories(game.resolve("saves/World"));
+        Files.writeString(game.resolve("saves/World/level.dat"), "a world");
+        return at;
+    }
+
+    private void checkPrismPack(String err) throws IOException {
+        Manifest m = Manifest.read(dir);
+        assertEquals("Prism Pack", m.name());
+        assertEquals(new Manifest.Game("1.21.4", "fabric", "0.19.5"), m.game());
+        assertEquals(new Manifest.Content("2.0", null, null, "mod", null), m.content().get("modrinth:alpha"),
+                "a disabled mod is imported like the others");
+        assertEquals(new Manifest.Content(null, "client", true, "mod", api.base + "/files/client.jar"),
+                m.content().get("url:zoom-1.0"), "side, optional and URL from Prism's metafile");
+        assertEquals(2, m.content().size());
+        assertTrue(err.contains("aren't on Modrinth and have no download URL: [mods/mystery.jar]"), err);
+        assertTrue(err.contains("resourcepacks/My Folder Pack"), err);
+        assertEquals("configured", Files.readString(dir.resolve("overrides/config/alpha/alpha.toml")));
+        assertEquals(false, Files.exists(dir.resolve("overrides/saves")), "the player's worlds stay theirs");
+        assertEquals(List.of("modrinth:alpha"), Lock.read(dir).content().get("modrinth:beta").requiredBy());
+    }
+
+    @Test
+    void importsAPrismInstanceFolder() throws IOException {
+        prismInstance(dir.resolve("inst"), "");
+
+        String err = Output.err(() -> assertEquals(0, run("import", "inst")));
+
+        checkPrismPack(err);
+        assertEquals(false, Files.exists(dir.resolve("client-overrides/options.txt")), "only with --options-txt");
+    }
+
+    @Test
+    void importsAZippedPrismInstanceWithItsOptionsTxt() throws IOException {
+        Path inst = prismInstance(dir.resolve("export").resolve("Prism Pack"), "");
+        Files.write(dir.resolve("Prism Pack.zip"), PrismInstanceTest.zip(inst, "Prism Pack/"));
+        deleteTree(dir.resolve("export"));
+
+        String err = Output.err(() -> assertEquals(0, run("import", "Prism Pack.zip", "--options-txt")));
+
+        checkPrismPack(err);
+        assertEquals("renderDistance:12", Files.readString(dir.resolve("client-overrides/options.txt")));
+        assertTrue(Lock.read(dir).overrideFiles().containsKey("client-overrides/options.txt"));
+    }
+
+    @Test
+    void importsAPrismInstanceByName(@TempDir Path prism, @TempDir Path user) throws IOException {
+        System.setProperty("evoker.configDir", user.toString());
+        try {
+            Config.user().set("instanceDir", prism.toString());
+            prismInstance(prism.resolve("some-folder"), "");
+            String err = Output.err(() -> assertEquals(1, run("import", "prism:Nope")));
+            assertTrue(err.contains("no Prism instance named Nope"), err);
+
+            err = Output.err(() -> assertEquals(0, run("import", "prism:Prism Pack")));
+
+            checkPrismPack(err);
+        } finally {
+            System.clearProperty("evoker.configDir");
+        }
+    }
+
+    @Test
+    void anInstanceFromAModrinthModpackSaysSoAndImportsTheInstanceWithoutAConsole() throws IOException {
+        prismInstance(dir.resolve("inst"), "ManagedPack=true\nManagedPackType=modrinth\nManagedPackID=PPPP\n"
+                + "ManagedPackVersionID=v12\nManagedPackName=Fancy Pack\nManagedPackVersionName=1.2.0\n");
+
+        String out = Output.out(() -> Output.err(() -> assertEquals(0, run("import", "inst"))));
+
+        assertTrue(out.contains("the Modrinth modpack Fancy Pack 1.2.0") && out.contains("evoker import modrinth:PPPP"), out);
+        assertEquals("Prism Pack", Manifest.read(dir).name());
+    }
+
+    @Test
+    void aModrinthModpackVersionsMrpack() {
+        api.bytes("/modrinth/v2/version/v12", """
+                {"version_number": "1.2.0", "files": [{"url": "%s/files/fancy.mrpack"}]}
+                """.formatted(api.base).getBytes());
+        var modrinth = new Modrinth(new Http(), api.base + "/modrinth");
+        assertEquals(api.base + "/files/fancy.mrpack", modrinth.packVersionUrl("v12", "Fancy Pack"));
+        var e = org.junit.jupiter.api.Assertions.assertThrows(EvokerException.class,
+                () -> modrinth.packVersionUrl("v99", "Fancy Pack"));
+        assertTrue(e.getMessage().contains("no version v99 of Fancy Pack"), e.getMessage());
+    }
+
+    @Test
+    void anEvokerPacksInstanceAndForgeAreRefused() throws IOException {
+        Path inst = prismInstance(dir.resolve("inst"), "");
+        Files.createDirectories(inst.resolve(".evoker"));
+        Files.writeString(inst.resolve(".evoker/source.json"), "{\"url\": \"https://example.com/pack/\"}");
+        String err = Output.err(() -> assertEquals(1, run("import", "inst")));
+        assertTrue(err.contains("is the evoker pack at https://example.com/pack/"), err);
+
+        Files.delete(inst.resolve(".evoker/source.json"));
+        Files.writeString(inst.resolve("mmc-pack.json"), """
+                {"components": [{"uid": "net.minecraft", "version": "1.20.1"}, {"uid": "net.minecraftforge", "version": "47.2.0"}]}
+                """);
+        err = Output.err(() -> assertEquals(1, run("import", "inst")));
+        assertTrue(err.contains("Forge instances aren't supported"), err);
+    }
+
+    @Test
+    void optionsTxtOnlyMeansSomethingForPrism() throws IOException {
+        pack();
+        String err = Output.err(() -> assertEquals(0, run("import", "test.mrpack", "--options-txt")));
+        assertTrue(err.contains("--options-txt is for Prism instances"), err);
+    }
+
+    private static void deleteTree(Path root) throws IOException {
+        try (var files = Files.walk(root)) {
+            for (Path f : files.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(f);
+        }
+    }
+
     @Test
     void refusesToImportIntoAnExistingPack() throws IOException {
         pack();

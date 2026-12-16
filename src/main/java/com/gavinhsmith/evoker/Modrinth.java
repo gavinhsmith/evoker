@@ -115,10 +115,21 @@ final class Modrinth implements Source {
                 break;
             }
         }
-        for (JsonNode f : chosen.path("files")) {
+        return mrpack(chosen, "modrinth:" + slug);
+    }
+
+    /** The .mrpack of one modpack version, by its id; name says which pack in errors. */
+    String packVersionUrl(String versionId, String name) {
+        JsonNode version = http.jsonOrNull(api + "/version/" + Http.enc(versionId));
+        if (version == null) throw new EvokerException("Modrinth has no version " + versionId + " of " + name);
+        return mrpack(version, name);
+    }
+
+    private static String mrpack(JsonNode version, String name) {
+        for (JsonNode f : version.path("files")) {
             if (f.path("url").asString().endsWith(".mrpack")) return f.path("url").asString();
         }
-        throw new EvokerException("modrinth:" + slug + " " + chosen.path("version_number").asString() + " has no .mrpack file");
+        throw new EvokerException(name + " " + version.path("version_number").asString() + " has no .mrpack file");
     }
 
     /** Pinned: that version (warning if not marked compatible). latest: newest compatible, preferring releases. */

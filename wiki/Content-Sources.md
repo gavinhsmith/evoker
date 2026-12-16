@@ -156,6 +156,27 @@ evoker import ./my-packwiz-pack
    - CurseForge-only files (no download URL) are skipped, with a warning.
 3. **Other files** in `index.toml` (configs, mostly) are checked against their hash and copied into the pack's `overrides/`.
 
+## Prism instances
+
+`evoker import` also reads a [Prism Launcher](https://prismlauncher.org) instance: its folder, a zip of it (Prism's **Export Instance**, at a URL or on disk), or `prism:<name>` for an instance in your Prism instances folder (see [Clients](Clients#setup) for how evoker finds it).
+
+```sh
+evoker import "prism:My Instance"
+evoker import "./My Instance.zip"
+evoker import ~/.local/share/PrismLauncher/instances/my-instance --options-txt
+```
+
+1. **Pack:** `name` comes from `instance.cfg`; the Minecraft version and the loader (`fabric`, `quilt`, `neoforge`, or vanilla) from `mmc-pack.json`; `side` is `both`. Forge instances aren't supported.
+2. **Mods, resource packs, shaders** in the instance's `minecraft/` folder (`mods/*.jar`, `resourcepacks/*.zip`, `shaderpacks/*.zip`) become entries. Disabled mods (`.jar.disabled`) are imported like the others.
+   - Files Modrinth recognizes by their sha512 become pinned `modrinth:` entries. evoker works their side out from Modrinth.
+   - For files installed through Prism's mod browser, Prism keeps a metafile (`mods/.index/*.pw.toml`, packwiz's format). Its side and `optional` are read the same way as a [packwiz](#packwiz-packs) pack's, and its download URL makes a file Modrinth doesn't know a `url:` entry.
+   - Files Modrinth doesn't know and that have no download URL (CurseForge-only or hand-added jars) are skipped, with a warning listing them: add them with `evoker add url:`. Resource pack folders (not zipped) are skipped too.
+3. **Configs:** `config/`, `defaultconfigs/` and `kubejs/` are copied into the pack's `overrides/`. With `--options-txt`, `options.txt` (video settings, keybinds) goes into `client-overrides/`; without it, it stays out, since it's the player's own. Worlds, screenshots, logs and the rest of the instance are never imported.
+
+**An instance made from a Modrinth modpack** (installed through Prism's Modrinth browser) asks whether to import that modpack from Modrinth instead, at the version the instance has, or the instance as it is now, with any mods and configs changed in Prism. Without a console to ask in, it imports the instance and prints the command for the original (`evoker import modrinth:<id>`).
+
+An instance of an evoker pack (installed with `evoker install`, or [exported](Clients#sharing-an-instance-export-prism)) is refused, naming the pack it comes from.
+
 ## Exporting
 
 `evoker export` writes the pack in another format, for launchers and tools that don't run evoker. It changes nothing in the pack.
