@@ -112,9 +112,13 @@ class ResolverTest {
         assertTrue(e.getMessage().contains("gone has no version"), e.getMessage());
 
         String err = Output.err(() -> assertEquals(Set.of("modrinth:a", "modrinth:b", "modrinth:ok"),
-                resolve(forced("a", true, "ok")).keySet()));
+                resolver.resolve(forced("a", true, "ok"), Map.of(), k -> false, Set.of("modrinth:a")).keySet()));
         assertTrue(err.contains("modrinth:a needs modrinth:gone, which can't be resolved (gone has no version); left out"), err);
         assertTrue(err.contains("modrinth:b needs modrinth:lost"), "a dependency's dependency too: " + err);
+
+        err = Output.err(() -> assertEquals(Set.of("modrinth:a", "modrinth:b", "modrinth:ok"),
+                resolver.resolve(forced("a", true, "ok"), Map.of(), k -> false, Set.of("modrinth:ok")).keySet()));
+        assertEquals("", err, "adding something else: left out quietly");
     }
 
     @Test

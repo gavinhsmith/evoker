@@ -85,7 +85,7 @@ Required dependencies are resolved automatically and recursively. They go into `
 - An entry you list in `evoker.json` always wins over a version a dependency asks for.
 - If two entries need different exact versions of the same dependency, the newer one is used, with a warning.
 - A dependency hosted outside Modrinth can't be added automatically; evoker warns so you can add it yourself.
-- A required dependency that can't be resolved (gone from Modrinth, or no version for the pack's game and loader) fails the `add`. `add --force` adds the entry anyway and leaves that dependency out, with a warning, now and on later updates. Use it when you know the mod works without it, or add the dependency yourself (e.g. as a `url:` entry).
+- A required dependency that can't be resolved (gone from Modrinth, or no version for the pack's game and loader) fails the `add`. `add --force` adds the entry anyway and leaves that dependency out: with a warning when you add it, quietly on later updates and other changes. Use it when you know the mod works without it, or add the dependency yourself (e.g. as a `url:` entry).
 - `remove` deletes an entry and every dependency nothing else needs anymore.
 
 ## Resource packs

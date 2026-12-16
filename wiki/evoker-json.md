@@ -68,7 +68,7 @@ The short form is just the version: `"latest"`, or a pinned version (the version
 | `optional` | `true` lets players choose whether to install it. Servers always install it if it runs there. Default `false`. |
 | `type` | `mod`, `plugin`, `datapack`, `resourcepack` or `shaderpack`. Required for `url` entries; for other sources only when the project is published as more than one type. |
 | `url` | `url` entries only: where the file is downloaded from. |
-| `force` | `true` (set by `add --force`): dependencies of this entry that can't be resolved (not on the source, or no version for this game and loader) are left out of the lock, with a warning, instead of failing. The rest of its dependencies resolve as usual. Default `false`. |
+| `force` | `true` (set by `add --force`): dependencies of this entry that can't be resolved (not on the source, or no version for this game and loader) are left out of the lock instead of failing (with a warning when the entry is added, quietly afterwards). The rest of its dependencies resolve as usual. Default `false`. |
 
 Only list what you want; dependencies are resolved into `evoker.lock` automatically.
 

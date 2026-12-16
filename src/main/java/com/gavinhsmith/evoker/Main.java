@@ -298,7 +298,7 @@ public final class Main {
         String key = Manifest.key(ref);
         var entry = new Manifest.Content(version, flags.get("--side"), flags.containsKey("--optional"),
                 flags.get("--type"), null, flags.containsKey("--force"));
-        change(content -> content.put(key, entry), key::equals);
+        change(content -> content.put(key, entry), key::equals, Set.of(key));
         log("added " + key);
     }
 
@@ -338,12 +338,17 @@ public final class Main {
 
     /** Edits evoker.json's content, resolves, and writes both files (nothing, if resolving fails). */
     private void change(Consumer<Map<String, Manifest.Content>> edit, Predicate<String> refresh) {
+        change(edit, refresh, Set.of());
+    }
+
+    /** Edits evoker.json's content and locks it; adding names the entries being added. */
+    private void change(Consumer<Map<String, Manifest.Content>> edit, Predicate<String> refresh, Set<String> adding) {
         Manifest manifest = Manifest.read(dir);
         var content = new LinkedHashMap<>(manifest.content());
         edit.accept(content);
         Manifest updated = manifest.withContent(content);
         Lock before = Lock.read(dir);
-        save(updated, lock(updated, before, refresh, false), manifest, before);
+        save(updated, lock(updated, before, refresh, false, adding), manifest, before);
     }
 
     private void save(Manifest manifest, Lock lock, Manifest oldManifest, Lock oldLock) {
@@ -819,12 +824,17 @@ public final class Main {
      * (content keys) and refreshBuild ask for; a different game version or loader refreshes everything.
      */
     Lock lock(Manifest manifest, Lock before, Predicate<String> refresh, boolean refreshBuild) {
+        return lock(manifest, before, refresh, refreshBuild, Set.of());
+    }
+
+    /** lock, where adding names the entries being added (see Resolver.resolve). */
+    Lock lock(Manifest manifest, Lock before, Predicate<String> refresh, boolean refreshBuild, Set<String> adding) {
         Lock.Game have = before.game();
         if (have == null || !have.version().equals(manifest.game().version())
                 || !have.loader().equals(manifest.game().loader())) refresh = key -> true;
         GamePlan game = planGame(manifest, before, refreshBuild);
         Predicate<String> refreshed = refresh;
-        Map<String, Lock.Entry> content = planContent(manifest, before.content(), refresh);
+        Map<String, Lock.Entry> content = planContent(manifest, before.content(), refresh, adding);
         content.replaceAll((key, e) -> hash(key, e, before.content().get(key), refreshed.test(key)));
         return new Lock(game.game(), game.server(), content, Overrides.scan(dir));
     }
@@ -857,12 +867,12 @@ public final class Main {
     }
 
     private Map<String, Lock.Entry> planContent(Manifest manifest, Map<String, Lock.Entry> locked,
-                                                Predicate<String> refresh) {
+                                                Predicate<String> refresh, Set<String> adding) {
         boolean upToDate = manifest.content().entrySet().stream().allMatch(e -> {
             Lock.Entry have = locked.get(e.getKey());
             return have != null && !refresh.test(e.getKey()) && Resolver.satisfies(have, e.getValue(), manifest);
         });
-        if (!upToDate) return resolver.resolve(manifest, locked, refresh);
+        if (!upToDate) return resolver.resolve(manifest, locked, refresh, adding);
         return Resolver.finish(Resolver.prune(locked, manifest.content().keySet()), manifest);
     }
 
