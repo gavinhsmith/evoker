@@ -40,7 +40,7 @@ class ModrinthTest {
         Source.Resolution r = modrinth.resolve("alpha", LATEST, null, on("fabric"));
 
         assertEquals("alpha", r.slug());
-        assertEquals(new Lock.Entry("mod", List.of("server"), null, null, null, "AAAA", "a2", "2.0",
+        assertEquals(new Lock.Entry("mod", List.of("client", "server"), null, null, null, "AAAA", "a2", "2.0",
                 api.base + "/files/alpha-2.jar", "sha512:S", null, null), r.entry());
     }
 
@@ -128,8 +128,8 @@ class ModrinthTest {
     void modSides() {
         assertEquals(List.of("client", "server"), Modrinth.sides("mod", "required", "required"));
         assertEquals(List.of("client", "server"), Modrinth.sides("mod", "optional", "unknown"));
-        assertEquals(List.of("client"), Modrinth.sides("mod", "required", "optional"));
-        assertEquals(List.of("server"), Modrinth.sides("mod", "optional", "required"));
+        assertEquals(List.of("client", "server"), Modrinth.sides("mod", "required", "optional"));
+        assertEquals(List.of("client", "server"), Modrinth.sides("mod", "optional", "required"), "Create: needed on clients too");
         assertEquals(List.of("client"), Modrinth.sides("mod", "optional", "unsupported"));
         assertEquals(List.of("server"), Modrinth.sides("mod", "unsupported", "required"));
         assertEquals(List.of("server"), Modrinth.sides("datapack", "required", "required"));

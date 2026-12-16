@@ -69,19 +69,17 @@ final class Modrinth implements Source {
     }
 
     /**
-     * Where a project runs. Types decide for everything but mods; mods go by Modrinth's client_side / server_side
-     * (required, optional, unsupported; anything else counts as optional): a side that is required where the
-     * other is optional wins, otherwise both.
+     * Where a project runs. Types decide for everything but mods; mods go by Modrinth's client_side / server_side:
+     * every side not marked unsupported. "optional" means a mod works on that side without being needed there, and
+     * some that say so are needed after all (Create's client, to join a Create server), so it is installed.
      */
     static List<String> sides(String type, String client, String server) {
         List<String> byType = Manifest.defaultSides(type);
         if (byType != null) return byType;
-        String c = client.equals("required") || client.equals("unsupported") ? client : "optional";
-        String s = server.equals("required") || server.equals("unsupported") ? server : "optional";
-        if (c.equals("unsupported") && !s.equals("unsupported")) return List.of("server");
-        if (s.equals("unsupported") && !c.equals("unsupported")) return List.of("client");
-        if (c.equals(s)) return List.of("client", "server");
-        return c.equals("required") ? List.of("client") : List.of("server");
+        boolean c = !client.equals("unsupported"), s = !server.equals("unsupported");
+        if (c && !s) return List.of("client");
+        if (s && !c) return List.of("server");
+        return List.of("client", "server");
     }
 
     /** Modrinth versions by the sha512 of one of their files, for the hashes Modrinth knows. */

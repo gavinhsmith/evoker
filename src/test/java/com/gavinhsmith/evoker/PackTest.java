@@ -282,10 +282,10 @@ class PackTest {
         Lock lock = Lock.read(dir);
         Lock.Entry alpha = lock.content().get("modrinth:alpha"), beta = lock.content().get("modrinth:beta");
         assertEquals("2.0", alpha.version());
-        assertEquals(List.of("server"), alpha.sides(), "server required, client optional");
+        assertEquals(List.of("client", "server"), alpha.sides(), "server required, client optional: both");
         assertEquals("sha512:A512", alpha.hash());
         assertEquals(List.of("modrinth:alpha"), beta.requiredBy());
-        assertEquals(List.of("server"), beta.sides(), "only alpha needs it, on the server");
+        assertEquals(List.of("client", "server"), beta.sides(), "where alpha needs it");
         assertEquals(List.of(), otherFiles());
     }
 

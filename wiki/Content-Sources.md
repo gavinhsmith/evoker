@@ -35,14 +35,11 @@ Every entry is installed on the client, the server, or both. evoker works it out
 
 | `client_side` | `server_side` | Side |
 |---|---|---|
-| required | required | both |
-| optional | optional | both |
-| required | optional | client |
-| optional | required | server |
+| required or optional | required or optional | both |
 | required or optional | unsupported | client |
 | unsupported | required or optional | server |
 
-`unknown` counts as `optional`. Then the pack's own `side` applies: on a `server` pack a `both` mod is installed on the server only, and adding something that runs only on a side the pack doesn't have is an error.
+A mod goes on every side it doesn't mark `unsupported`. Modrinth's `optional` means the mod works on that side without being needed there, and some mods that say so are needed after all (Create is `optional` on the client, but players need it to join a Create server), so evoker installs it. `unknown` counts as `optional`. Use `--side` to keep a mod off a side it doesn't need. Then the pack's own `side` applies: on a `server` pack a `both` mod is installed on the server only, and adding something that runs only on a side the pack doesn't have is an error.
 
 Data packs have no client side: Minecraft loads them per world, and client worlds are the player's own.
 

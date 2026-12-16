@@ -196,7 +196,7 @@ class ImportTest {
         assertEquals(new Manifest.Game("1.21.4", "fabric", "0.19.5"), m.game());
         assertEquals(new Manifest.Content("2.0", null, null, "mod", null), m.content().get("modrinth:alpha"),
                 "packwiz's default side says nothing: evoker works it out");
-        assertEquals(List.of("server"), Lock.read(dir).content().get("modrinth:alpha").sides(), "from Modrinth");
+        assertEquals(List.of("client", "server"), Lock.read(dir).content().get("modrinth:alpha").sides(), "from Modrinth");
         assertEquals(new Manifest.Content(null, "client", true, "mod", api.base + "/files/client.jar"),
                 m.content().get("url:zoom"));
         assertEquals(2, m.content().size());
