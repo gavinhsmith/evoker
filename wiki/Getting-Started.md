@@ -67,7 +67,7 @@ evoker serve                 # http://localhost:8080/ ; Ctrl+C to stop
 evoker serve --port 9000
 ```
 
-It prints the pack URL to use from other computers (`http://<this computer>:8080/`). Open the port in the firewall for them. evoker serves only the pack: `evoker.json`, `evoker.lock`, the icon and the override files listed in the lock, read from disk on every request, so commands you run while it's up are live straight away. It also serves `/prism.zip`, the pack as a Prism instance players can import from that URL (see [Sharing an instance](Clients#sharing-an-instance-export-prism)). It's plain HTTP with no TLS: use it on networks you trust, and put a real web server in front of it for anything public.
+It prints the pack URL to use from other computers (`http://<this computer>:8080/`). Open the port in the firewall for them. It listens on IPv4, so a pack served from WSL is reachable from Windows at `http://localhost:<port>/` too. evoker serves only the pack: `evoker.json`, `evoker.lock`, the icon and the override files listed in the lock, read from disk on every request, so commands you run while it's up are live straight away. It also serves `/prism.zip`, the pack as a Prism instance players can import from that URL (see [Sharing an instance](Clients#sharing-an-instance-export-prism)). It's plain HTTP with no TLS: use it on networks you trust, and put a real web server in front of it for anything public.
 
 Every `update` / `upgrade` you push reaches servers on their next `server start`, and players on their next launch.
 

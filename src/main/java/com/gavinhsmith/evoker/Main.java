@@ -94,6 +94,10 @@ public final class Main {
     }
 
     public static void main(String[] args) {
+        // serve listens on IPv4 only. Java otherwise listens on IPv6 (both stacks), and WSL 2 forwards such a server
+        // to Windows' [::1] only, while Java on Windows (an instance's evoker) connects to localhost as 127.0.0.1.
+        // It must be set before any networking starts, so here.
+        if (args.length > 0 && args[0].equals("serve")) System.setProperty("java.net.preferIPv4Stack", "true");
         System.exit(run(Path.of("").toAbsolutePath(), Apis.DEFAULT, args));
     }
 

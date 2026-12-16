@@ -23,7 +23,7 @@ final class PackServer {
 
     /**
      * Starts serving pack on port (0: any free one) on every network interface, with jar (or null) in the Prism
-     * instance zip; stop it with server.stop(0).
+     * instance zip; stop it with server.stop(0). evoker serve runs with java.net.preferIPv4Stack (see Main.main).
      */
     static HttpServer start(Path pack, Path jar, int port) {
         HttpServer server;
