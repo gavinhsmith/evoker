@@ -29,8 +29,9 @@ public final class Main {
             pack commands (in the pack folder; they never install anything):
               create <name> <loader> [game_version] [--side client|server|both] [--git]
                                      start a pack (loader: vanilla, fabric, quilt, neoforge, paper, purpur, spigot)
-              add <source:name>[@version] [--type <type>] [--side <side>] [--optional]
-                                     add content (sodium, modrinth:lithium@0.14.3, hangar:ViaVersion)
+              add <source:name>[@version] [--type <type>] [--side <side>] [--optional] [--force]
+                                     add content (sodium, modrinth:lithium@0.14.3, hangar:ViaVersion); --force adds
+                                     it even if some of its dependencies can't be resolved
               add url:<name> <url> --type <type> [--side <side>] [--optional]
                                      add a file from a URL
               remove <name>          remove content and whatever only it needed
@@ -45,7 +46,11 @@ public final class Main {
               serve [--port <port>]  host the pack over plain HTTP (default port 8080) until Ctrl+C
               export mrpack [file.mrpack] | export packwiz [folder]
                                      write the pack as a Modrinth modpack or a packwiz pack
-              import <pack>          start a pack from a modpack: .mrpack (file, URL, Modrinth slug) or packwiz (pack.toml or its folder)
+              export prism <pack-url> [file.zip]
+                                     write a Prism Launcher instance that updates from pack-url, with evoker inside
+              import <pack> [--options-txt]
+                                     start a pack from a modpack: .mrpack (file, URL, Modrinth slug), packwiz (pack.toml
+                                     or its folder) or a Prism instance (its folder, a zip of it, or prism:<name>)
 
             server commands (in the server folder):
               server install <pack> [--accept-eula]
@@ -90,6 +95,10 @@ public final class Main {
     }
 
     public static void main(String[] args) {
+        // serve listens on IPv4 only. Java otherwise listens on IPv6 (both stacks), and WSL 2 forwards such a server
+        // to Windows' [::1] only, while Java on Windows (an instance's evoker) connects to localhost as 127.0.0.1.
+        // It must be set before any networking starts, so here.
+        if (args.length > 0 && args[0].equals("serve")) System.setProperty("java.net.preferIPv4Stack", "true");
         System.exit(run(Path.of("").toAbsolutePath(), Apis.DEFAULT, args));
     }
 
@@ -133,9 +142,9 @@ public final class Main {
                 case "zip" -> main.zip(rest.isEmpty() ? null : rest.get(0));
                 case "migrate" -> main.migrate();
                 case "serve" -> main.serve(flags.getOrDefault("--port", "8080"));
-                case "export" -> main.export(arg(rest, 0, "export mrpack [file.mrpack] | export packwiz [folder]"),
-                        rest.size() > 1 ? rest.get(1) : null);
-                case "import" -> main.importPack(arg(rest, 0, "import <file.mrpack | url | modrinth-slug | pack.toml>"));
+                case "export" -> main.export(rest);
+                case "import" -> main.importPack(arg(rest, 0, "import <file.mrpack | url | modrinth-slug | pack.toml"
+                        + " | prism-instance | prism:<name>> [--options-txt]"), flags.containsKey("--options-txt"));
                 case "install" -> main.install(rest, flags, false);
                 case "server" -> {
                     var folder = new ServerFolder(dir, main.http);
@@ -155,7 +164,7 @@ public final class Main {
                         case "install" -> main.install(rest.subList(1, rest.size()), flags, false);
                         // "update": the pre-launch command of older instances; sync rewrites it to "client sync".
                         case "sync", "update" -> {
-                            return PrismInstance.sync(main.http, arg(rest, 1, "client sync <pack>"));
+                            return PrismInstance.sync(main.http, apis.github(), arg(rest, 1, "client sync <pack>"));
                         }
                         case "options" -> PrismInstance.options(main.http, arg(rest, 1, "client options <pack>"));
                         default -> throw new EvokerException("usage: evoker client install | sync | options <pack>");
@@ -179,7 +188,7 @@ public final class Main {
 
     private static final Set<String> VALUE_FLAGS = Set.of("--type", "--side", "--output", "--port");
     private static final Set<String> SWITCHES = Set.of("--git", "--optional", "--pinned", "--keep-pinned",
-            "--accept-eula", "--user", "--dry-run");
+            "--accept-eula", "--user", "--dry-run", "--options-txt", "--force");
 
     /** Splits args into positional (added to positional) and flags: --flag value, --flag=value, or a bare switch. */
     static Map<String, String> flags(List<String> args, List<String> positional) {
@@ -288,8 +297,8 @@ public final class Main {
         if (version.isEmpty()) throw new EvokerException("usage: evoker add <source:name>[@version]");
         String key = Manifest.key(ref);
         var entry = new Manifest.Content(version, flags.get("--side"), flags.containsKey("--optional"),
-                flags.get("--type"), null);
-        change(content -> content.put(key, entry), key::equals);
+                flags.get("--type"), null, flags.containsKey("--force"));
+        change(content -> content.put(key, entry), key::equals, Set.of(key));
         log("added " + key);
     }
 
@@ -298,6 +307,7 @@ public final class Main {
         String usage = "add url:<name> <url> --type <type> [--side <side>] [--optional]";
         String url = arg(positional, 1, usage), type = flags.get("--type");
         if (type == null || positional.size() > 2) throw new EvokerException("usage: evoker " + usage);
+        if (flags.containsKey("--force")) throw new EvokerException("--force is for entries with dependencies; url entries have none");
         if (!name.matches("[A-Za-z0-9._-]+")) {
             throw new EvokerException("a url entry's name can only use letters, digits, '.', '_' and '-'");
         }
@@ -328,12 +338,17 @@ public final class Main {
 
     /** Edits evoker.json's content, resolves, and writes both files (nothing, if resolving fails). */
     private void change(Consumer<Map<String, Manifest.Content>> edit, Predicate<String> refresh) {
+        change(edit, refresh, Set.of());
+    }
+
+    /** Edits evoker.json's content and locks it; adding names the entries being added. */
+    private void change(Consumer<Map<String, Manifest.Content>> edit, Predicate<String> refresh, Set<String> adding) {
         Manifest manifest = Manifest.read(dir);
         var content = new LinkedHashMap<>(manifest.content());
         edit.accept(content);
         Manifest updated = manifest.withContent(content);
         Lock before = Lock.read(dir);
-        save(updated, lock(updated, before, refresh, false), manifest, before);
+        save(updated, lock(updated, before, refresh, false, adding), manifest, before);
     }
 
     private void save(Manifest manifest, Lock lock, Manifest oldManifest, Lock oldLock) {
@@ -439,11 +454,22 @@ public final class Main {
         log("zipped " + manifest.name() + " to " + zip + " (" + entries.size() + " files)");
     }
 
-    /** export mrpack [file.mrpack] | export packwiz [folder]: the pack in another launcher's format. */
-    void export(String format, String file) {
-        if (!format.equals("mrpack") && !format.equals("packwiz")) {
-            throw new EvokerException("usage: evoker export mrpack [file.mrpack] | export packwiz [folder]");
+    /**
+     * export mrpack [file.mrpack] | export packwiz [folder] | export prism <pack-url> [file.zip]: the pack in another
+     * launcher's format.
+     */
+    void export(List<String> args) {
+        String usage = "export mrpack [file.mrpack] | export packwiz [folder] | export prism <pack-url> [file.zip]";
+        String format = arg(args, 0, usage);
+        if (format.equals("prism")) {
+            if (args.size() > 3) throw new EvokerException("usage: evoker export prism <pack-url> [file.zip]");
+            exportPrism(arg(args, 1, "export prism <pack-url> [file.zip]"), args.size() > 2 ? args.get(2) : null);
+            return;
         }
+        if (!format.equals("mrpack") && !format.equals("packwiz") || args.size() > 2) {
+            throw new EvokerException("usage: evoker " + usage);
+        }
+        String file = args.size() > 1 ? args.get(1) : null;
         Manifest manifest = Manifest.read(dir);
         if (PLUGIN_LOADERS.contains(manifest.game().loader())) {
             throw new EvokerException(format + " packs can't run " + manifest.game().loader()
@@ -455,6 +481,37 @@ public final class Main {
         if (format.equals("mrpack")) Mrpack.write(http, dir, manifest, lock, out, TEMP);
         else Packwiz.write(dir, manifest, lock, out);
         log("exported " + manifest.name() + " to " + out);
+    }
+
+    /**
+     * export prism <pack-url> [file.zip]: a Prism instance players import, with this evoker.jar inside; it installs
+     * and updates the pack from url on every launch.
+     */
+    void exportPrism(String url, String file) {
+        if (!url.startsWith("https://") && !url.startsWith("http://")) {
+            throw new EvokerException("export prism needs the pack's URL, where players' instances fetch it from (not " + url
+                    + "); publish the pack first, or try it with evoker serve");
+        }
+        Manifest manifest = Manifest.read(dir);
+        Lock lock = lockForExport();
+        var source = Pack.Source.of(url, null);
+        Path out = output(file != null ? file : manifest.name().replaceAll("[\\\\/:*?\"<>|]", "-") + "-prism.zip",
+                manifest, ".zip");
+        writeZip(out, PrismInstance.export(manifest, lock, source, Pack.icon(http, Pack.Source.of(null, dir.toString())), jar()));
+        if (!source.isZip()) {
+            try {
+                if (http.jsonOrNull(source.url() + Manifest.FILE) == null) {
+                    warn("there is no pack at " + source.url() + " yet; players' instances install nothing until you publish it");
+                }
+            } catch (EvokerException e) {
+                warn("cannot reach " + source.url() + " (" + e.getMessage() + "); check the URL before sharing the instance");
+            }
+        }
+        if (!VERSION.matches("\\d+(\\.\\d+)*")) {
+            warn("this is a development build of evoker (" + VERSION + "); instances exported from it can't update evoker");
+        }
+        log("exported " + manifest.name() + " to " + out + "; players import it in Prism Launcher (Add Instance > Import),"
+                + " and every launch installs the pack's newest version from " + source);
     }
 
     /** migrate: rewrites the pack's evoker.json and evoker.lock in the current format. */
@@ -481,7 +538,8 @@ public final class Main {
         if (number < 1 || number > 65535) throw new EvokerException("--port is a number from 1 to 65535, not " + port);
         Manifest manifest = Manifest.read(dir);
         lockForExport();
-        PackServer.start(dir, number);
+        Path jar = jar();
+        PackServer.start(dir, Files.isRegularFile(jar) && jar.toString().endsWith(".jar") ? jar : null, number);
         String host;
         try {
             host = java.net.InetAddress.getLocalHost().getHostName();
@@ -532,17 +590,26 @@ public final class Main {
     static void writeZip(Path zip, java.util.SortedMap<String, byte[]> entries) {
         try {
             Files.createDirectories(zip.getParent());
-            try (var out = new java.util.zip.ZipOutputStream(Files.newOutputStream(zip))) {
-                for (var e : entries.entrySet()) {
-                    var entry = new java.util.zip.ZipEntry(e.getKey());
-                    entry.setTimeLocal(java.time.LocalDateTime.of(2000, 1, 1, 0, 0));
-                    out.putNextEntry(entry);
-                    out.write(e.getValue());
-                }
-            }
+            Files.write(zip, zip(entries));
         } catch (IOException e) {
             throw new EvokerException("cannot write " + zip + ": " + e.getMessage(), e);
         }
+    }
+
+    /** writeZip's bytes. */
+    static byte[] zip(java.util.SortedMap<String, byte[]> entries) {
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var out = new java.util.zip.ZipOutputStream(bytes)) {
+            for (var e : entries.entrySet()) {
+                var entry = new java.util.zip.ZipEntry(e.getKey());
+                entry.setTimeLocal(java.time.LocalDateTime.of(2000, 1, 1, 0, 0));
+                out.putNextEntry(entry);
+                out.write(e.getValue());
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException(e); // in memory
+        }
+        return bytes.toByteArray();
     }
 
     /**
@@ -584,41 +651,103 @@ public final class Main {
     }
 
     /** import <file.mrpack | url | modrinth-slug | packwiz pack.toml or folder>: a modpack becomes a new pack. */
-    void importPack(String ref) {
+    void importPack(String ref, boolean optionsTxt) {
+        boolean prism = importAny(ref, optionsTxt);
+        if (optionsTxt && !prism) warn("--options-txt is for Prism instances; there was no options.txt to import");
+    }
+
+    /** import, returning whether ref was a Prism instance. */
+    private boolean importAny(String ref, boolean optionsTxt) {
         if (Files.exists(dir.resolve(Manifest.FILE))) {
             throw new EvokerException(Manifest.FILE + " already exists in " + dir + "; import starts a new pack");
         }
-        boolean web = ref.startsWith("https://") || ref.startsWith("http://");
-        if (ref.endsWith(Manifest.FILE) || !web && Files.exists(dir.resolve(ref).resolve(Manifest.FILE))) {
+        if (ref.startsWith("prism:")) {
+            importPrism(PrismInstance.named(ref.substring("prism:".length())), optionsTxt);
+            return true;
+        }
+        Path local = localPath(dir, ref);
+        if (ref.endsWith(Manifest.FILE) || local != null && Files.exists(local.resolve(Manifest.FILE))) {
             throw new EvokerException(ref + " is already an evoker pack; install it with: evoker install " + ref);
         }
         if (Packwiz.is(ref, dir)) {
             Packwiz packwiz = Packwiz.of(http, ref, dir);
             importPack(packwiz.read(), () -> packwiz.copyOverrides(dir));
-            return;
+            return false;
         }
-        Path local = dir.resolve(ref);
-        if (Files.isRegularFile(local)) {
-            importPack(local);
-            return;
+        if (local != null && PrismInstance.isInstance(local)) {
+            importPrism(local, optionsTxt);
+            return true;
         }
+        if (local != null && Files.isRegularFile(local)) return importPack(local, optionsTxt);
         String url = ref.startsWith("https://") || ref.startsWith("http://") ? ref
                 : modrinth.packUrl(ref.startsWith("modrinth:") ? ref.substring("modrinth:".length()) : ref);
         log("downloading " + url);
         Path temp = http.download(url, TEMP, null).file();
         try {
-            importPack(temp);
+            return importPack(temp, optionsTxt);
         } finally {
             Http.deleteQuietly(temp);
         }
     }
 
     /**
-     * Every mod, resource pack and shader in the pack becomes an entry, optional (and for mods, the side) taken
-     * from the file's env: files Modrinth knows (by hash) as pinned modrinth: entries, the rest as url: entries.
+     * ref as a path in dir, or null when it can't be one: a URL, or a name with a prefix (modrinth:, prism:), which
+     * Windows refuses as a path.
      */
-    private void importPack(Path zip) {
+    static Path localPath(Path dir, String ref) {
+        if (ref.startsWith("https://") || ref.startsWith("http://")) return null;
+        try {
+            return dir.resolve(ref);
+        } catch (java.nio.file.InvalidPathException e) {
+            return null;
+        }
+    }
+
+    /**
+     * A .mrpack or a zipped Prism instance, returning whether it was an instance. Every mod, resource pack and
+     * shader in the pack becomes an entry, optional (and for mods, the side) taken from the file's env: files
+     * Modrinth knows (by hash) as pinned modrinth: entries, the rest as url: entries.
+     */
+    private boolean importPack(Path zip, boolean optionsTxt) {
+        Path instance = PrismInstance.unzip(zip);
+        if (instance != null) {
+            importPrism(instance, optionsTxt);
+            return true;
+        }
         importPack(Mrpack.read(zip), () -> Mrpack.extractOverrides(zip, dir));
+        return false;
+    }
+
+    /**
+     * A Prism instance folder as a new pack. An instance Prism made from a Modrinth modpack can import that pack
+     * instead, if the user says so (the instance may have changed since).
+     */
+    private void importPrism(Path instance, boolean optionsTxt) {
+        Pack.Source evoker = PrismInstance.evokerSource(instance);
+        if (evoker != null) {
+            throw new EvokerException("this Prism instance is the evoker pack at " + evoker + "; work on that pack instead"
+                    + " (or install it with evoker install " + evoker + ")");
+        }
+        PrismInstance.ModrinthPack modrinthPack = PrismInstance.modrinthPack(instance);
+        if (modrinthPack != null) {
+            String question = "This instance is the Modrinth modpack " + modrinthPack.label() + ". Import that pack from"
+                    + " Modrinth instead of the instance as it is now (which keeps changes made in Prism)?";
+            if (System.console() == null) {
+                log("this instance is the Modrinth modpack " + modrinthPack.label() + "; importing the instance as it is"
+                        + " (to import the original pack: evoker import modrinth:" + modrinthPack.projectId() + ")");
+            } else if (ask(question)) {
+                String url = modrinth.packVersionUrl(modrinthPack.versionId(), modrinthPack.label());
+                log("downloading " + url);
+                Path temp = http.download(url, TEMP, null).file();
+                try {
+                    importPack(Mrpack.read(temp), () -> Mrpack.extractOverrides(temp, dir));
+                } finally {
+                    Http.deleteQuietly(temp);
+                }
+                return;
+            }
+        }
+        importPack(PrismInstance.read(instance, optionsTxt), () -> PrismInstance.copyOverrides(instance, dir, optionsTxt));
     }
 
     /** A modpack (a .mrpack, or a packwiz pack read into the same shape) as a new pack; copyOverrides writes its configs. */
@@ -630,6 +759,7 @@ public final class Main {
 
         var content = new LinkedHashMap<String, Manifest.Content>();
         var skipped = new ArrayList<String>();
+        var unsourced = new ArrayList<String>();
         for (Mrpack.PackFile f : pack.files()) {
             String folder = f.path().substring(0, Math.max(0, f.path().indexOf('/')));
             String type = switch (folder) {
@@ -650,6 +780,10 @@ public final class Main {
             String side = !type.equals("mod") || unknown ? null : client && server ? "both" : client ? "client" : "server";
             Boolean optional = client && f.client().equals("optional");
             var v = byHash.get(f.sha512());
+            if (v == null && f.url() == null) {
+                unsourced.add(f.path());
+                continue;
+            }
             if (v != null) {
                 content.put("modrinth:" + slugs.get(v.path("project_id").asString()),
                         new Manifest.Content(v.path("version_number").asString(), side, optional, type, null));
@@ -659,6 +793,10 @@ public final class Main {
             }
         }
         if (!skipped.isEmpty()) warn("skipping " + skipped.size() + " files evoker doesn't handle: " + skipped);
+        if (!unsourced.isEmpty()) {
+            warn("skipping " + unsourced.size() + " files that aren't on Modrinth and have no download URL: " + unsourced
+                    + "; add them with evoker add url:<name> <url> --type <type>");
+        }
         copyOverrides.run();
 
         String name = pack.name().isBlank() ? "Imported pack" : pack.name();
@@ -686,12 +824,17 @@ public final class Main {
      * (content keys) and refreshBuild ask for; a different game version or loader refreshes everything.
      */
     Lock lock(Manifest manifest, Lock before, Predicate<String> refresh, boolean refreshBuild) {
+        return lock(manifest, before, refresh, refreshBuild, Set.of());
+    }
+
+    /** lock, where adding names the entries being added (see Resolver.resolve). */
+    Lock lock(Manifest manifest, Lock before, Predicate<String> refresh, boolean refreshBuild, Set<String> adding) {
         Lock.Game have = before.game();
         if (have == null || !have.version().equals(manifest.game().version())
                 || !have.loader().equals(manifest.game().loader())) refresh = key -> true;
         GamePlan game = planGame(manifest, before, refreshBuild);
         Predicate<String> refreshed = refresh;
-        Map<String, Lock.Entry> content = planContent(manifest, before.content(), refresh);
+        Map<String, Lock.Entry> content = planContent(manifest, before.content(), refresh, adding);
         content.replaceAll((key, e) -> hash(key, e, before.content().get(key), refreshed.test(key)));
         return new Lock(game.game(), game.server(), content, Overrides.scan(dir));
     }
@@ -724,12 +867,12 @@ public final class Main {
     }
 
     private Map<String, Lock.Entry> planContent(Manifest manifest, Map<String, Lock.Entry> locked,
-                                                Predicate<String> refresh) {
+                                                Predicate<String> refresh, Set<String> adding) {
         boolean upToDate = manifest.content().entrySet().stream().allMatch(e -> {
             Lock.Entry have = locked.get(e.getKey());
             return have != null && !refresh.test(e.getKey()) && Resolver.satisfies(have, e.getValue(), manifest);
         });
-        if (!upToDate) return resolver.resolve(manifest, locked, refresh);
+        if (!upToDate) return resolver.resolve(manifest, locked, refresh, adding);
         return Resolver.finish(Resolver.prune(locked, manifest.content().keySet()), manifest);
     }
 
@@ -803,19 +946,28 @@ public final class Main {
             System.out.println(Json.MAPPER.writeValueAsString(json));
             return;
         }
-        if (game != null) {
-            log("game: " + (game.from() == null ? "" : label(game.from()) + " -> ") + label(game.to()));
-        }
+        changeLines(game, changes).forEach(Main::log);
+        long changed = changes.stream().filter(c -> !c.change().equals("kept")).count();
+        log(changed == 0 ? "content is up to date" : changed + " content change(s)");
+    }
+
+    /** The game change and content changes between two locks, one line each, as printChanges shows them. */
+    static List<String> changeLines(Lock before, Lock after, Manifest manifest) {
+        return changeLines(gameChange(before, after), changes(before, after, manifest, Set.of()));
+    }
+
+    private static List<String> changeLines(GameChange game, List<Change> changes) {
+        var lines = new ArrayList<String>();
+        if (game != null) lines.add("game: " + (game.from() == null ? "" : label(game.from()) + " -> ") + label(game.to()));
         for (Change c : changes) {
-            log(c.key() + switch (c.change()) {
+            lines.add(c.key() + switch (c.change()) {
                 case "added" -> ": added" + (c.to() == null ? "" : " " + c.to());
                 case "removed" -> ": removed";
                 case "kept" -> ": kept " + c.from() + " (pinned)";
                 default -> c.from() == null ? ": file changed" : ": " + c.from() + " -> " + c.to();
             });
         }
-        long changed = changes.stream().filter(c -> !c.change().equals("kept")).count();
-        log(changed == 0 ? "content is up to date" : changed + " content change(s)");
+        return lines;
     }
 
     private static String label(GameVersion v) {

@@ -137,4 +137,23 @@ class DataFixerTest {
         assertFalse(Json.MAPPER.readTree(state.resolve(Lock.FILE)).has("lockVersion"));
         assertEquals("[\"-Xmx2G\"]", Config.server(dir).get("jvmArgs").toString());
     }
+
+    @Test
+    void aFormat1PackReadsAndForceSurvivesARewrite() throws IOException {
+        Files.writeString(dir.resolve(Manifest.FILE), """
+                { "format": 1, "name": "Old", "side": "both", "game": { "version": "1.21.4", "loader": "fabric" },
+                  "content": { "modrinth:sodium": "latest" } }
+                """);
+        String err = Output.err(() -> assertEquals(Manifest.Content.of("latest"),
+                Manifest.read(dir).content().get("modrinth:sodium")));
+        assertTrue(err.contains("evoker 0.7.0's format"), err);
+
+        var m = Manifest.read(dir);
+        var content = new java.util.LinkedHashMap<>(m.content());
+        content.put("modrinth:lambdynamiclights", new Manifest.Content("latest", null, null, null, null, true));
+        m.withContent(content).write(dir);
+        assertEquals(2, Json.MAPPER.readTree(dir.resolve(Manifest.FILE)).path("format").asInt(),
+                "a newer format, so evoker 0.7.0 refuses the pack instead of dropping force");
+        assertTrue(Manifest.read(dir).content().get("modrinth:lambdynamiclights").forced());
+    }
 }

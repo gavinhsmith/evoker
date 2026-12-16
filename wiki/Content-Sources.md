@@ -35,14 +35,11 @@ Every entry is installed on the client, the server, or both. evoker works it out
 
 | `client_side` | `server_side` | Side |
 |---|---|---|
-| required | required | both |
-| optional | optional | both |
-| required | optional | client |
-| optional | required | server |
+| required or optional | required or optional | both |
 | required or optional | unsupported | client |
 | unsupported | required or optional | server |
 
-`unknown` counts as `optional`. Then the pack's own `side` applies: on a `server` pack a `both` mod is installed on the server only, and adding something that runs only on a side the pack doesn't have is an error.
+A mod goes on every side it doesn't mark `unsupported`. Modrinth's `optional` means the mod works on that side without being needed there, and some mods that say so are needed after all (Create is `optional` on the client, but players need it to join a Create server), so evoker installs it. `unknown` counts as `optional`. Use `--side` to keep a mod off a side it doesn't need. Then the pack's own `side` applies: on a `server` pack a `both` mod is installed on the server only, and adding something that runs only on a side the pack doesn't have is an error.
 
 Data packs have no client side: Minecraft loads them per world, and client worlds are the player's own.
 
@@ -88,6 +85,7 @@ Required dependencies are resolved automatically and recursively. They go into `
 - An entry you list in `evoker.json` always wins over a version a dependency asks for.
 - If two entries need different exact versions of the same dependency, the newer one is used, with a warning.
 - A dependency hosted outside Modrinth can't be added automatically; evoker warns so you can add it yourself.
+- A required dependency that can't be resolved (gone from Modrinth, or no version for the pack's game and loader) fails the `add`. `add --force` adds the entry anyway and leaves that dependency out: with a warning when you add it, quietly on later updates and other changes. Use it when you know the mod works without it, or add the dependency yourself (e.g. as a `url:` entry).
 - `remove` deletes an entry and every dependency nothing else needs anymore.
 
 ## Resource packs
@@ -155,6 +153,27 @@ evoker import ./my-packwiz-pack
    - `[option] optional = true` makes the entry optional.
    - CurseForge-only files (no download URL) are skipped, with a warning.
 3. **Other files** in `index.toml` (configs, mostly) are checked against their hash and copied into the pack's `overrides/`.
+
+## Prism instances
+
+`evoker import` also reads a [Prism Launcher](https://prismlauncher.org) instance: its folder, a zip of it (Prism's **Export Instance**, at a URL or on disk), or `prism:<name>` for an instance in your Prism instances folder (see [Clients](Clients#setup) for how evoker finds it).
+
+```sh
+evoker import "prism:My Instance"
+evoker import "./My Instance.zip"
+evoker import ~/.local/share/PrismLauncher/instances/my-instance --options-txt
+```
+
+1. **Pack:** `name` comes from `instance.cfg`; the Minecraft version and the loader (`fabric`, `quilt`, `neoforge`, or vanilla) from `mmc-pack.json`; `side` is `both`. Forge instances aren't supported.
+2. **Mods, resource packs, shaders** in the instance's `minecraft/` folder (`mods/*.jar`, `resourcepacks/*.zip`, `shaderpacks/*.zip`) become entries. Disabled mods (`.jar.disabled`) are imported like the others.
+   - Files Modrinth recognizes by their sha512 become pinned `modrinth:` entries. evoker works their side out from Modrinth.
+   - For files installed through Prism's mod browser, Prism keeps a metafile (`mods/.index/*.pw.toml`, packwiz's format). Its side and `optional` are read the same way as a [packwiz](#packwiz-packs) pack's, and its download URL makes a file Modrinth doesn't know a `url:` entry.
+   - Files Modrinth doesn't know and that have no download URL (CurseForge-only or hand-added jars) are skipped, with a warning listing them: add them with `evoker add url:`. Resource pack folders (not zipped) are skipped too.
+3. **Configs:** `config/`, `defaultconfigs/` and `kubejs/` are copied into the pack's `overrides/`. With `--options-txt`, `options.txt` (video settings, keybinds) goes into `client-overrides/`; without it, it stays out, since it's the player's own. Worlds, screenshots, logs and the rest of the instance are never imported.
+
+**An instance made from a Modrinth modpack** (installed through Prism's Modrinth browser) asks whether to import that modpack from Modrinth instead, at the version the instance has, or the instance as it is now, with any mods and configs changed in Prism. Without a console to ask in, it imports the instance and prints the command for the original (`evoker import modrinth:<id>`).
+
+An instance of an evoker pack (installed with `evoker install`, or [exported](Clients#sharing-an-instance-export-prism)) is refused, naming the pack it comes from.
 
 ## Exporting
 

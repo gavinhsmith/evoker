@@ -95,6 +95,40 @@ class ResolverTest {
         assertEquals(List.of("modrinth:b"), entries.get("modrinth:c").requiredBy());
     }
 
+    private static Manifest forced(String key, boolean force, String... others) {
+        var content = new LinkedHashMap<String, Manifest.Content>();
+        content.put("modrinth:" + key, new Manifest.Content("latest", null, null, null, null, force));
+        for (String other : others) content.put("modrinth:" + other, Manifest.Content.of("latest"));
+        return new Manifest("test", "both", new Manifest.Game("1.21.4", "fabric", null), content);
+    }
+
+    @Test
+    void aForcedEntryLeavesOutDependenciesThatCantBeResolved() {
+        source.version("a", "1", dep("b"), dep("gone")).version("b", "1", dep("lost")).version("ok", "1");
+        source.projects.put("gone", new ArrayList<>());
+        source.projects.put("lost", new ArrayList<>());
+
+        var e = assertThrows(EvokerException.class, () -> resolve(forced("a", false)));
+        assertTrue(e.getMessage().contains("gone has no version"), e.getMessage());
+
+        String err = Output.err(() -> assertEquals(Set.of("modrinth:a", "modrinth:b", "modrinth:ok"),
+                resolver.resolve(forced("a", true, "ok"), Map.of(), k -> false, Set.of("modrinth:a")).keySet()));
+        assertTrue(err.contains("modrinth:a needs modrinth:gone, which can't be resolved (gone has no version); left out"), err);
+        assertTrue(err.contains("modrinth:b needs modrinth:lost"), "a dependency's dependency too: " + err);
+
+        err = Output.err(() -> assertEquals(Set.of("modrinth:a", "modrinth:b", "modrinth:ok"),
+                resolver.resolve(forced("a", true, "ok"), Map.of(), k -> false, Set.of("modrinth:ok")).keySet()));
+        assertEquals("", err, "adding something else: left out quietly");
+    }
+
+    @Test
+    void anEntryThatIsntForcedStillFailsOnTheSameDependency() {
+        source.version("a", "1").version("c", "1", dep("gone"));
+        source.projects.put("gone", new ArrayList<>());
+
+        assertThrows(EvokerException.class, () -> resolve(forced("a", true, "c")));
+    }
+
     @Test
     void cyclesTerminate() {
         source.version("a", "1", dep("b")).version("b", "1", dep("a"));

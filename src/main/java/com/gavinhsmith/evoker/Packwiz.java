@@ -20,7 +20,7 @@ import tools.jackson.dataformat.toml.TomlMapper;
  * export.
  */
 final class Packwiz {
-    private static final TomlMapper TOML = new TomlMapper();
+    static final TomlMapper TOML = new TomlMapper();
 
     /** A plain file of the pack, with its index hash. */
     private record Plain(String path, String algo, String hash) {}
@@ -40,7 +40,8 @@ final class Packwiz {
     /** Is ref a packwiz pack: a pack.toml (URL or file), or a folder with one? */
     static boolean is(String ref, Path cwd) {
         if (ref.endsWith("pack.toml")) return true;
-        return !ref.startsWith("https://") && !ref.startsWith("http://") && Files.isRegularFile(cwd.resolve(ref).resolve("pack.toml"));
+        Path local = Main.localPath(cwd, ref);
+        return local != null && Files.isRegularFile(local.resolve("pack.toml"));
     }
 
     static Packwiz of(Http http, String ref, Path cwd) {
@@ -85,19 +86,27 @@ final class Packwiz {
                 curseforge.add(meta.path("name").asString(path));
                 continue;
             }
-            String side = meta.path("side").asString("both");
-            boolean optional = meta.path("option").path("optional").asBoolean(false);
             String folder = path.contains("/") ? path.substring(0, path.lastIndexOf('/') + 1) : "";
-            files.add(new Mrpack.PackFile(folder + meta.path("filename").asString(),
+            files.add(file(folder + meta.path("filename").asString(),
                     download.path("hash-format").asString("").equals("sha512") ? download.path("hash").asString() : null,
-                    // "both" is packwiz's default, so it says nothing: env "unknown" lets evoker work the side out.
-                    fileUrl, side.equals("server") ? "unsupported" : optional ? "optional" : side.equals("both") ? "unknown" : "required",
-                    side.equals("client") ? "unsupported" : side.equals("both") ? "unknown" : "required"));
+                    fileUrl, meta));
         }
         if (!curseforge.isEmpty()) {
             Main.warn("skipping " + curseforge.size() + " CurseForge files (evoker doesn't use CurseForge): " + curseforge);
         }
         return new Mrpack(pack.path("name").asString(), pack.path("version").asString(""), game, files, plain.size());
+    }
+
+    /**
+     * A pack file with a metafile's side and option.optional as its env. "both" is packwiz's default, so it says
+     * nothing: env "unknown" lets evoker work the side out.
+     */
+    static Mrpack.PackFile file(String path, String sha512, String url, JsonNode meta) {
+        String side = meta.path("side").asString("both");
+        boolean optional = meta.path("option").path("optional").asBoolean(false);
+        return new Mrpack.PackFile(path, sha512, url,
+                side.equals("server") ? "unsupported" : optional ? "optional" : side.equals("both") ? "unknown" : "required",
+                side.equals("client") ? "unsupported" : side.equals("both") ? "unknown" : "required");
     }
 
     /** Copies the pack's plain files (configs, mostly) into the new pack's overrides/, checking each against the index. */

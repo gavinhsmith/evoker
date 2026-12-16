@@ -84,7 +84,7 @@ record Pack(Manifest manifest, Lock lock) {
         }
 
         /** A temp folder, deleted when evoker exits. */
-        private static Path tempDir() {
+        static Path tempDir() {
             try {
                 Path dir = Files.createTempDirectory("evoker-pack-");
                 Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteTree(dir)));

@@ -62,14 +62,45 @@ final class Dialogs {
         onEdt(() -> show(new JLabel(text), "evoker: " + pack, JOptionPane.DEFAULT_OPTION));
     }
 
-    /** A dialog kept on top, so it doesn't open behind Prism's window. */
+    /** Changes shown when a pack has an update; more than this are counted. */
+    private static final int SHOWN = 15;
+
+    /**
+     * The pack's changes, a note under them, and a button per entry of buttons (the first is the default); returns
+     * the index of the button pressed, or -1 if the window was closed.
+     */
+    static int update(String pack, List<String> changes, String note, String... buttons) {
+        return onEdt(() -> {
+            var panel = new JPanel();
+            panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+            panel.add(new JLabel(pack + " has an update:"));
+            var list = new StringBuilder("<html><div style='width:320px'>");
+            changes.stream().limit(SHOWN).forEach(c -> list.append("&bull; ").append(html(c)).append("<br>"));
+            if (changes.size() > SHOWN) list.append("and ").append(changes.size() - SHOWN).append(" more");
+            panel.add(Box.createVerticalStrut(10));
+            var label = new JLabel(list.append("</div></html>").toString());
+            label.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 0));
+            panel.add(label);
+            panel.add(Box.createVerticalStrut(10));
+            panel.add(new JLabel(note));
+            var pane = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION, null, buttons, buttons[0]);
+            show(pane, "evoker: " + pack);
+            return List.of(buttons).indexOf(pane.getValue());
+        });
+    }
+
     private static int show(Object content, String title, int options) {
         var pane = new JOptionPane(content, JOptionPane.PLAIN_MESSAGE, options);
+        show(pane, title);
+        return pane.getValue() instanceof Integer i ? i : JOptionPane.CLOSED_OPTION;
+    }
+
+    /** A dialog kept on top, so it doesn't open behind Prism's window. */
+    private static void show(JOptionPane pane, String title) {
         JDialog dialog = pane.createDialog(null, title);
         dialog.setAlwaysOnTop(true);
         dialog.setVisible(true);
         dialog.dispose();
-        return pane.getValue() instanceof Integer i ? i : JOptionPane.CLOSED_OPTION;
     }
 
     private static <T> T onEdt(Supplier<T> action) {

@@ -30,12 +30,12 @@ Running a modded server usually means hunting down jars, matching versions by ha
 
 - **One pack, both sides.** `evoker.json` lists the game, the loader and the content. evoker knows what runs where (Modrinth says which mods are client-only, server-only or both), so the server gets the server's files and players get theirs.
 - **Reproducible.** `evoker.lock` pins every file to an exact version and hash, like `package-lock.json` or `Cargo.lock`. Every server and every player ends up with the same files.
-- **Updates reach everyone.** Push a change to the pack's repo: servers pick it up on their next `evoker server start`, and players on their next launch, because evoker runs before Prism starts the game. A new game version stops that launch once, with a message, and the next one plays.
+- **Updates reach everyone.** Push a change to the pack's repo: servers pick it up on their next `evoker server start`, and players are offered it on their next launch, because evoker runs before Prism starts the game. A new game version stops that launch once, with a message, and the next one plays.
 - **Dependencies handled.** Required dependencies are resolved recursively and dropped again when nothing needs them.
 - **Optional content.** Mark something optional and players choose whether they want it.
 - **Configs that stay yours.** Packs can ship config files. Once a server owner or player changes one, evoker never overwrites it.
 - **Safe upgrades.** `evoker upgrade 1.21.5 --dry-run` shows what a new game version would change. Anything without a compatible release keeps its current version instead of breaking the pack.
-- **Bring your modpack, or take it with you.** `evoker import` turns a Modrinth `.mrpack` or a packwiz pack into an evoker pack, configs included; `evoker export` writes one back.
+- **Bring your modpack, or take it with you.** `evoker import` turns a Modrinth `.mrpack`, a packwiz pack or a Prism Launcher instance into an evoker pack, configs included; `evoker export` writes one back.
 
 ## Supported
 
@@ -89,14 +89,18 @@ evoker server start
 evoker install https://raw.githubusercontent.com/you/my-pack/main/
 ```
 
-and launch the new instance from Prism.
+and launch the new instance from Prism. Or export the pack as a Prism instance with evoker inside, so players only need Prism: they import the zip and launch it.
+
+```sh
+evoker export prism https://raw.githubusercontent.com/you/my-pack/main/
+```
 
 ## Commands
 
 | Pack (in the pack folder) | |
 |---|---|
 | `evoker create <name> <loader> [version] [--side client\|server\|both]` | Start a pack |
-| `evoker add <source:name>[@version] [--optional]` | Add content with its dependencies |
+| `evoker add <source:name>[@version] [--optional] [--force]` | Add content with its dependencies (`--force`: even if some can't be resolved) |
 | `evoker add url:<name> <url> --type <type>` | Add a file from a URL |
 | `evoker remove <name>` | Remove it and whatever only it needed |
 | `evoker list [--type <type>] [--output=json]` | Show versions, pins, sides and dependencies |
@@ -105,8 +109,9 @@ and launch the new instance from Prism.
 | `evoker zip [file.zip]` | Zip the pack to install from disk or publish |
 | `evoker serve [--port <port>]` | Host the pack over plain HTTP; its address is the pack URL |
 | `evoker export mrpack\|packwiz` | Write the pack as a Modrinth modpack or a packwiz pack |
+| `evoker export prism <pack-url>` | Write a Prism instance with evoker inside, for players without evoker |
 | `evoker migrate` | Update the pack from an older evoker's format |
-| `evoker import <modpack>` | Start a pack from a Modrinth modpack or a packwiz pack |
+| `evoker import <modpack>` | Start a pack from a Modrinth modpack, a packwiz pack or a Prism instance |
 
 | Server (in the server folder) | |
 |---|---|

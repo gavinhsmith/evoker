@@ -108,16 +108,28 @@ record Manifest(String name, String side, Game game, Map<String, Content> conten
         }
     }
 
-    /** A content entry: a version ("latest" or pinned) plus optional settings; url entries have a url instead. */
-    record Content(String version, String side, Boolean optional, String type, String url) {
+    /**
+     * A content entry: a version ("latest" or pinned) plus optional settings; url entries have a url instead. force
+     * (add --force): its dependencies that can't be resolved are left out, with a warning, instead of failing.
+     */
+    record Content(String version, String side, Boolean optional, String type, String url, Boolean force) {
         Content {
             checkSide(side, "side");
             checkType(type);
             if (Boolean.FALSE.equals(optional)) optional = null;
+            if (Boolean.FALSE.equals(force)) force = null;
+        }
+
+        Content(String version, String side, Boolean optional, String type, String url) {
+            this(version, side, optional, type, url, null);
         }
 
         static Content of(String version) {
             return new Content(version, null, null, null, null);
+        }
+
+        boolean forced() {
+            return Boolean.TRUE.equals(force);
         }
 
         boolean pinned() {
@@ -129,7 +141,7 @@ record Manifest(String name, String side, Game game, Map<String, Content> conten
         }
 
         Content withVersion(String version) {
-            return new Content(version, side, optional, type, url);
+            return new Content(version, side, optional, type, url, force);
         }
 
         @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
@@ -137,19 +149,20 @@ record Manifest(String name, String side, Game game, Map<String, Content> conten
             if (node.isString()) return of(node.asString());
             return new Content(node.path("version").asString(null), node.path("side").asString(null),
                     node.path("optional").asBoolean(false), node.path("type").asString(null),
-                    node.path("url").asString(null));
+                    node.path("url").asString(null), node.path("force").asBoolean(false));
         }
 
         /** Just the version when nothing else is set. */
         @JsonValue
         Object json() {
-            if (side == null && optional == null && type == null && url == null) return version;
+            if (side == null && optional == null && type == null && url == null && force == null) return version;
             var map = new LinkedHashMap<String, Object>();
             if (version != null) map.put("version", version);
             if (side != null) map.put("side", side);
             if (optional != null) map.put("optional", true);
             if (type != null) map.put("type", type);
             if (url != null) map.put("url", url);
+            if (force != null) map.put("force", true);
             return map;
         }
     }
