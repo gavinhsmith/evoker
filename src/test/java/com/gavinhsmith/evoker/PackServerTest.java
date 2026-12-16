@@ -40,7 +40,7 @@ class PackServerTest {
         Files.writeString(pack.resolve("overrides/config/unlisted.toml"), "not in the lock");
         Files.writeString(pack.resolve("notes.txt"), "private");
         Files.writeString(root.resolve("secret.txt"), "outside");
-        server = PackServer.start(pack, 0);
+        server = PackServer.start(pack, null, 0);
         url = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
     }
 
@@ -83,6 +83,33 @@ class PackServerTest {
         var post = send("POST", Manifest.FILE);
         assertEquals(405, post.statusCode());
         assertTrue(post.headers().firstValue("Allow").orElse("").contains("GET"));
+    }
+
+    @Test
+    void withEvokerJarItServesThePackAsAPrismInstance() throws Exception {
+        assertEquals(404, send("GET", PackServer.PRISM_ZIP).statusCode(), "not running from a jar");
+
+        Path jar = root.resolve("evoker.jar");
+        Files.writeString(jar, "evoker");
+        HttpServer withJar = PackServer.start(pack, jar, 0);
+        try {
+            String base = "http://127.0.0.1:" + withJar.getAddress().getPort() + "/";
+            var response = client.send(HttpRequest.newBuilder(URI.create(base + PackServer.PRISM_ZIP)).build(),
+                    HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(200, response.statusCode());
+            var files = new java.util.TreeMap<String, String>();
+            try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(response.body()))) {
+                for (var e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
+                    files.put(e.getName(), new String(zip.readAllBytes()));
+                }
+            }
+            assertEquals("evoker", files.get(".evoker/evoker.jar"));
+            assertTrue(files.get(".evoker/source.json").contains("\"url\": \"" + base + "\""),
+                    "the pack comes from the address it was asked for at: " + files.get(".evoker/source.json"));
+            assertTrue(files.get("instance.cfg").contains("name=\"Served\""), files.get("instance.cfg"));
+        } finally {
+            withJar.stop(0);
+        }
     }
 
     @Test

@@ -22,7 +22,7 @@ import tools.jackson.databind.node.ObjectNode;
 final class DataFixer {
     /** The files that carry a format: a pack's (also kept in .evoker/), and the state in .evoker/ and config.json. */
     static final List<String> FILES = List.of(Manifest.FILE, Lock.FILE, "source.json", "installed.json", "options.json",
-            Pack.ZIP_STATE, "config.json");
+            Pack.ZIP_STATE, PrismInstance.SELF_UPDATE, "config.json");
 
     /**
      * FIXERS.get(n) takes a file (its name, its JSON) from format n to n + 1, in place. Add one, and bump nothing
@@ -43,6 +43,13 @@ final class DataFixer {
     /** The evoker version that introduced each format: SINCE.get(n) for format n. Add one with every fixer. */
     static final List<String> SINCE = List.of("0.6.0", "0.7.0");
 
+    /** A file from a newer evoker than this one: updating evoker is the fix. */
+    static final class NewerFormat extends EvokerException {
+        NewerFormat(String message) {
+            super(message);
+        }
+    }
+
     /** Packs already warned about in this run, by folder or URL. */
     private static final Set<String> warned = new HashSet<>();
 
@@ -58,7 +65,7 @@ final class DataFixer {
         if (!(json instanceof ObjectNode object)) throw new EvokerException("invalid " + where + ": not a JSON object");
         int format = object.path("format").asInt(0);
         if (format > FORMAT) {
-            throw new EvokerException(where + " was written by a newer evoker (format " + format + "; evoker " + Main.VERSION
+            throw new NewerFormat(where + " was written by a newer evoker (format " + format + "; evoker " + Main.VERSION
                     + " reads up to " + FORMAT + "). Download the newest evoker: " + SelfUpdate.DOWNLOAD);
         }
         ObjectNode fixed = object.deepCopy();
@@ -85,7 +92,12 @@ final class DataFixer {
 
     /** Writes value (a record or JSON object) as file, stamped with the current format. */
     static void write(Path file, Object value) {
-        Json.write(file, stamp(Json.MAPPER.valueToTree(value)));
+        Json.write(file, stamped(value));
+    }
+
+    /** value (a record or JSON object) as JSON, stamped with the current format. */
+    static ObjectNode stamped(Object value) {
+        return stamp(Json.MAPPER.valueToTree(value));
     }
 
     /** Rewrites, in the current format, every evoker file in folder that is in an older one; returns their names. */

@@ -3,7 +3,7 @@
 Every file evoker writes for itself starts with a `format` number:
 
 - a pack's `evoker.json` and `evoker.lock`,
-- the `.evoker/` folder of a server or a Prism instance (`config.json`, `source.json`, `installed.json`, `options.json`, `pack-zip.json`, and its copy of the pack),
+- the `.evoker/` folder of a server or a Prism instance (`config.json`, `source.json`, `installed.json`, `options.json`, `pack-zip.json`, `self-update.json`, and its copy of the pack),
 - your user `config.json`.
 
 The number is shared: it goes up by one whenever any of these files changes shape. A file without one is in evoker 0.6.0's format (`0`). The current format is `1`.

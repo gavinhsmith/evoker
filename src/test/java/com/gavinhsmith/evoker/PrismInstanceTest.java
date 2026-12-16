@@ -454,6 +454,236 @@ class PrismInstanceTest {
         assertFalse(Output.out(() -> assertEquals(0, update())).contains("pointed"));
     }
 
+    // --- export prism: an instance players import, with its own evoker.jar ---
+
+    /** The pack exported as a Prism instance zip with a fake evoker.jar, unpacked where Prism would import it. */
+    private Path exportAndImport(String url, String folder) throws IOException {
+        Path jar = packs.resolve("evoker.jar");
+        Files.writeString(jar, "bundled evoker");
+        var entries = PrismInstance.export(Manifest.read(pack()), Lock.read(pack()), Pack.Source.of(url, null),
+                Pack.icon(new Http(), Pack.Source.of(null, pack().toString())), jar);
+        Path zip = packs.resolve("exported.zip");
+        Main.writeZip(zip, entries);
+        Path dir = instance(folder);
+        try (var z = new java.util.zip.ZipFile(zip.toFile())) {
+            for (var e : java.util.Collections.list(z.entries())) {
+                Path target = dir.resolve(e.getName());
+                Files.createDirectories(target.getParent());
+                try (var in = z.getInputStream(e)) {
+                    Files.copy(in, target);
+                }
+            }
+        }
+        return dir;
+    }
+
+    private static PrismInstance.Answer neverAsked(String pack, List<String> changes) {
+        throw new AssertionError("asked about an update: " + changes);
+    }
+
+    private int sync(Path dir, java.util.function.BiFunction<String, List<String>, PrismInstance.Answer> ask) {
+        return PrismInstance.sync(new Http(), api.base + "/github", dir.toString(), ask);
+    }
+
+    @Test
+    void anExportedInstanceInstallsThePackOnItsFirstLaunch() throws IOException {
+        Files.createDirectories(pack().resolve("client-overrides"));
+        Files.writeString(pack().resolve("client-overrides/options.txt"), "renderDistance:12");
+        Files.write(pack().resolve("icon.png"), new byte[] {1, 2, 3});
+        fabricPack();
+        String url = zipPack();
+
+        Path dir = exportAndImport(url, "Imported");
+
+        var cfg = PrismInstance.readIni(dir.resolve("instance.cfg"));
+        assertEquals("My Pack", cfg.get("name"));
+        assertEquals("true", cfg.get("OverrideCommands"));
+        assertEquals("\"$INST_JAVA\" -jar \"$INST_DIR/.evoker/evoker.jar\" client sync \"$INST_DIR\"",
+                cfg.get("PreLaunchCommand"));
+        assertEquals("evoker-My Pack", cfg.get("iconKey"));
+        assertTrue(Files.exists(dir.resolve("evoker-My Pack.png")), "Prism imports <iconKey>.png from the instance");
+        assertEquals("bundled evoker", Files.readString(dir.resolve(".evoker/evoker.jar")));
+        assertTrue(Files.readString(dir.resolve("mmc-pack.json")).contains("\"0.19.5\""));
+        assertFalse(Files.exists(dir.resolve("minecraft/mods")), "content comes on the first launch");
+
+        String out = Output.out(() -> assertEquals(0, sync(dir, PrismInstanceTest::neverAsked)));
+
+        Path game = dir.resolve("minecraft");
+        assertEquals("sodium", Files.readString(game.resolve("mods/modrinth-sodium.jar")));
+        assertEquals("renderDistance:12", Files.readString(game.resolve("options.txt")));
+        assertFalse(Files.exists(game.resolve("mods/modrinth-lithium.jar")), "server-only");
+        assertTrue(out.contains("modrinth:sodium: added"), out);
+        assertTrue(out.contains("1 optional entries left out"), out);
+        assertFalse(out.contains("pointed"), "the exported hook stays as it is");
+        assertTrue(Files.exists(dir.resolve(".evoker/installed.json")));
+
+        // Launches after that are ordinary updates.
+        assertEquals(0, sync(dir, PrismInstanceTest::neverAsked));
+    }
+
+    @Test
+    void anExportedInstanceWhosePackIsUnreachableStopsItsFirstLaunch() throws IOException {
+        fabricPack();
+        Path dir = exportAndImport(api.base + "/nowhere/", "Imported");
+
+        String out = Output.out(() -> assertEquals(1, sync(dir, PrismInstanceTest::neverAsked)));
+
+        assertTrue(out.contains("cannot download the pack"), out);
+        assertFalse(Files.exists(dir.resolve(".evoker/installed.json")));
+    }
+
+    @Test
+    void theExportedHookIsRepairedToTheBundledJar() throws IOException {
+        fabricPack();
+        Path dir = exportAndImport(zipPack(), "Imported");
+        Path cfg = dir.resolve("instance.cfg");
+        Files.writeString(cfg, Files.readString(cfg).replaceAll("PreLaunchCommand=.*", "PreLaunchCommand=\"old\""));
+
+        String out = Output.out(() -> assertEquals(0, sync(dir, PrismInstanceTest::neverAsked)));
+
+        assertEquals(PrismInstance.BUNDLED_COMMAND, PrismInstance.readIni(cfg).get("PreLaunchCommand"));
+        assertTrue(out.contains("pointed the pre-launch command at " + dir.resolve(".evoker/evoker.jar")), out);
+    }
+
+    @Test
+    void exportPrismNeedsAPackUrlAndAJar() {
+        fabricPack();
+        String err = Output.err(() -> assertEquals(1, Main.run(pack(), api.apis(), "export", "prism", "./pack")));
+        assertTrue(err.contains("needs the pack's URL"), err);
+        err = Output.err(() -> assertEquals(1, Main.run(pack(), api.apis(), "export", "prism")));
+        assertTrue(err.contains("usage: evoker export prism <pack-url>"), err);
+        // Tests run from the classes folder, not a jar.
+        err = Output.err(() -> assertEquals(1, Main.run(pack(), api.apis(), "export", "prism", api.base + "/pack/")));
+        assertTrue(err.contains("evoker isn't running from a jar"), err);
+    }
+
+    @Test
+    void serverPacksCantBeExportedForPrism() throws IOException {
+        writePack("Plugins", "server");
+        Files.writeString(packs.resolve("evoker.jar"), "x");
+        var e = org.junit.jupiter.api.Assertions.assertThrows(EvokerException.class, () -> PrismInstance.export(
+                Manifest.read(pack()), Lock.read(pack()), Pack.Source.of(api.base + "/", null), null, packs.resolve("evoker.jar")));
+        assertTrue(e.getMessage().contains("is a server pack"), e.getMessage());
+    }
+
+    // --- the update window: update, play the installed version, or stop the launch ---
+
+    @Test
+    void anUpdateIsOfferedAndEachAnswerDoesWhatItSays() throws IOException {
+        installFabricPack();
+        Path dir = instance("My Pack");
+        Path added = dir.resolve("minecraft/mods/modrinth-entity-culling.jar");
+        entry("modrinth:entity-culling", "mod", "client", null);
+        writePack("My Pack", "both");
+        var asked = new java.util.ArrayList<List<String>>();
+
+        String out = Output.out(() -> assertEquals(0, sync(dir, (name, changes) -> {
+            assertEquals("My Pack", name);
+            asked.add(changes);
+            return PrismInstance.Answer.PLAY;
+        })));
+        assertEquals(List.of(List.of("modrinth:entity-culling: added 1.0")), asked);
+        assertFalse(Files.exists(added), "played the installed version");
+        assertTrue(out.contains("offered again on the next launch"), out);
+
+        Output.out(() -> assertEquals(1, sync(dir, (name, changes) -> PrismInstance.Answer.EXIT)));
+        assertFalse(Files.exists(added), "the launch stopped, nothing changed");
+
+        Output.out(() -> assertEquals(0, sync(dir, (name, changes) -> PrismInstance.Answer.UPDATE)));
+        assertTrue(Files.exists(added));
+
+        assertEquals(0, sync(dir, PrismInstanceTest::neverAsked), "nothing new: nothing asked");
+    }
+
+    @Test
+    void onlyWhatThePlayerWouldGetCountsAsAnUpdate() throws IOException {
+        Files.createDirectories(pack().resolve("client-overrides"));
+        Files.writeString(pack().resolve("client-overrides/options.txt"), "v1");
+        installFabricPack();
+        Path dir = instance("My Pack");
+
+        // A server-only mod and an optional one the player didn't choose.
+        content.put("modrinth:lithium", content.get("modrinth:lithium").withHash("sha256:00", null));
+        var iris = content.get("modrinth:iris");
+        content.put("modrinth:iris", new Lock.Entry(iris.type(), iris.sides(), true, iris.title(), null, "iris", "v2", "2.0",
+                iris.url(), iris.hash(), null, null));
+        Files.createDirectories(pack().resolve("server-overrides"));
+        Files.writeString(pack().resolve("server-overrides/server.properties"), "motd=x");
+        writePack("My Pack", "both");
+        assertEquals(0, sync(dir, PrismInstanceTest::neverAsked));
+
+        Files.writeString(pack().resolve("client-overrides/options.txt"), "v2");
+        entry("modrinth:distant-horizons", "mod", "client", "Distant Horizons");
+        writePack("My Pack", "both");
+        var asked = new java.util.ArrayList<String>();
+        Output.out(() -> sync(dir, (name, changes) -> {
+            asked.addAll(changes);
+            return PrismInstance.Answer.UPDATE;
+        }));
+        assertEquals(List.of("modrinth:distant-horizons: added 1.0", "config files changed"), asked,
+                "a new optional entry is offered");
+    }
+
+    @Test
+    void aNewGameVersionIsListedInTheUpdate() throws IOException {
+        installFabricPack();
+        new Lock(new Lock.Game("1.21.5", "fabric", "0.20.0"), null, content).write(pack());
+        var asked = new java.util.ArrayList<String>();
+
+        Output.out(() -> assertEquals(1, sync(instance("My Pack"), (name, changes) -> {
+            asked.addAll(changes);
+            return PrismInstance.Answer.UPDATE;
+        })));
+
+        assertEquals(List.of("game: 1.21.4 build 0.19.5 -> 1.21.5 build 0.20.0"), asked);
+    }
+
+    // --- an exported instance's evoker.jar updates itself ---
+
+    @Test
+    void theBundledJarUpdatesAtMostOnceADay() throws IOException {
+        fabricPack();
+        Path dir = exportAndImport(zipPack(), "Imported");
+        Path jar = dir.resolve(".evoker/evoker.jar");
+        byte[] newJar = "new evoker".getBytes();
+        api.bytes("/dl/evoker.jar", newJar);
+        api.json("/github" + SelfUpdate.RELEASE, "github-release.json", "tag", "v0.10.0",
+                "digest", "sha256:" + FakeServer.hash("SHA-256", newJar));
+        var instance = new PrismInstance(dir, new Http());
+        String github = api.base + "/github";
+
+        assertFalse(instance.selfUpdate(new Http(), github, packs.resolve("evoker.jar"), "0.9.0", false),
+                "another evoker is running: not the instance's to update");
+        assertEquals("bundled evoker", Files.readString(jar));
+
+        String out = Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", false)));
+        assertTrue(out.contains("updated evoker 0.9.0 -> 0.10.0"), out);
+        assertEquals("new evoker", Files.readString(jar));
+
+        Files.writeString(jar, "bundled evoker");
+        assertFalse(instance.selfUpdate(new Http(), github, jar, "0.9.0", false), "checked today already");
+        assertEquals("bundled evoker", Files.readString(jar));
+        Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", true), "the pack needs it"));
+
+        DataFixer.write(dir.resolve(".evoker/self-update.json"), new PrismInstance.SelfUpdateCheck(
+                java.time.Instant.now().minus(java.time.Duration.ofDays(2)).toString()));
+        Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", false), "a day later"));
+    }
+
+    @Test
+    void aFailedSelfUpdateIsOnlyAWarning() throws IOException {
+        fabricPack();
+        Path dir = exportAndImport(zipPack(), "Imported");
+        Path jar = dir.resolve(".evoker/evoker.jar");
+
+        String err = Output.err(() -> assertFalse(new PrismInstance(dir, new Http())
+                .selfUpdate(new Http(), api.base + "/github", jar, "0.9.0", false)));
+
+        assertTrue(err.contains("cannot update evoker"), err);
+        assertEquals("bundled evoker", Files.readString(jar));
+        assertTrue(Files.exists(dir.resolve(".evoker/self-update.json")), "and it waits a day to try again");
+    }
+
     @Test
     void setIniAddsMissingKeysToGeneral() throws IOException {
         Path file = prism.resolve("x.cfg");

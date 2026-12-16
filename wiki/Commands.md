@@ -19,8 +19,9 @@ Pack commands only change `evoker.json` and `evoker.lock`. They resolve versions
 | `upgrade [game_version] [--dry-run]` | Moves the pack to `game_version` (default: the newest release) and everything to its newest version for it. If there are pinned entries, asks whether to upgrade them too (`--pinned` / `--keep-pinned` answer without asking). `--dry-run` prints what would change, changing nothing: pinned entries are included as if upgraded, and marked; with `--keep-pinned` they show as `kept`. |
 | `zip [file.zip]` | Zips the pack (default: `<pack name>.zip` here) to install from disk or publish as a [zip URL](#pack-urls): `evoker.json`, `evoker.lock`, the icon and the [override](Overrides) files, nothing else. First records any changed override files in `evoker.lock`. The same pack always makes the same zip, so zipping an unchanged pack again doesn't make clients and servers update. |
 | `migrate` | Rewrites `evoker.json` and `evoker.lock` from an older evoker's format in the current one. Servers and players then need this evoker or newer to read the published pack. See [Formats](Formats). |
-| `serve [--port <port>]` | Hosts the pack over plain HTTP until Ctrl+C (default port `8080`), so `http://<this computer>:<port>/` is a [pack URL](#pack-urls). See [Hosting a pack](Getting-Started#hosting-it-yourself). |
+| `serve [--port <port>]` | Hosts the pack over plain HTTP until Ctrl+C (default port `8080`), so `http://<this computer>:<port>/` is a [pack URL](#pack-urls). It also serves `/prism.zip`, the pack as a Prism instance like `export prism` makes, fetching the pack from the address it was downloaded from. See [Hosting a pack](Getting-Started#hosting-it-yourself). |
 | `export mrpack [file.mrpack]` / `export packwiz [folder]` | Writes the pack as a Modrinth modpack (default: `<pack name>.mrpack`) or a packwiz pack (default: `packwiz/`), for other launchers and tools. See [Exporting](Content-Sources#exporting). |
+| `export prism <pack-url> [file.zip]` | Writes a Prism Launcher instance (default: `<pack name>-prism.zip`) that players import into Prism, with a copy of evoker inside: no evoker install needed. Every launch installs the pack's newest version from `<pack-url>` (where you publish the pack; a [pack URL](#pack-urls)). Warns if nothing is there yet. Client packs only. See [Clients](Clients#sharing-an-instance-export-prism). |
 | `import <pack.mrpack \| url \| modrinth-slug \| pack.toml>` | Writes a new pack from a Modrinth modpack or a packwiz pack. See [Content Sources](Content-Sources#modpacks-mrpack). Evoker packs aren't imported but installed; modpacks aren't installed but imported. |
 
 `--output=json` works only with `list` and `--dry-run`. Errors print `error: ...` and exit with code 1; a failed command leaves `evoker.json` and `evoker.lock` unchanged. Warnings print `evoker: warning: ...` and never stop the command.
@@ -47,7 +48,7 @@ See [Servers](Servers).
 | Command | What it does |
 |---|---|
 | `install <pack>` | Installs the pack as a new Prism Launcher instance: client-side entries, asks about optional ones, and sets up updating before every launch. `client install <pack>` is the same. |
-| `client sync <pack>` | Checks for a newer version of the pack and installs it. This is what Prism runs before every launch. |
+| `client sync <pack>` | Checks for a newer version of the pack and installs it. This is what Prism runs before every launch; there, it asks first (see [Updates on launch](Clients#updates-on-launch)). |
 | `client options <pack>` | Asks about the optional entries again and installs or removes them to match. |
 
 `<pack>` is the pack's name or its instance folder. See [Clients](Clients).

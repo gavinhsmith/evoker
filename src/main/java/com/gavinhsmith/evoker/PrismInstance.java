@@ -9,7 +9,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.BiFunction;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
@@ -18,6 +21,20 @@ import tools.jackson.databind.node.ObjectNode;
 /** A Prism Launcher instance a pack is installed into: creating it, client content, optional choices. */
 final class PrismInstance {
     static final String STATE = ".evoker";
+
+    /** In an exported instance's .evoker/: its own evoker.jar, and when that last looked for a newer evoker. */
+    static final String JAR = "evoker.jar";
+    static final String SELF_UPDATE = "self-update.json";
+
+    /** The pre-launch command of an exported instance: its own evoker.jar, wherever Prism keeps the instance. */
+    static final String BUNDLED_COMMAND = "\"$INST_JAVA\" -jar \"$INST_DIR/" + STATE + "/" + JAR
+            + "\" client sync \"$INST_DIR\"";
+
+    /** When an exported instance's evoker.jar last looked for a newer evoker (an ISO-8601 instant). */
+    record SelfUpdateCheck(String checked) {}
+
+    /** What the player chose when the pack has an update. */
+    enum Answer { UPDATE, PLAY, EXIT }
 
     /** Files evoker installed, and the override files with their hashes, relative to the instance's game folder. */
     record Installed(List<String> files, Map<String, String> overrides) {
@@ -126,17 +143,38 @@ final class PrismInstance {
      * (it read the versions before running us). Never blocks a launch otherwise: if the pack can't be fetched or a
      * file can't be downloaded, what is installed stays.
      */
-    static int sync(Http http, String ref) {
+    static int sync(Http http, String github, String ref) {
+        return sync(http, github, ref, PrismInstance::askToUpdate);
+    }
+
+    /**
+     * sync, with askToUpdate (pack name, changes) deciding what happens when the pack changed: update, play the
+     * installed version, or stop the launch. An instance that has nothing installed yet (an exported one, on its
+     * first launch) installs the pack without asking, and stops the launch if the pack can't be fetched.
+     */
+    static int sync(Http http, String github, String ref, BiFunction<String, List<String>, Answer> askToUpdate) {
         PrismInstance instance = find(http, ref);
         instance.hook();
-        Pack installed = instance.installedPack();
+        boolean evokerUpdated = instance.selfUpdate(http, github, Main.jar(), Main.VERSION, false);
+        Pack installed = Files.exists(instance.state.resolve(Lock.FILE)) ? instance.installedPack() : null;
         Pack pack;
         try {
             pack = Pack.fetch(http, instance.source(), instance.state);
         } catch (EvokerException e) {
+            // The pack moved to a newer evoker's format: an exported instance updates its evoker.
+            if (e instanceof DataFixer.NewerFormat
+                    && (evokerUpdated || instance.selfUpdate(http, github, Main.jar(), Main.VERSION, true))) {
+                return instance.stop("evoker was updated to read the pack's new version. Press Launch again.");
+            }
+            if (installed == null) {
+                return instance.stop("cannot download the pack (" + e.getMessage() + "). Check your connection and press"
+                        + " Launch again.");
+            }
             Main.warn("cannot fetch the pack (" + e.getMessage() + "); launching with what is installed");
             pack = installed;
         }
+        boolean fresh = installed == null;
+        if (fresh) installed = new Pack(pack.manifest().withContent(Map.of()), Lock.empty());
         // Earlier answers stay; optional entries that are new in this version of the pack are asked about.
         var known = new TreeSet<String>();
         installed.lock().content().forEach((key, e) -> {
@@ -145,6 +183,22 @@ final class PrismInstance {
         var chosen = new TreeSet<>(instance.options().chosen());
         // Installed now counts as chosen: an entry that was required and became optional starts out kept.
         chosen.addAll(wanted(installed.lock(), installed.manifest().content().keySet(), chosen));
+        if (!fresh) {
+            List<String> changes = updates(installed, pack, chosen, known);
+            if (!changes.isEmpty()) {
+                switch (askToUpdate.apply(pack.manifest().name(), changes)) {
+                    case UPDATE -> { }
+                    case PLAY -> {
+                        Main.log("playing the installed version; the update is offered again on the next launch");
+                        pack = installed;
+                    }
+                    case EXIT -> {
+                        Main.log("launch cancelled; the update is offered again on the next launch");
+                        return 1;
+                    }
+                }
+            }
+        }
         Set<String> asked = instance.ask(pack, chosen, known);
         instance.apply(pack, asked);
         Main.printChanges(clientSide(installed.lock()), clientSide(pack.lock()), pack.manifest().withContent(Map.of()),
@@ -173,6 +227,132 @@ final class PrismInstance {
             return 1;
         }
         return 0;
+    }
+
+    /**
+     * What a player gets from moving installed to pack, one line each: the game, what they'd install (their chosen
+     * optional entries, new optional entries they'd be asked about, and what those need) and the client configs.
+     * Empty when nothing they play with changed.
+     */
+    static List<String> updates(Pack installed, Pack pack, Set<String> chosen, Set<String> known) {
+        var offered = new TreeSet<>(chosen);
+        pack.lock().content().forEach((key, e) -> {
+            if (Boolean.TRUE.equals(e.optional()) && !known.contains(key)) offered.add(key);
+        });
+        Lock before = only(installed.lock(), wanted(installed.lock(), installed.manifest().content().keySet(), chosen));
+        Lock after = only(pack.lock(), wanted(pack.lock(), pack.manifest().content().keySet(), offered));
+        var lines = new ArrayList<>(Main.changeLines(before, after, pack.manifest()));
+        Lock.Game a = before.game(), b = after.game();
+        if (a != null && b != null && !a.loader().equals(b.loader())) lines.add("loader: " + a.loader() + " -> " + b.loader());
+        if (!clientOverrides(before).equals(clientOverrides(after))) lines.add("config files changed");
+        return lines;
+    }
+
+    /** The lock's client override files with their hashes. */
+    private static Map<String, String> clientOverrides(Lock lock) {
+        var files = new TreeMap<String, String>();
+        Overrides.forSide(lock.overrideFiles(), "client").values().forEach(p -> files.put(p, lock.overrideFiles().get(p)));
+        return files;
+    }
+
+    /** The lock with only the entries keys names. */
+    private static Lock only(Lock lock, Set<String> keys) {
+        var content = new TreeMap<>(lock.content());
+        content.keySet().retainAll(keys);
+        return new Lock(lock.game(), lock.server(), content, lock.overrides());
+    }
+
+    /**
+     * Asks the player in a window when Prism runs us; elsewhere (a console, or no display) updates without asking,
+     * as running sync yourself means you want the update.
+     */
+    static Answer askToUpdate(String pack, List<String> changes) {
+        if (!Dialogs.available()) return Answer.UPDATE;
+        return switch (Dialogs.update(pack, changes, "Servers may require the newest version to join.",
+                "Update", "Play current version", "Exit")) {
+            case 0 -> Answer.UPDATE;
+            case 1 -> Answer.PLAY;
+            default -> Answer.EXIT;
+        };
+    }
+
+    /** Stops this launch with message (also in a window under Prism): returns the exit code that does it. */
+    private int stop(String message) {
+        String name = Objects.requireNonNullElse(readIni(dir.resolve("instance.cfg")).get("name"), dir.getFileName().toString());
+        Main.log(message);
+        if (Dialogs.available()) Dialogs.message(name, message);
+        return 1;
+    }
+
+    /** The instance's own evoker.jar (an exported instance), or null when it runs an installed evoker. */
+    Path bundledJar() {
+        Path jar = state.resolve(JAR);
+        return Files.isRegularFile(jar) ? jar : null;
+    }
+
+    /**
+     * Updates the instance's own evoker.jar to the newest release, when that is the evoker running (running, at
+     * version): at most once a day, or now if force (the pack needs a newer evoker). Never fails: a failed update
+     * is a warning. True when a newer evoker.jar was installed.
+     */
+    boolean selfUpdate(Http http, String github, Path running, String version, boolean force) {
+        Path jar = bundledJar();
+        if (jar == null || !sameFile(jar, running)) return false;
+        SelfUpdateCheck last = read(SELF_UPDATE, SelfUpdateCheck.class);
+        if (!force && last != null && last.checked() != null) {
+            try {
+                if (java.time.Instant.parse(last.checked()).isAfter(java.time.Instant.now().minus(java.time.Duration.ofDays(1)))) {
+                    return false;
+                }
+            } catch (java.time.format.DateTimeParseException e) {
+                // look now, and write it again
+            }
+        }
+        // Recorded first, so a failing check also waits a day.
+        DataFixer.write(state.resolve(SELF_UPDATE), new SelfUpdateCheck(java.time.Instant.now().toString()));
+        try {
+            return SelfUpdate.run(http, github, jar, version, false);
+        } catch (EvokerException e) {
+            Main.warn("cannot update evoker (" + e.getMessage() + "); keeping evoker " + version);
+            return false;
+        }
+    }
+
+    private static boolean sameFile(Path a, Path b) {
+        try {
+            return Files.isSameFile(a, b);
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /**
+     * export prism: the pack as a Prism instance zip whose content downloads on its first launch: instance.cfg (its
+     * pre-launch command runs the instance's own copy of jar), mmc-pack.json, the icon (Prism imports
+     * {@code <iconKey>.<ext>} from the instance folder) and .evoker/ with the jar and source, where the pack is
+     * fetched from. The instance is the zip's root.
+     */
+    static SortedMap<String, byte[]> export(Manifest manifest, Lock lock, Pack.Source source, Pack.Icon icon, Path jar) {
+        if (!manifest.sides().contains("client")) {
+            throw new EvokerException(manifest.name() + " is a server pack; players can't install it in Prism");
+        }
+        if (!Files.isRegularFile(jar) || !jar.getFileName().toString().endsWith(".jar")) {
+            throw new EvokerException("export prism puts a copy of evoker.jar in the instance, but evoker isn't running"
+                    + " from a jar (" + jar + "); download a release from " + SelfUpdate.DOWNLOAD);
+        }
+        var entries = new TreeMap<String, byte[]>();
+        String iconKey = "default";
+        if (icon != null) {
+            iconKey = "evoker-" + folderName(manifest.name());
+            entries.put(iconKey + "." + icon.extension(), icon.data());
+        }
+        entries.put("instance.cfg", instanceCfg(manifest.name(), iconKey, BUNDLED_COMMAND));
+        entries.put("mmc-pack.json", (Json.MAPPER.writeValueAsString(mmcPack(lock.game())) + "\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        entries.put(STATE + "/" + JAR, Main.read(jar));
+        entries.put(STATE + "/source.json", (Json.MAPPER.writeValueAsString(DataFixer.stamped(source)) + "\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return entries;
     }
 
     /** client options <pack>: asks about every optional entry again, and installs or removes files to match. */
@@ -206,9 +386,24 @@ final class PrismInstance {
      * and the game folder.
      */
     void create(String name, Lock.Game version, String iconKey) {
-        write(dir.resolve("instance.cfg"), ("[General]\nConfigVersion=1.3\nInstanceType=OneSix\nname=" + quote(name)
-                + "\niconKey=" + quote(iconKey) + "\nOverrideCommands=true\nPreLaunchCommand=" + quote(preLaunchCommand())
-                + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        write(dir.resolve("instance.cfg"), instanceCfg(name, iconKey, preLaunchCommand()));
+        Json.write(dir.resolve("mmc-pack.json"), mmcPack(version));
+        try {
+            Files.createDirectories(game);
+        } catch (IOException e) {
+            throw new EvokerException("cannot create " + game + ": " + e.getMessage(), e);
+        }
+    }
+
+    /** A new instance's instance.cfg, running command before every launch. */
+    private static byte[] instanceCfg(String name, String iconKey, String command) {
+        return ("[General]\nConfigVersion=1.3\nInstanceType=OneSix\nname=" + quote(name) + "\niconKey=" + quote(iconKey)
+                + "\nOverrideCommands=true\nPreLaunchCommand=" + quote(command) + "\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /** A new instance's mmc-pack.json: the game and loader; Prism adds the rest. */
+    private static Map<String, Object> mmcPack(Lock.Game version) {
         var components = new ArrayList<Map<String, Object>>();
         components.add(component("net.minecraft", version.version(), true));
         String loader = loaderUid(version.loader());
@@ -216,12 +411,7 @@ final class PrismInstance {
         var pack = new LinkedHashMap<String, Object>();
         pack.put("components", components);
         pack.put("formatVersion", 1);
-        Json.write(dir.resolve("mmc-pack.json"), pack);
-        try {
-            Files.createDirectories(game);
-        } catch (IOException e) {
-            throw new EvokerException("cannot create " + game + ": " + e.getMessage(), e);
-        }
+        return pack;
     }
 
     /**
@@ -232,13 +422,17 @@ final class PrismInstance {
         return "\"$INST_JAVA\" -jar \"" + Main.jar() + "\" client sync \"$INST_DIR\"";
     }
 
-    /** Points the pre-launch command at this evoker.jar (it may have moved); writes instance.cfg only if it changed. */
+    /**
+     * Points the pre-launch command at this evoker.jar (it may have moved), or an exported instance's at its own;
+     * writes instance.cfg only if it changed.
+     */
     void hook() {
         Path cfg = dir.resolve("instance.cfg");
         Map<String, String> values = readIni(cfg);
-        if ("true".equals(values.get("OverrideCommands")) && preLaunchCommand().equals(values.get("PreLaunchCommand"))) return;
-        setIni(cfg, Map.of("OverrideCommands", "true", "PreLaunchCommand", quote(preLaunchCommand())));
-        Main.log("pointed the pre-launch command at " + Main.jar());
+        String command = bundledJar() != null ? BUNDLED_COMMAND : preLaunchCommand();
+        if ("true".equals(values.get("OverrideCommands")) && command.equals(values.get("PreLaunchCommand"))) return;
+        setIni(cfg, Map.of("OverrideCommands", "true", "PreLaunchCommand", quote(command)));
+        Main.log("pointed the pre-launch command at " + (bundledJar() != null ? bundledJar() : Main.jar()));
     }
 
     /**

@@ -17,8 +17,11 @@ final class SelfUpdate {
 
     private SelfUpdate() {}
 
-    /** Updates jar (this evoker, at version) from github's newest release; dryRun only says what it would do. */
-    static void run(Http http, String github, Path jar, String version, boolean dryRun) {
+    /**
+     * Updates jar (this evoker, at version) from github's newest release; dryRun only says what it would do. True when
+     * a newer evoker.jar was installed (on Windows: once this process exits).
+     */
+    static boolean run(Http http, String github, Path jar, String version, boolean dryRun) {
         if (!version.matches("\\d+(\\.\\d+)*")) {
             throw new EvokerException("this is a development build of evoker (" + version + "); download a release from "
                     + DOWNLOAD);
@@ -31,14 +34,14 @@ final class SelfUpdate {
         if (!latest.matches("\\d+(\\.\\d+)*")) throw new EvokerException("unexpected newest release " + latest + "; see " + DOWNLOAD);
         if (compare(latest, version) <= 0) {
             Main.log("evoker " + version + " is up to date (newest release: " + latest + ")");
-            return;
+            return false;
         }
         JsonNode asset = null;
         for (JsonNode a : release.path("assets")) if (a.path("name").asString().equals("evoker.jar")) asset = a;
         if (asset == null) throw new EvokerException("the evoker " + latest + " release has no evoker.jar; download it from " + DOWNLOAD);
         if (dryRun) {
             Main.log("evoker " + latest + " is available (this is " + version + "); nothing was changed (--dry-run)");
-            return;
+            return false;
         }
 
         Main.log("downloading evoker " + latest);
@@ -61,6 +64,7 @@ final class SelfUpdate {
         Main.log(done ? "updated evoker " + version + " -> " + latest
                 : "evoker " + latest + " replaces " + version + " as soon as this command exits (Windows can't replace a running"
                 + " evoker.jar; stop any evoker servers running from it)");
+        return true;
     }
 
     /**
