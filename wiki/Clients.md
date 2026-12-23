@@ -30,11 +30,20 @@ evoker install ./my-pack                 # a pack folder or .zip on disk
 1. Fetches `evoker.json`, `evoker.lock` and the icon (see [Pack URLs](Commands#pack-urls)). The pack's `side` must include `client`.
 2. Creates a Prism instance named after the pack. An instance with that name already managed by evoker is an error (use `client sync`); an unrelated one with the same name gets a number appended.
 3. Sets the instance's Minecraft and loader versions to the pack's.
-4. Downloads every entry whose `sides` include `client` into the instance, checking each file against its locked hash, and the pack's client [overrides](Overrides).
-5. Asks about each optional entry, showing its title and description; entries in a [group](Content-Sources#groups) are one question. Without a console to ask in, optional entries are left out.
-6. Sets the instance's pre-launch command to `evoker client sync`.
+4. Sets the instance's pre-launch command to `evoker client sync`.
 
-Then launch the instance from Prism. A running Prism picks the new instance up by itself.
+Nothing in the pack is downloaded yet. Launch the instance from Prism for that; a running Prism picks the new instance up by itself.
+
+## The first launch
+
+A window says what evoker does and shows the pack's [`README.md`](#messages-from-the-pack), with **Install** and **Quit**.
+
+- **Install** asks about each optional entry, showing its title and description; entries in a [group](Content-Sources#groups) are one question. Then it downloads every entry whose `sides` include `client`, checking each file against its locked hash, and the pack's client [overrides](Overrides), and the game starts.
+- **Quit** (or closing the window) stops the launch with nothing installed; the next launch asks again.
+
+With no display, evoker installs without asking, and leaves optional entries out. If the pack can't be fetched, the launch stops with a message (there's nothing to play yet); press Launch again once you're online.
+
+To download everything without launching, run `evoker client sync "My Pack"` in a terminal.
 
 ## Sharing an instance (export prism)
 
@@ -58,7 +67,7 @@ The zip holds the instance without its content:
 | `.evoker/evoker.jar` | A copy of the evoker that exported it. |
 | `.evoker/source.json` | The pack URL. |
 
-**The first launch** opens a window that says what evoker does and shows the pack's [`README.md`](#messages-from-the-pack), with **Install** and **Quit**. Install downloads the client content and client overrides, after a window asking about optional entries. Quit (or closing the window) stops the launch with nothing installed; the next launch asks again. With no display, evoker installs without asking. If the pack can't be fetched then, the launch stops with a message (there's nothing to play yet); press Launch again once you're online.
+[The first launch](#the-first-launch) downloads the pack, as for an instance made with `evoker install`.
 
 **The instance's evoker updates itself.** At most once a day, before a launch, it checks for a newer evoker release and installs it (checked against the sha256 GitHub publishes), as [`self-update`](Commands#everywhere) does. A failed check is only a warning. When the pack moves to a [newer evoker's format](Formats#a-newer-pack), it updates evoker right away and asks the player to press Launch again. An instance exported from a development build can't update its evoker.
 
@@ -95,7 +104,7 @@ evoker client sync "My Pack"
 
 A pack's author can tell players something with two Markdown files next to `evoker.json`:
 
-- **`README.md`** is shown in the first-launch window of an [exported instance](#sharing-an-instance-export-prism), under what evoker says about itself.
+- **`README.md`** is shown in the [first-launch](#the-first-launch) window, under what evoker says about itself.
 - **`UPDATE.md`** is shown in the update window, above the list of changes. Rewrite it when you publish something worth telling. Players see it with the next update that changes something for them, once: a message they already had isn't shown again, so it can stay there. Someone who skipped versions sees only the current one.
 
 Headings, paragraphs, lists, bold, italics, code and `http(s)` links are shown; links open in the browser. Images and HTML are left out. A long text scrolls. `evoker client sync` in a terminal prints the update message.

@@ -195,7 +195,7 @@ final class PrismInstance {
                 Paths.get(home, ".var", "app", "org.prismlauncher.PrismLauncher", "data", "PrismLauncher"));
     }
 
-    /** install <pack>: the pack as a new instance, then the optional questions. */
+    /** install <pack>: a new instance for the pack, without its content; the first launch downloads that (see sync). */
     static void install(Http http, Pack.Source source) {
         Pack pack = Pack.fetch(http, source);
         String name = pack.manifest().name();
@@ -222,10 +222,7 @@ final class PrismInstance {
         }
         instance.create(name, pack.lock().game(), iconKey, Jvm.of(pack.manifest(), "client"));
         DataFixer.write(instance.state.resolve("source.json"), source);
-        instance.apply(pack, instance.ask(pack, setOf(), setOf()));
-        Pack.saveZip(http, source, instance.state);
-        instance.seen(instance.message());
-        Main.log("installed " + name + " as a Prism instance (" + dir + "); open Prism Launcher and launch it");
+        Main.log("created a Prism instance for " + name + " (" + dir + "); launch it in Prism Launcher to download the pack");
     }
 
     /**
@@ -241,7 +238,7 @@ final class PrismInstance {
 
     /**
      * sync, with askToUpdate (pack name, its new UPDATE.md or null, changes) deciding what happens when the pack changed: update, play the
-     * installed version, or stop the launch. An instance that has nothing installed yet (an exported one, on its
+     * installed version, or stop the launch. An instance that has nothing installed yet (on its
      * first launch) asks askToInstall (pack name, its README.md or null) instead, false stopping the launch, which also stops if the pack
      * can't be fetched.
      */
@@ -739,6 +736,9 @@ final class PrismInstance {
     /** client options <pack>: asks about every optional entry and group again, and installs or removes files to match. */
     static void options(Http http, String ref) {
         PrismInstance instance = find(http, ref);
+        if (!Files.exists(instance.state.resolve(Lock.FILE))) {
+            throw new EvokerException("nothing is installed yet; launch the instance in Prism first, which asks about optional content");
+        }
         if (System.console() == null) throw new EvokerException("choosing optional content needs a console to ask in");
         Pack pack = instance.installedPack();
         instance.apply(pack, instance.ask(pack, new HashSet<>(instance.options().chosen()), setOf()));
