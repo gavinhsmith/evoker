@@ -1,6 +1,7 @@
 package com.gavinhsmith.evoker;
 
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipFile;
@@ -317,6 +318,25 @@ class PackTest {
 
         assertTrue(err.contains("runs only on the client, and this is a server pack"), err);
         assertEquals(before, Compat.readString(dir.resolve(Manifest.FILE)));
+    }
+
+    @Test
+    void addsSeveralAtOnceOrNone() {
+        fabricPack("both");
+        String err = Output.err(() -> assertEquals(1, run("add", "beta", "nope")));
+        assertTrue(err.contains("no Modrinth project \"nope\""), err);
+        assertTrue(Manifest.read(dir).content().isEmpty());
+        err = Output.err(() -> assertEquals(1, run("add", "beta", "modrinth:beta@1.0")));
+        assertTrue(err.contains("modrinth:beta is there twice"), err);
+        err = Output.err(() -> assertEquals(1, run("add", "beta", "url:x", api.base + "/dl/x.jar")));
+        assertTrue(err.contains("one at a time"), err);
+
+        String out = Output.out(() -> Output.err(() -> assertEquals(0, run("add", "alpha", "modrinth:beta@1.0", "--optional"))));
+        assertTrue(out.contains("added modrinth:alpha") && out.contains("added modrinth:beta"), out);
+        Map<String, Manifest.Content> content = Manifest.read(dir).content();
+        assertEquals(new Manifest.Content("latest", null, true, null, null), content.get("modrinth:alpha"));
+        assertEquals(new Manifest.Content("1.0", null, true, null, null), content.get("modrinth:beta"));
+        assertEquals(listOf("modrinth:alpha"), Lock.read(dir).content().get("modrinth:beta").requiredBy());
     }
 
     @Test
