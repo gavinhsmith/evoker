@@ -82,6 +82,8 @@ final class Look {
     /** Pressed, it moves onto its shadow. The main one is green. */
     static final class Button extends JButton {
         private final Color fill, text;
+        /** Space on both sides of the text together; less when a row of buttons would not fit. */
+        int padding = 32;
 
         Button(String label, boolean main) {
             super(label);
@@ -97,7 +99,7 @@ final class Look {
         @Override
         public Dimension getPreferredSize() {
             FontMetrics metrics = getFontMetrics(getFont());
-            return new Dimension(metrics.stringWidth(getText()) + 32 + SHADOW, metrics.getHeight() + 16 + SHADOW);
+            return new Dimension(metrics.stringWidth(getText()) + padding + SHADOW, metrics.getHeight() + 16 + SHADOW);
         }
 
         @Override

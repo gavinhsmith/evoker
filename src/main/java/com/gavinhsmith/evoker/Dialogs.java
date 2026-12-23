@@ -143,6 +143,11 @@ final class Dialogs {
                 if (index > 0) row.add(Box.createHorizontalStrut(8));
                 row.add(button);
             }
+            int over = row.getPreferredSize().width - CONTENT_WIDTH; // fonts differ in width
+            if (over > 0) {
+                for (Look.Button button : buttons) button.padding = Math.max(8, button.padding - over / buttons.size() - 1);
+                row.invalidate();
+            }
             add(row, BorderLayout.SOUTH);
         }
 
