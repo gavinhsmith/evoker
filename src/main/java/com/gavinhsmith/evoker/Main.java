@@ -76,7 +76,7 @@ public final class Main {
             + "\n"
             + "client commands:\n"
             + "  install <pack>         install a pack (URL, folder or .zip) as a new Prism Launcher instance\n"
-            + "                         (same as client install)\n"
+            + "                         (same as client install); its first launch downloads the pack\n"
             + "  client sync <pack>     install the pack's newest version (Prism runs this before every launch)\n"
             + "  client options <pack>  choose the pack's optional content again\n"
             + "\n"
