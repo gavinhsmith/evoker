@@ -1,48 +1,76 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Collections;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import javax.swing.JButton;
-import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 class DialogsTest {
-    private static JOptionPane countdown(int tick, CountDownLatch pressed) throws Exception {
-        JOptionPane[] pane = new JOptionPane[1];
+    private static Dialogs.Window countdown(int tick, CountDownLatch closed) throws Exception {
+        Dialogs.Window[] window = new Dialogs.Window[1];
         SwingUtilities.invokeAndWait(() -> {
-            pane[0] = Dialogs.countdown("x", tick, "Launch", "Quit");
-            pane[0].addPropertyChangeListener(JOptionPane.VALUE_PROPERTY, e -> pressed.countDown());
+            window[0] = Dialogs.upToDateWindow("My Pack", "Launch", "Quit");
+            window[0].close = closed::countDown;
+            window[0].countdown(tick);
         });
-        return pane[0];
+        return window[0];
     }
 
     @Test
     void launchesByItselfAfterTheCountdown() throws Exception {
-        CountDownLatch pressed = new CountDownLatch(1);
+        CountDownLatch closed = new CountDownLatch(1);
         long start = System.nanoTime();
-        JOptionPane pane = countdown(50, pressed);
-        assertTrue(pressed.await(10, TimeUnit.SECONDS));
+        Dialogs.Window window = countdown(50, closed);
+        assertTrue(closed.await(10, TimeUnit.SECONDS));
         assertTrue(System.nanoTime() - start >= 140_000_000, "three ticks");
         SwingUtilities.invokeAndWait(() -> {
-            assertEquals(0, Dialogs.pressed(pane));
-            assertEquals("Launch (1s)", ((JButton) pane.getOptions()[0]).getText());
+            assertEquals(0, window.pressed());
+            assertEquals("Launch (1s)", window.buttons.get(0).getText());
         });
     }
 
     @Test
     void aPressedButtonStopsTheCountdown() throws Exception {
-        CountDownLatch pressed = new CountDownLatch(2);
-        JOptionPane pane = countdown(100, pressed);
+        CountDownLatch closed = new CountDownLatch(2);
+        Dialogs.Window window = countdown(100, closed);
         SwingUtilities.invokeAndWait(() -> {
-            assertEquals("Launch (3s)", ((JButton) pane.getOptions()[0]).getText());
-            assertEquals(-1, Dialogs.pressed(pane));
-            ((JButton) pane.getOptions()[1]).doClick(0);
+            assertEquals("Launch (3s)", window.buttons.get(0).getText());
+            assertEquals(-1, window.pressed());
+            window.buttons.get(1).doClick(0);
         });
-        assertEquals(false, pressed.await(600, TimeUnit.MILLISECONDS), "only the click");
-        assertEquals(1, Dialogs.pressed(pane));
+        assertFalse(closed.await(600, TimeUnit.MILLISECONDS), "only the click");
+        assertEquals(1, window.pressed());
+    }
+
+    @Test
+    void everyWindowIsAsWide() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            String longName = String.join(" ", Collections.nCopies(30, "Pack"));
+            int width = Dialogs.messageWindow("P", "short").getPreferredSize().width;
+            for (Dialogs.Window window : listOf(Dialogs.upToDateWindow("P", "Launch", "Quit"),
+                    Dialogs.welcomeWindow(longName, "# Hi\n\n" + longName),
+                    Dialogs.updateWindow("P", "hello", Collections.nCopies(20, "modrinth:a: added 1"), "note",
+                            "Update", "Optional resources", "Play current", "Exit"),
+                    new Dialogs.ProgressWindow(longName).window())) {
+                assertEquals(width, window.getPreferredSize().width);
+            }
+        });
+    }
+
+    @Test
+    void changesAreShownByName() {
+        assertEquals("<b>sodium</b> &nbsp;<font color='#4DD9E8'>0.6.12 &rarr; 0.6.13</font>",
+                Dialogs.change("modrinth:sodium: 0.6.12 -> 0.6.13"));
+        assertEquals("<b>lithium</b> &nbsp;<font color='#9BF05B'>added 1.0</font>", Dialogs.change("modrinth:lithium: added 1.0"));
+        assertEquals("<b>iris</b> &nbsp;<font color='#FF7A5C'>removed</font>", Dialogs.change("modrinth:iris: removed"));
+        assertEquals("<b>loader</b> &nbsp;<font color='#4DD9E8'>fabric &rarr; quilt</font>", Dialogs.change("loader: fabric -> quilt"));
+        assertEquals("config files changed", Dialogs.change("config files changed"));
+        assertEquals("<b>&lt;b&gt;</b> &nbsp;<font color='#4DD9E8'>&lt;i&gt;</font>", Dialogs.change("url:<b>: <i>"));
     }
 }

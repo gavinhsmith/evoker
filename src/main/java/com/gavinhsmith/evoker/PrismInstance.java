@@ -467,6 +467,25 @@ final class PrismInstance {
         return 1;
     }
 
+    /** The icon of the instance in dir, or null if it is one of Prism's own. */
+    static Path icon(Path dir) {
+        String key = readIni(dir.resolve("instance.cfg")).get("iconKey");
+        if (key == null) return null;
+        List<Path> folders = new ArrayList<>(listOf(dir.toAbsolutePath().resolve("../../icons").normalize()));
+        try {
+            folders.add(folders().icons());
+        } catch (EvokerException e) {
+            // Prism's folder isn't where it usually is; its icons are most likely next to its instances
+        }
+        for (Path folder : folders) {
+            for (String extension : listOf("png", "jpg")) {
+                Path file = folder.resolve(key + "." + extension);
+                if (Files.isRegularFile(file)) return file.toAbsolutePath().normalize();
+            }
+        }
+        return null;
+    }
+
     /** The instance's own evoker.jar (an exported instance), or null when it runs an installed evoker. */
     Path bundledJar() {
         Path jar = state.resolve(JAR);
