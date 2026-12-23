@@ -57,6 +57,29 @@ What the pack is for: `server`, `client` or `both`. Set by `evoker create`.
 
 The client side runs the same loader for `fabric`, `quilt` and `neoforge`. For `paper`, `purpur`, `spigot` and `vanilla` the client is vanilla Minecraft: plugins go to the server only, and players get resource packs and shaders.
 
+## `jvm`
+
+How you suggest running the pack, per side; both sides and both keys are optional. Set it with [`evoker jvm`](Commands#pack).
+
+```json
+"jvm": {
+  "client": { "memory": "6G" },
+  "server": { "memory": "8G", "args": ["-XX:+UseZGC"] }
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `memory` | The most memory the game may use (Java's `-Xmx`), like `6G` or `6144M`. |
+| `args` | Other Java flags, one per item. `-Xmx` and `-Xms` aren't allowed here; use `memory`. |
+
+These are defaults, and whoever runs the pack has the last word:
+
+- **Servers** use them on every start, unless the server's own [settings](Configuration#server-settings) say otherwise.
+- **Prism instances** get them once, when the instance is made. After that they are the player's to change in Prism; if you change yours, the update window says so.
+
+Java doesn't start with a flag it doesn't know, so only add ones that work on every Java version your pack runs on. Exports to `.mrpack` and packwiz leave `jvm` out, as those formats have no place for it.
+
 ## `content`
 
 Keyed `source:name`. With no prefix the source is `modrinth`; the others are `hangar` and `url`. See [Content Sources](Content-Sources).
@@ -78,4 +101,4 @@ Only list what you want; dependencies are resolved into `evoker.lock` automatica
 
 ## What isn't here
 
-`evoker.json` describes content, never how a particular server or client runs it. Memory, Java, `server.properties`, `eula.txt` and similar belong to whoever runs the server; see [Servers](Servers) and [Configuration](Configuration).
+`evoker.json` describes content, never how a particular server or client runs it. The one exception is [`jvm`](#jvm), and those are only suggestions. Which Java, `server.properties`, `eula.txt` and similar belong to whoever runs the server; see [Servers](Servers) and [Configuration](Configuration).

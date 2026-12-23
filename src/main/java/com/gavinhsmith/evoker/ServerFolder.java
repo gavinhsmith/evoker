@@ -230,12 +230,14 @@ final class ServerFolder {
         }
     }
 
-    /** The launch command for what is installed, from the server's java / jvmArgs settings. Offline. */
+    /** The launch command for what is installed, from this server's settings and the pack's "jvm". Offline. */
     List<String> command() {
         Lock lock = installedLock();
         if (lock.game() == null) throw new EvokerException("nothing is installed here yet (run evoker server install)");
         Config config = Config.server(dir);
-        return Server.command(lock.game().loader(), lock.game().build(), config.string("java"), config.strings("jvmArgs"), dir);
+        return Server.command(lock.game().loader(), lock.game().build(), config.string("java"),
+                Jvm.serverArgs(Jvm.of(Manifest.read(state), "server"), config.string("memory"),
+                        config.isSet("jvmArgs") ? config.strings("jvmArgs") : null), dir);
     }
 
     private Pack.Source source() {

@@ -128,6 +128,40 @@ class PrismInstanceTest {
     }
 
     @Test
+    void aNewInstanceGetsThePacksJvmOptionsAndLaterOnesAreOnlyMentioned() throws IOException {
+        fabricPack();
+        assertEquals(0, Main.run(pack(), api.apis(), "jvm", "client", "memory", "6G"));
+        assertEquals(0, Main.run(pack(), api.apis(), "jvm", "client", "args", "-XX:+UseZGC", "-Dx=a b", "-Dy=it's"));
+        Output.out(() -> assertEquals(0, run("install", "pack")));
+
+        Path file = instance("My Pack").resolve("instance.cfg");
+        Map<String, String> cfg = PrismInstance.readIni(file);
+        assertEquals("true", cfg.get("OverrideMemory"));
+        assertEquals("512", cfg.get("MinMemAlloc"));
+        assertEquals("6144", cfg.get("MaxMemAlloc"));
+        assertEquals("true", cfg.get("OverrideJavaArgs"));
+        assertTrue(Compat.readString(file).contains("JvmArgs=\"-XX:+UseZGC \\\"-Dx=a b\\\" \\\"-Dy=it's\\\"\""), Compat.readString(file));
+
+        assertEquals(0, Main.run(pack(), api.apis(), "jvm", "client", "memory", "8G"));
+        Output.out(() -> assertEquals(0, run("client", "sync", "My Pack")));
+        assertEquals("6144", PrismInstance.readIni(file).get("MaxMemAlloc"), "the player's from then on");
+    }
+
+    @Test
+    void changedJvmOptionsAreAnUpdate() {
+        fabricPack();
+        Manifest manifest = Manifest.read(pack());
+        Pack old = new Pack(manifest, Lock.read(pack()));
+        Pack now = new Pack(manifest.withJvm(new Jvm(new Jvm.Options("8G", null), new Jvm.Options("4G", null))), old.lock());
+        Pack serverOnly = new Pack(manifest.withJvm(new Jvm(null, new Jvm.Options("4G", null))), old.lock());
+
+        assertEquals(listOf("suggested Java settings: 8G of memory (yours to set in Prism: Edit, Settings, Java)"),
+                PrismInstance.updates(old, now, setOf(), setOf("modrinth:iris")));
+        assertEquals(listOf(), PrismInstance.updates(now, now, setOf(), setOf("modrinth:iris")));
+        assertEquals(listOf(), PrismInstance.updates(old, serverOnly, setOf(), setOf("modrinth:iris")));
+    }
+
+    @Test
     void clientOverridesGoIntoTheGameFolder() throws IOException {
         Files.createDirectories(pack().resolve("overrides/config"));
         Compat.writeString(pack().resolve("overrides/config/a.toml"), "both");

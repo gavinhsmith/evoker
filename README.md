@@ -80,7 +80,7 @@ Commit `evoker.json` and `evoker.lock` (and an `icon.png`, and any configs in `o
 
 ```sh
 evoker server install https://raw.githubusercontent.com/you/my-pack/main/
-evoker config jvmArgs '["-Xmx4G"]'
+evoker config memory 4G
 evoker server start
 ```
 

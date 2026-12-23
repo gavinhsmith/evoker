@@ -53,6 +53,10 @@ class ConfigTest {
                 .contains("true or false"));
         assertTrue(assertThrows(EvokerException.class, () -> c.set("jvmArgs", "-Xmx4G")).getMessage()
                 .contains("a list"));
+        assertTrue(assertThrows(EvokerException.class, () -> c.set("memory", "lots")).getMessage().contains("6G"));
+        c.unset("jvmArgs");
+        assertFalse(c.isSet("jvmArgs"));
+        assertEquals(listOf(), c.strings("jvmArgs"));
         assertTrue(assertThrows(EvokerException.class, () -> c.get("instanceDir")).getMessage().contains("--user"));
     }
 

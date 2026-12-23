@@ -62,7 +62,8 @@ Settings for this server, changed with `evoker config` inside the server folder 
 | Key | Default | Meaning |
 |---|---|---|
 | `java` | `java` | Java executable used to run the server. |
-| `jvmArgs` | `[]` | Arguments for that JVM, e.g. `["-Xmx4G"]`. |
+| `memory` | the pack's | The most memory the server may use, e.g. `6G`. |
+| `jvmArgs` | the pack's | Java flags, e.g. `["-XX:+UseZGC"]`. Replaces all of the pack's flags; `[]` uses none. An `-Xmx` or `-Xms` here also replaces the pack's memory. |
 | `syncOnStart` | `true` | `server start` runs `server sync` first. |
 
 evoker itself runs on Java 8, but Minecraft doesn't: 1.20.5, for one, needs Java 21. This Java also runs the Quilt, NeoForge and Spigot installers. If the `java` on your `PATH` is older, point this setting at a newer one before `server install`: `evoker config java /path/to/jdk-21/bin/java`.
