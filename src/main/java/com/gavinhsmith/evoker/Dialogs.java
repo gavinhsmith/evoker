@@ -59,7 +59,7 @@ final class Dialogs {
 
     /** Only when Prism runs us (it sets INST_ID), without a console, and with a display. */
     static boolean available() {
-        return System.console() == null && System.getenv("INST_ID") != null && !GraphicsEnvironment.isHeadless();
+        return Terminal.console() == null && System.getenv("INST_ID") != null && !GraphicsEnvironment.isHeadless();
     }
 
     /** An optional entry to offer; selected when it is installed now. */

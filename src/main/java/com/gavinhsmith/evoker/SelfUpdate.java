@@ -46,7 +46,7 @@ final class SelfUpdate {
             return false;
         }
 
-        Main.log("downloading evoker " + latest);
+        Main.step("downloading evoker " + latest);
         boolean done;
         Http.Fetched f = http.download(asset.path("browser_download_url").asText(""), jar.toAbsolutePath().getParent(), "SHA-256");
         try {
