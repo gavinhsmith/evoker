@@ -43,7 +43,7 @@ final class DataFixer {
             // 0.7.0 from rewriting a pack and silently dropping the key it doesn't know.
             (name, json) -> { },
             // 2 → 3: optional entries may have a "group" (add --group), entries an "exclude" (add --exclude).
-            // Nothing to change; 0.9.0 would drop them.
+            // evoker.json a "jvm", a server's config.json a "memory". Nothing to change; 0.9.0 would drop them.
             (name, json) -> { });
 
     static final int FORMAT = FIXERS.size();

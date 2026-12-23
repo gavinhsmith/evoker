@@ -26,10 +26,11 @@ final class Manifest extends Value {
     private final String name;
     private final String side;
     private final Game game;
+    private final Jvm jvm;
     private final Map<String, Content> content;
 
-    @ConstructorProperties({"name", "side", "game", "content"})
-    Manifest(String name, String side, Game game, Map<String, Content> content) {
+    @ConstructorProperties({"name", "side", "game", "jvm", "content"})
+    Manifest(String name, String side, Game game, Jvm jvm, Map<String, Content> content) {
         if (name == null || name.trim().isEmpty()) throw new EvokerException(FILE + " is missing \"name\"");
         side = checkSide(side, "\"side\"");
         if (side == null) throw new EvokerException(FILE + " is missing \"side\" (client, server or both)");
@@ -40,7 +41,12 @@ final class Manifest extends Value {
         this.name = name;
         this.side = side;
         this.game = game;
+        this.jvm = jvm == null || jvm.client() == null && jvm.server() == null ? null : jvm;
         this.content = content;
+    }
+
+    Manifest(String name, String side, Game game, Map<String, Content> content) {
+        this(name, side, game, null, content);
     }
 
     String name() {
@@ -55,13 +61,18 @@ final class Manifest extends Value {
         return game;
     }
 
+    /** The author's suggestions for running the game, or null. */
+    Jvm jvm() {
+        return jvm;
+    }
+
     Map<String, Content> content() {
         return content;
     }
 
     @Override
     Object[] values() {
-        return new Object[] {name, side, game, content};
+        return new Object[] {name, side, game, jvm, content};
     }
 
     /** "sodium" means "modrinth:sodium". */
@@ -129,11 +140,15 @@ final class Manifest extends Value {
     }
 
     Manifest withContent(Map<String, Content> content) {
-        return new Manifest(name, side, game, content);
+        return new Manifest(name, side, game, jvm, content);
+    }
+
+    Manifest withJvm(Jvm jvm) {
+        return new Manifest(name, side, game, jvm, content);
     }
 
     Manifest withGame(Game game) {
-        return new Manifest(name, side, game, content);
+        return new Manifest(name, side, game, jvm, content);
     }
 
     void write(Path dir) {

@@ -219,7 +219,7 @@ final class PrismInstance {
             iconKey = "evoker-" + dir.getFileName();
             write(folders.icons().resolve(iconKey + "." + icon.extension()), icon.data());
         }
-        instance.create(name, pack.lock().game(), iconKey);
+        instance.create(name, pack.lock().game(), iconKey, Jvm.of(pack.manifest(), "client"));
         DataFixer.write(instance.state.resolve("source.json"), source);
         instance.apply(pack, instance.ask(pack, setOf(), setOf()));
         Pack.saveZip(http, source, instance.state);
@@ -349,6 +349,10 @@ final class PrismInstance {
         Lock.Game a = before.game(), b = after.game();
         if (a != null && b != null && !a.loader().equals(b.loader())) lines.add("loader: " + a.loader() + " -> " + b.loader());
         if (!clientOverrides(before).equals(clientOverrides(after))) lines.add("config files changed");
+        Jvm.Options jvm = Jvm.of(pack.manifest(), "client");
+        if (!jvm.isEmpty() && !jvm.equals(Jvm.of(installed.manifest(), "client"))) {
+            lines.add("suggested Java settings: " + jvm.describe() + " (yours to set in Prism: Edit, Settings, Java)");
+        }
         return lines;
     }
 
@@ -477,7 +481,7 @@ final class PrismInstance {
             iconKey = "evoker-" + folderName(manifest.name());
             entries.put(iconKey + "." + icon.extension(), icon.data());
         }
-        entries.put("instance.cfg", instanceCfg(manifest.name(), iconKey, BUNDLED_COMMAND));
+        entries.put("instance.cfg", instanceCfg(manifest.name(), iconKey, BUNDLED_COMMAND, Jvm.of(manifest, "client")));
         entries.put("mmc-pack.json", (Json.string(mmcPack(lock.game())) + "\n")
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         entries.put(STATE + "/" + JAR, Main.read(jar));
@@ -764,8 +768,8 @@ final class PrismInstance {
      * Writes instance.cfg (with the pre-launch hook), mmc-pack.json (the game and loader; Prism adds the rest)
      * and the game folder.
      */
-    void create(String name, Lock.Game version, String iconKey) {
-        write(dir.resolve("instance.cfg"), instanceCfg(name, iconKey, preLaunchCommand()));
+    void create(String name, Lock.Game version, String iconKey, Jvm.Options jvm) {
+        write(dir.resolve("instance.cfg"), instanceCfg(name, iconKey, preLaunchCommand(), jvm));
         Json.write(dir.resolve("mmc-pack.json"), mmcPack(version));
         try {
             Files.createDirectories(game);
@@ -775,9 +779,18 @@ final class PrismInstance {
     }
 
     /** A new instance's instance.cfg, running command before every launch. */
-    private static byte[] instanceCfg(String name, String iconKey, String command) {
+    private static byte[] instanceCfg(String name, String iconKey, String command, Jvm.Options jvm) {
+        // Only for a new instance: Prism keeps these in memory and would write its own over later changes.
+        String javaSettings = "";
+        if (jvm.memory() != null) {
+            javaSettings += "OverrideMemory=true\nMinMemAlloc=" + Math.min(512, jvm.megabytes()) + "\nMaxMemAlloc=" + jvm.megabytes() + "\n";
+        }
+        if (!jvm.args().isEmpty()) {
+            javaSettings += "OverrideJavaArgs=true\nJvmArgs=" + quote(jvm.args().stream()
+                    .map(a -> a.matches(".*[\\s'].*") ? '"' + a + '"' : a).collect(Collectors.joining(" "))) + "\n";
+        }
         return ("[General]\nConfigVersion=1.3\nInstanceType=OneSix\nname=" + quote(name) + "\niconKey=" + quote(iconKey)
-                + "\nOverrideCommands=true\nPreLaunchCommand=" + quote(command) + "\n")
+                + "\nOverrideCommands=true\nPreLaunchCommand=" + quote(command) + "\n" + javaSettings)
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 

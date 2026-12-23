@@ -108,6 +108,10 @@ evoker client options "My Pack"
 
 Asks about every optional entry and [group](Content-Sources#groups) again, and installs or removes files to match.
 
+## Memory and Java flags
+
+A pack can [suggest](evoker-json#jvm) how much memory and which Java flags to use. A new instance starts with them, in Prism's own settings for it (Edit, Settings, Java). From then on they are yours: evoker doesn't change them again. When the pack's suggestion changes, the update window tells you what it is now.
+
 ## Your own files
 
 evoker only touches files it installed. Mods, resource packs and shaders you add to the instance yourself stay, and so do your options, keybinds, worlds and screenshots.

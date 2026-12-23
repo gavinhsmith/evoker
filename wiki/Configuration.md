@@ -5,11 +5,12 @@
 ```sh
 evoker config                      # every setting and its value
 evoker config jvmArgs              # one setting
-evoker config jvmArgs '["-Xmx6G"]' # change it
+evoker config memory 6G            # change it
+evoker config memory default       # back to the default
 evoker config syncOnStart false
 ```
 
-List and true/false settings take JSON (`["-Xmx6G"]`, `false`); the others take the text as typed (`D:\Games\Prism\instances`). Unknown settings and values of the wrong kind are errors.
+List and true/false settings take JSON (`["-XX:+UseZGC"]`, `false`); the others take the text as typed (`D:\Games\Prism\instances`). Unknown settings and values of the wrong kind are errors.
 
 ## Which settings
 
@@ -25,8 +26,11 @@ It depends on where you run it:
 | Key | Default | Meaning |
 |---|---|---|
 | `java` | `java` | Java executable used to run the server. |
-| `jvmArgs` | `[]` | Arguments for that JVM, e.g. `["-Xmx4G"]`. |
+| `memory` | the pack's | The most memory the server may use, e.g. `6G`. |
+| `jvmArgs` | the pack's | Java flags, e.g. `["-XX:+UseZGC"]`. Replaces all of the pack's flags; `[]` uses none. An `-Xmx` or `-Xms` here also replaces the pack's memory. |
 | `syncOnStart` | `true` | `server start` runs `server sync` first. |
+
+A pack can [suggest memory and Java flags](evoker-json#jvm); `evoker server command` shows what the server really runs with.
 
 ## User settings
 

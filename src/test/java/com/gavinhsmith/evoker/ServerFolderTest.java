@@ -348,7 +348,28 @@ class ServerFolderTest {
 
         String out = Output.out(() -> assertEquals(0, run("server", "command")));
 
-        assertEquals("java -Xmx64M \"-Dx=a b\" -jar server.jar nogui", out.trim());
+        String quote = System.getProperty("os.name").startsWith("Windows") ? "\"" : "'";
+        assertEquals("java -Xmx64M " + quote + "-Dx=a b" + quote + " -jar server.jar nogui", out.trim());
+    }
+
+    @Test
+    void thePacksJvmOptionsAreDefaultsTheServersOwnReplace() {
+        paperPack();
+        Manifest.read(pack()).withJvm(new Jvm(null, new Jvm.Options("6G", listOf("-XX:+UseZGC")))).write(pack());
+        assertEquals(0, run("server", "install", pack().toString(), "--accept-eula"));
+        assertEquals("java -Xmx6G -XX:+UseZGC -jar server.jar nogui", command());
+
+        assertEquals(0, run("config", "memory", "4g"));
+        assertEquals("java -Xmx4G -XX:+UseZGC -jar server.jar nogui", command());
+        assertEquals(0, run("config", "jvmArgs", "[]"));
+        assertEquals("java -Xmx4G -jar server.jar nogui", command());
+        assertEquals(0, run("config", "memory", "default"));
+        assertEquals(0, run("config", "jvmArgs", "default"));
+        assertEquals("java -Xmx6G -XX:+UseZGC -jar server.jar nogui", command());
+    }
+
+    private String command() {
+        return Output.out(() -> assertEquals(0, run("server", "command"))).trim();
     }
 
     @Test

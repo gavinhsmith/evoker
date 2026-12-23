@@ -46,6 +46,8 @@ public final class Main {
             + "                         it even if some of its dependencies can't be resolved\n"
             + "  add url:<name> <url> --type <type> [--side <side>] [--optional] [--group <name>]\n"
             + "                         add a file from a URL\n"
+            + "  jvm [client|server] [memory <size> | args <flag>...]\n"
+            + "                         suggest memory and Java flags for running the pack\n"
             + "  remove <name>          remove content and whatever only it needed\n"
             + "  list [--type <type>] [--output=text|json]\n"
             + "                         show the game and content: versions, pins, sides, dependencies\n"
@@ -123,7 +125,9 @@ public final class Main {
         Main main = new Main(dir, apis);
         try {
             List<String> rest = new ArrayList<>();
-            Map<String, String> flags = flags(Arrays.asList(args).subList(1, args.length), rest);
+            Map<String, String> flags = new HashMap<>();
+            if (args[0].equals("jvm")) rest.addAll(Arrays.asList(args).subList(1, args.length)); // Java's flags, not ours
+            else flags = flags(Arrays.asList(args).subList(1, args.length), rest);
             String output = flags.getOrDefault("--output", "text");
             if (!output.equals("text") && !output.equals("json")) throw new EvokerException("--output must be text or json");
             boolean dryRun = flags.containsKey("--dry-run");
@@ -158,6 +162,9 @@ public final class Main {
                     main.upgrade(rest.isEmpty() ? null : rest.get(0), pinned, dryRun, output);
                     break;
                 }
+                case "jvm":
+                    System.out.println(main.jvm(rest));
+                    break;
                 case "zip":
                     main.zip(rest.isEmpty() ? null : rest.get(0));
                     break;
@@ -190,7 +197,7 @@ public final class Main {
                             break;
                         case "command":
                             System.out.println(folder.command().stream()
-                                .map(a -> a.matches(".*\\s.*") ? '"' + a + '"' : a).collect(Collectors.joining(" ")));
+                                    .map(a -> shellQuote(a, System.getProperty("os.name").startsWith("Windows"))).collect(Collectors.joining(" ")));
                             break;
                         default:
                             throw new EvokerException("usage: evoker server install | start | sync | command");
@@ -383,6 +390,37 @@ public final class Main {
                 flags.get("--group"), null);
         change(content -> content.put(key, entry), key::equals);
         log("added " + key);
+    }
+
+    /** jvm [client|server] [memory <size> | args <flag>...]: the pack's suggestions for running the game. */
+    String jvm(List<String> args) {
+        String usage = "usage: evoker jvm [client | server] [memory <size|default> | args <flag...|default>]";
+        Manifest manifest = Manifest.read(dir);
+        if (args.size() == 2 || args.size() > 3 && !args.get(1).equals("args")) throw new EvokerException(usage);
+        if (!args.isEmpty()) {
+            String side = args.get(0);
+            if (!side.equals("client") && !side.equals("server")) throw new EvokerException(usage);
+            if (!manifest.sides().contains(side)) throw new EvokerException("this is a " + manifest.side() + " pack");
+            if (args.size() > 1) {
+                Jvm.Options have = Jvm.of(manifest, side), options;
+                List<String> values = args.get(2).equals("default") ? listOf() : args.subList(2, args.size());
+                if (args.get(1).equals("args")) options = new Jvm.Options(have.memory(), values);
+                else if (args.get(1).equals("memory")) options = new Jvm.Options(values.isEmpty() ? null : values.get(0), have.args());
+                else throw new EvokerException(usage);
+                manifest = manifest.withJvm(new Jvm(side.equals("client") ? options : Jvm.of(manifest, "client"),
+                        side.equals("server") ? options : Jvm.of(manifest, "server")));
+                manifest.write(dir);
+            }
+        }
+        Manifest m = manifest;
+        return (args.isEmpty() ? m.sides() : listOf(args.get(0))).stream()
+                .map(side -> side + ": " + Jvm.of(m, side).describe()).collect(Collectors.joining("\n"));
+    }
+
+    /** arg so that a shell takes it as one word and runs nothing in it: flags may come from a pack. */
+    static String shellQuote(String arg, boolean windows) {
+        if (arg.matches("[\\w@%+=:,./\\\\-]+") && (windows || arg.indexOf('\\') < 0)) return arg;
+        return windows ? '"' + arg + '"' : "'" + arg.replace("'", "'\\''") + "'";
     }
 
     void remove(String ref) {
@@ -709,7 +747,8 @@ public final class Main {
         String key = positional.get(0);
         if (positional.size() > 2) throw new EvokerException("usage: evoker config [setting] [value] [--user]");
         if (positional.size() == 1) return key + " = " + config.get(key);
-        config.set(key, positional.get(1));
+        if (positional.get(1).equals("default")) config.unset(key);
+        else config.set(key, positional.get(1));
         return key + " = " + config.get(key) + "\n" + config.where();
     }
 
