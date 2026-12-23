@@ -28,6 +28,8 @@ Pack commands only change `evoker.json` and `evoker.lock`. They resolve versions
 
 ### Upgrades never fail on content
 
+When Modrinth, Hangar or a loader's API answers that there were too many requests (Modrinth allows 300 a minute), evoker waits as long as it asks and tries again. If it still refuses after three waits, the command stops with an error, without writing `evoker.json` or `evoker.lock`.
+
 `update` and `upgrade` never fail because one entry has no newer (or no compatible) version: that entry keeps its locked version, with a warning. Making sure the pack works is up to you: remove the entry, wait for a release, or pin something else.
 
 `upgrade` does fail if the loader has no build for the new game version: nothing is changed.

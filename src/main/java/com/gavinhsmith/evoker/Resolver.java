@@ -137,6 +137,8 @@ final class Resolver {
                 }
                 try {
                     r = sourceNamed(job.source()).resolve(job.ref(), job.wanted(), exact, manifest.game());
+                } catch (RateLimitedException e) {
+                    throw e; // says nothing about this entry; keeping it would pass for "no newer version"
                 } catch (EvokerException e) {
                     // Nothing compatible (or upstream trouble): keep what is installed and let the user decide.
                     if (lockedKey == null && job.parent() != null && forced.containsKey(job.parent())) {

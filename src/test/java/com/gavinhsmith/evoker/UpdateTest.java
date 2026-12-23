@@ -190,4 +190,22 @@ class UpdateTest {
         assertEquals("sha256:" + FakeServer.hash("SHA-256", "v2".getBytes()),
                 Lock.read(dir).content().get("url:geyser").hash());
     }
+
+    @Test
+    void aRateLimitedUpdateWaitsOrStopsWithoutChangingThePack() throws IOException {
+        betaVersions("1.21.4", "1.0");
+        assertEquals(0, run("add", "beta"));
+        betaVersions("1.21.4", "1.0", "2.0");
+        String lock = Compat.readString(dir.resolve(Lock.FILE));
+        api.limitedHeaders.put("Retry-After", "0");
+
+        api.limited.set(Integer.MAX_VALUE);
+        String err = Output.err(() -> assertEquals(1, run("update")));
+        assertTrue(err.contains("error: 127.0.0.1 is still limiting requests"), err);
+        assertEquals(lock, Compat.readString(dir.resolve(Lock.FILE)));
+
+        api.limited.set(2);
+        assertEquals(0, run("update"));
+        assertEquals("2.0", locked());
+    }
 }

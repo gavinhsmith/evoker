@@ -17,6 +17,9 @@ final class FakeApi implements AutoCloseable {
     final AtomicInteger hits = new AtomicInteger();
     private final HttpServer server;
     private final Map<String, byte[]> routes = new ConcurrentHashMap<>();
+    /** How many of the next requests get HTTP 429, and the headers those answers have. */
+    final AtomicInteger limited = new AtomicInteger();
+    final Map<String, String> limitedHeaders = new ConcurrentHashMap<>();
 
     FakeApi() {
         try {
@@ -26,6 +29,12 @@ final class FakeApi implements AutoCloseable {
         }
         server.createContext("/", exchange -> {
             hits.incrementAndGet();
+            if (limited.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+                limitedHeaders.forEach(exchange.getResponseHeaders()::set);
+                exchange.sendResponseHeaders(429, -1);
+                exchange.close();
+                return;
+            }
             byte[] body = routes.get(exchange.getRequestURI().toString());
             String etag = body == null ? null : "\"" + FakeServer.hash("SHA-256", body) + "\"";
             if (body == null) {

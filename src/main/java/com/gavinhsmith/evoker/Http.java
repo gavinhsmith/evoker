@@ -16,6 +16,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntConsumer;
 
 /** GET JSON and download files, with the User-Agent the upstream APIs ask for. */
 final class Http {
@@ -24,6 +25,33 @@ final class Http {
     /** Zipped packs read in this run (see Pack.Source): zip URL or path → its local file, and its unpacked folder. */
     final Map<String, Pack.Zip> zips = new ConcurrentHashMap<>();
     final Map<String, String> unpacked = new ConcurrentHashMap<>();
+
+    private static final int MAX_WAITS = 3;
+    private static final int MAX_WAIT_SECONDS = 60;
+
+    /** Waits this many seconds when an upstream says there were too many requests; null to fail right away. */
+    private final IntConsumer wait;
+
+    /** For installs and launches, which shouldn't hang on a busy upstream. */
+    Http() {
+        this(null);
+    }
+
+    Http(IntConsumer wait) {
+        this.wait = wait;
+    }
+
+    /** For looking up content, which takes many requests: waits as long as the upstream asks, a few times. */
+    static Http patient() {
+        return new Http(seconds -> {
+            try {
+                Thread.sleep(seconds * 1000L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new EvokerException("interrupted", e);
+            }
+        });
+    }
 
     JsonNode json(String url) {
         JsonNode node = jsonOrNull(url);
@@ -199,11 +227,35 @@ final class Http {
 
     private static final int MAX_REDIRECTS = 5;
 
+    /** request, waiting and trying again while the upstream answers that there were too many (HTTP 429). */
+    private HttpURLConnection send(String url, String etag, byte[] json) {
+        for (int waits = 0; ; waits++) {
+            HttpURLConnection response = request(url, etag, json);
+            if (wait == null || status(response) != 429) return response;
+            String host = response.getURL().getHost();
+            if (waits == MAX_WAITS) {
+                throw new RateLimitedException(host + " is still limiting requests; try again in a few minutes");
+            }
+            int seconds = waitSeconds(response, waits);
+            response.disconnect();
+            Main.warn(host + " is limiting requests; trying again in " + seconds + " seconds");
+            wait.accept(seconds);
+        }
+    }
+
+    /** What Retry-After or (Modrinth) X-Ratelimit-Reset says; without either, longer each time. At most a minute. */
+    private static int waitSeconds(HttpURLConnection response, int waits) {
+        int seconds = response.getHeaderFieldInt("Retry-After", -1);
+        if (seconds < 0) seconds = response.getHeaderFieldInt("X-Ratelimit-Reset", 0);
+        if (seconds <= 0 && response.getHeaderField("Retry-After") == null) seconds = 10 << waits;
+        return Math.max(0, Math.min(seconds, MAX_WAIT_SECONDS));
+    }
+
     /**
      * Sends a GET (with If-None-Match when etag isn't null), or a POST of json when that isn't null. Follows redirects
      * between http and https, which HttpURLConnection doesn't, but never from https down to http.
      */
-    private static HttpURLConnection send(String url, String etag, byte[] json) {
+    private static HttpURLConnection request(String url, String etag, byte[] json) {
         try {
             URL at = new URL(URI.create(url).toASCIIString());
             for (int redirects = 0; ; redirects++) {

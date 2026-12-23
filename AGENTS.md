@@ -40,7 +40,7 @@ evoker is a Java 8 CLI package manager for Minecraft. A pack is `evoker.json` (a
 - `install.sh` / `install.ps1` (repo root): one-command installers; CI runs both against the built jar
 - `Value`: base of the immutable data classes (records, for Java 8); ones read from JSON name their constructor's properties with `@ConstructorProperties`
 - `Compat`: what newer standard libraries have and Java 8's lacks (`listOf`, `mapOf`, `readString`, ...)
-- `Http`: JSON GETs and hashed downloads, following redirects; `Apis`: every upstream base URL; `EvokerException`: user-facing errors
+- `Http`: JSON GETs and hashed downloads, following redirects; `Http.patient()`, for looking up content, waits when rate limited; `Apis`: every upstream base URL; `EvokerException`: user-facing errors
 
 Tests live in `src/test/java/com/gavinhsmith/evoker/`. `FakeApi` serves fixtures over a local HTTP server; `FakeServer` / `FakeInstaller` are built into jars at test time so the real process launching is exercised.
 
@@ -49,7 +49,7 @@ Tests live in `src/test/java/com/gavinhsmith/evoker/`. `FakeApi` serves fixtures
 - Changing the shape of any file evoker writes (`evoker.json`, `evoker.lock`, `.evoker/*.json`, `config.json`) means adding a fixer to `DataFixer.FIXERS` (with a test that the old shape reads), the version to `DataFixer.SINCE`, and a row in `wiki/Formats.md`. Never break an old file silently.
 
 - Pack commands never install anything; they resolve into `evoker.lock` (hashes come from upstream, or a one-off temp download).
-- If something can't be resolved but is locked, keep the locked version and warn (`update` / `upgrade` never fail on content; `upgrade` does fail without a loader build).
+- If something can't be resolved but is locked, keep the locked version and warn (`update` / `upgrade` never fail on content; `upgrade` does fail without a loader build). Except a rate limit that outlasts the waiting (`RateLimitedException`): that stops the command, since nothing was really checked.
 - Resolving goes online only when `evoker.json` asks for something the lock doesn't satisfy.
 - A file whose download no longer matches its locked hash is never installed (warning); `update` is how a URL entry accepts a new file.
 - Never block `server start`: an unreachable pack or a failed download keeps what is installed, with a warning.

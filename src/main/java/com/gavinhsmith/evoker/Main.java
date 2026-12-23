@@ -96,11 +96,12 @@ public final class Main {
 
     Main(Path dir, Apis apis) {
         this.dir = dir;
-        this.server = new Server(http, apis);
-        this.modrinth = new Modrinth(http, apis.modrinth());
+        Http lookups = Http.patient();
+        this.server = new Server(lookups, apis);
+        this.modrinth = new Modrinth(lookups, apis.modrinth());
         this.resolver = new Resolver(mapOf(
                 "modrinth", modrinth,
-                "hangar", new Hangar(http, apis.hangar()),
+                "hangar", new Hangar(lookups, apis.hangar()),
                 "url", new UrlSource()));
     }
 
@@ -936,6 +937,8 @@ public final class Main {
         Server.Resolved resolved;
         try {
             resolved = server.resolve(want);
+        } catch (RateLimitedException e) {
+            throw e;
         } catch (EvokerException e) {
             // Same game: keep what is locked and let the user decide. A new game version needs a loader build.
             if (!sameGame) throw e;
