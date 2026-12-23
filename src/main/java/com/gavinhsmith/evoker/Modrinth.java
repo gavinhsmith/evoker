@@ -8,9 +8,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 
@@ -22,6 +24,8 @@ final class Modrinth implements Source {
     /** Looked up in this run: projects by id and slug, versions by id. */
     private final Map<String, JsonNode> projects = new HashMap<>();
     private final Map<String, JsonNode> versions = new HashMap<>();
+    /** The newest version of a locked mod or plugin, by project id, where that is a release. */
+    private final Map<String, JsonNode> newest = new HashMap<>();
 
     Modrinth(Http http, String base) {
         this.http = http;
@@ -43,6 +47,7 @@ final class Modrinth implements Source {
         try {
             fetchProjects(projectIds);
             fetchVersions(versionIds);
+            fetchNewest(lookups, game);
         } catch (RateLimitedException e) {
             throw e;
         } catch (EvokerException e) {
@@ -59,6 +64,39 @@ final class Modrinth implements Source {
 
     private void fetchVersions(Collection<String> ids) {
         batches("/versions?ids=", ids, versions).forEach(this::remember);
+    }
+
+    /**
+     * The newest versions of the locked mods and plugins that are to be updated, by the hashes of their files. Modrinth
+     * answers with the newest of any kind, so only a release is sure to be what choose would pick; the rest (betas,
+     * and data packs, which a mod is preferred to) are left to choose.
+     */
+    private void fetchNewest(List<Lookup> lookups, Manifest.Game game) {
+        List<String> loaders = loaders(game.loader());
+        Map<String, Lookup> byHash = new TreeMap<>();
+        for (Lookup l : lookups) {
+            Lock.Entry have = l.locked();
+            if (l.exactVersionId() != null || l.wanted().pinned() || have == null || have.hash() == null) continue;
+            if (!have.type().equals(modded(game.loader()) ? "mod" : "plugin") || !have.hash().startsWith("sha512:")
+                    || l.wanted().type() != null && !l.wanted().type().equals(have.type())) continue;
+            byHash.put(have.hash().substring("sha512:".length()), l);
+        }
+        if (loaders.isEmpty()) return;
+        List<String> hashes = new ArrayList<>(byHash.keySet());
+        for (int i = 0; i < hashes.size(); i += BATCH) {
+            Map<String, Object> query = new LinkedHashMap<>();
+            query.put("hashes", hashes.subList(i, Math.min(i + BATCH, hashes.size())));
+            query.put("algorithm", "sha512");
+            query.put("loaders", loaders);
+            query.put("game_versions", listOf(game.version()));
+            http.postJson(api + "/version_files/update", query).properties().forEach(e -> {
+                Lookup l = byHash.get(e.getKey());
+                JsonNode v = e.getValue();
+                if (l != null && v.path("project_id").asText("").equals(l.locked().projectId())
+                        && v.path("version_type").asText("").equals("release") && lists(v, game.version())
+                        && type(v, game.loader(), l.locked().type()) != null) newest.put(l.locked().projectId(), v);
+            });
+        }
     }
 
     private void remember(JsonNode version) {
@@ -211,6 +249,8 @@ final class Modrinth implements Source {
         // A pinned version seen already (the pack's lock or an imported file has it) saves asking for the project's list.
         JsonNode known = wanted.pinned() ? known(projectId, wanted, game) : null;
         if (known != null && lists(known, game.version())) return known;
+        JsonNode release = newest.get(projectId);
+        if (version.equals("latest") && release != null && type(release, game.loader(), wanted.type()) != null) return release;
         String versions = api + "/project/" + projectId + "/version";
         List<JsonNode> compatible = byPreference(
                 http.json(versions + "?game_versions=" + Http.enc("[\"" + game.version() + "\"]")), game.loader(),

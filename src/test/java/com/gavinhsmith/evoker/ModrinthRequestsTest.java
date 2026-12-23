@@ -83,6 +83,21 @@ class ModrinthRequestsTest {
     }
 
     @Test
+    void updatingIt() throws IOException {
+        List<String> newest = new ArrayList<>();
+        for (int i = 0; i < MODS; i++) {
+            if (i < 5) mod(i, "1.0", "2.0", "3.0-beta");
+            else mod(i, "1.0", "2.0");
+            newest.add("\"h" + i + "-1.0\": " + (i < 5 ? version(i, "3.0-beta", 2) : version(i, "2.0", 1)));
+        }
+        api.bytes("/modrinth/v2/version_files/update", ("{" + String.join(",", newest) + "}").getBytes());
+
+        run(15, "update");
+        Lock lock = Lock.read(dir);
+        for (int i = 0; i < MODS; i++) assertEquals("2.0", lock.content().get("modrinth:mod" + i).version(), "mod" + i);
+    }
+
+    @Test
     void updatingItsPinnedVersions() {
         pack("1.0");
         run(10, "update");
