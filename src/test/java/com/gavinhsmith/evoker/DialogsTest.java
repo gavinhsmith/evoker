@@ -65,6 +65,19 @@ class DialogsTest {
     }
 
     @Test
+    void windowsAreScaledByWhatJavaLeavesOut() {
+        assertEquals(2, Look.scale("Linux", "21.0.13", 192 * 1024, 96, 1), "Java doesn't know the desktop's scale");
+        assertEquals(2, Look.scale("Linux", "1.8.0_514", 192 * 1024, 96, 1));
+        assertEquals(1, Look.scale("Linux", "21.0.13", 192 * 1024, 96, 2), "it does with GDK_SCALE");
+        assertEquals(1.25, Look.scale("Linux", "21.0.13", 120 * 1024, 96, 1));
+        assertEquals(1, Look.scale("Linux", "21.0.13", null, 96, 1), "no desktop settings");
+        assertEquals(1, Look.scale("Linux", "21.0.13", -1, 96, 1));
+        assertEquals(1.5, Look.scale("Windows 11", "1.8.0_514", null, 144, 1));
+        assertEquals(1, Look.scale("Windows 11", "21.0.13", null, 144, 1.5), "newer ones scale by themselves");
+        assertEquals(1, Look.scale("Mac OS X", "21.0.13", null, 144, 2));
+    }
+
+    @Test
     void changesAreShownByName() {
         assertEquals("<b>sodium</b> &nbsp;<font color='#4DD9E8'>0.6.12 &rarr; 0.6.13</font>",
                 Dialogs.change("modrinth:sodium: 0.6.12 -> 0.6.13"));

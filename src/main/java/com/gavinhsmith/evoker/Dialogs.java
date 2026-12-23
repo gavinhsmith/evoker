@@ -99,10 +99,10 @@ final class Dialogs {
     }
 
     /** How wide the content of every window is, the space between the things in it, and the space around it. */
-    private static final int CONTENT_WIDTH = 460, GAP = 12, EDGE = 20;
+    private static final int CONTENT_WIDTH = Look.px(460), GAP = Look.px(12), EDGE = Look.px(20);
 
     /** Lists of optional content and a pack's messages scroll when they are higher than this. */
-    private static final int SCROLL_HEIGHT = 300;
+    private static final int SCROLL_HEIGHT = Look.px(300);
 
     /**
      * What is in a window: the pack's icon and name with a status under it, a body (or null), and buttons, the first
@@ -125,7 +125,7 @@ final class Dialogs {
             this.status = Look.label(status, Font.PLAIN, 13, Look.MUTED);
             names.add(Look.label(pack, Font.BOLD, 20, Look.TEXT), BorderLayout.CENTER);
             names.add(this.status, BorderLayout.SOUTH);
-            JPanel header = new JPanel(new BorderLayout(GAP + 2, 0));
+            JPanel header = new JPanel(new BorderLayout(GAP + Look.px(2), 0));
             header.setOpaque(false);
             header.add(new Look.Badge(pack, icon()), BorderLayout.WEST);
             header.add(names, BorderLayout.CENTER);
@@ -140,12 +140,12 @@ final class Dialogs {
                 Look.Button button = new Look.Button(label, index == 0);
                 button.addActionListener(e -> press(index));
                 buttons.add(button);
-                if (index > 0) row.add(Box.createHorizontalStrut(8));
+                if (index > 0) row.add(Box.createHorizontalStrut(Look.px(8)));
                 row.add(button);
             }
             int over = row.getPreferredSize().width - CONTENT_WIDTH; // fonts differ in width
             if (over > 0) {
-                for (Look.Button button : buttons) button.padding = Math.max(8, button.padding - over / buttons.size() - 1);
+                for (Look.Button button : buttons) button.padding = Math.max(Look.px(8), button.padding - over / buttons.size() - 1);
                 row.invalidate();
             }
             add(row, BorderLayout.SOUTH);
@@ -238,7 +238,7 @@ final class Dialogs {
                 rows.add(box);
                 continue;
             }
-            JLabel under = text(Markdown.escape(description), CONTENT_WIDTH - 2 * GAP - 20 - indent, Look.MUTED);
+            JLabel under = text(Markdown.escape(description), CONTENT_WIDTH - 2 * GAP - Look.px(20) - indent, Look.MUTED);
             under.setBorder(BorderFactory.createEmptyBorder(0, indent, 0, 0));
             under.addMouseListener(new MouseAdapter() {
                 @Override
@@ -246,7 +246,7 @@ final class Dialogs {
                     box.doClick(0);
                 }
             });
-            JPanel row = new JPanel(new BorderLayout(0, 2));
+            JPanel row = new JPanel(new BorderLayout(0, Look.px(2)));
             row.setOpaque(false);
             row.add(box, BorderLayout.NORTH);
             row.add(under, BorderLayout.CENTER);
@@ -336,13 +336,13 @@ final class Dialogs {
         pane.setFont(Look.font(Font.PLAIN, 13));
         pane.setForeground(Look.TEXT);
         pane.setBackground(Look.CARD);
-        pane.setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP - 10, GAP)); // the last paragraph has 10 under it
+        pane.setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP - Look.px(10), GAP)); // the last paragraph has 10 under it
         StyleSheet style = ((HTMLDocument) pane.getDocument()).getStyleSheet();
         style.addRule("body { margin: 0 }");
         style.addRule("a { color: #4DD9E8 }");
-        style.addRule("h2, h3, h4 { margin-top: 0; margin-bottom: 6 }");
-        style.addRule("p, ul, ol, pre { margin-top: 0; margin-bottom: 10 }");
-        style.addRule("ul, ol { margin-left: 20 }");
+        style.addRule("h2, h3, h4 { margin-top: 0; margin-bottom: " + Look.px(6) + " }");
+        style.addRule("p, ul, ol, pre { margin-top: 0; margin-bottom: " + Look.px(10) + " }");
+        style.addRule("ul, ol { margin-left: " + Look.px(20) + " }");
         ((DefaultCaret) pane.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE); // stays at the top
         pane.setText(Markdown.html(text));
         pane.addHyperlinkListener(e -> {
@@ -396,7 +396,7 @@ final class Dialogs {
         JPanel card = new JPanel(new BorderLayout());
         card.setBackground(Look.CARD);
         card.setBorder(Look.card(GAP));
-        card.add(text(list, CONTENT_WIDTH - 2 * GAP - 4, Look.TEXT));
+        card.add(text(list, CONTENT_WIDTH - 2 * GAP - 2 * Look.px(2), Look.TEXT));
         JLabel under = text(note, CONTENT_WIDTH, Look.MUTED);
         return new Window(pack, "An update is available", message == null ? column(card, under)
                 : column(markdown(message), Look.label("What changes", Font.BOLD, 14, Look.TEXT), card, under), buttons);
