@@ -268,6 +268,17 @@ final class Dialogs {
         return new Window(pack, "A message from evoker", text(Markdown.escape(text), CONTENT_WIDTH, Look.TEXT), "OK");
     }
 
+    /** The instance's evoker is about to update itself; false to quit (or if closed). */
+    static boolean updateEvoker(String pack, String from, String to) {
+        return onEdt(() -> show(pack, updateEvokerWindow(pack, from, to))) == 0;
+    }
+
+    static Window updateEvokerWindow(String pack, String from, String to) {
+        return new Window(pack, "evoker needs an update", text(change("evoker: " + from + " -> " + to)
+                + "<br><br>evoker keeps this pack up to date. Once it has updated itself, launch the instance again.",
+                CONTENT_WIDTH, Look.TEXT), "Update", "Quit");
+    }
+
     /** What evoker is and does, before it installs a pack for the first time; false to quit (or if closed). */
     static boolean welcome(String pack, String readme) {
         return onEdt(() -> show(pack, welcomeWindow(pack, readme))) == 0;

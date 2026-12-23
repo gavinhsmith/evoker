@@ -69,7 +69,12 @@ The zip holds the instance without its content:
 
 [The first launch](#the-first-launch) downloads the pack, as for an instance made with `evoker install`.
 
-**The instance's evoker updates itself.** At most once a day, before a launch, it checks for a newer evoker release and installs it (checked against the sha256 GitHub publishes), as [`self-update`](Commands#everywhere) does. A failed check is only a warning. When the pack moves to a [newer evoker's format](Formats#a-newer-pack), it updates evoker right away and asks the player to press Launch again. An instance exported from a development build can't update its evoker.
+**The instance's evoker updates itself first.** At most once a day, before it looks at the pack, it checks for a newer evoker release. If there is one, a window says *evoker needs an update*, with both versions:
+
+- **Update** installs it (checked against the sha256 GitHub publishes), as [`self-update`](Commands#everywhere) does, then stops the launch and asks the player to press Launch again, which runs the new evoker.
+- **Quit**, or closing the window, stops the launch. The next one asks again.
+
+Outside Prism, or with no display, it updates without asking. A failed check or download is only a warning, and the launch goes on. When the pack moves to a [newer evoker's format](Formats#a-newer-pack), evoker looks for its update right away. An instance exported from a development build can't update its evoker.
 
 An installed evoker can manage an exported instance too (`evoker client sync "My Pack"`, `evoker client options "My Pack"`). The pre-launch command keeps pointing at the instance's own evoker.
 
