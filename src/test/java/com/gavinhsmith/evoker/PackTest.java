@@ -4,6 +4,8 @@ import com.fasterxml.jackson.dataformat.toml.TomlMapper;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipFile;
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.setOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -74,7 +76,7 @@ class PackTest {
         assertEquals(new Lock.Game("1.21.4", "fabric", "0.19.5"), lock.game());
         assertEquals(new Lock.Server(api.base + "/fabric/v2/versions/loader/1.21.4/0.19.5/1.1.2/server/jar", null),
                 lock.server());
-        assertEquals(List.of(), otherFiles());
+        assertEquals(listOf(), otherFiles());
     }
 
     /** The names in a zip, in order. */
@@ -98,7 +100,7 @@ class PackTest {
         String out = Output.out(() -> assertEquals(0, run("zip")));
 
         Path zip = dir.resolve("My Pack.zip");
-        List<String> pack = List.of("evoker.json", "evoker.lock", "icon.png", "overrides/config/a.toml");
+        List<String> pack = listOf("evoker.json", "evoker.lock", "icon.png", "overrides/config/a.toml");
         assertEquals(pack, entries(zip));
         assertTrue(out.contains("recorded the changed override files"), out);
         assertTrue(Lock.read(dir).overrideFiles().containsKey("overrides/config/a.toml"), "edited without an update");
@@ -144,12 +146,12 @@ class PackTest {
 
         assertTrue(err.contains("leaving out [url:dp]"), err);
         Path mrpack = dir.resolve("My Pack.mrpack");
-        assertEquals(List.of("client-overrides/options.txt", "modrinth.index.json", "overrides/config/a.toml"),
+        assertEquals(listOf("client-overrides/options.txt", "modrinth.index.json", "overrides/config/a.toml"),
                 entries(mrpack));
         Mrpack read = Mrpack.read(mrpack);
         assertEquals("My Pack", read.name());
         assertEquals(new Manifest.Game("1.21.4", "fabric", "0.19.5"), read.game());
-        assertEquals(List.of(
+        assertEquals(listOf(
                 new Mrpack.PackFile("mods/modrinth-BBBB.jar", FakeServer.hash("SHA-512", beta), api.base + "/files/beta-1.jar",
                         "required", "required"),
                 new Mrpack.PackFile("shaderpacks/url-shiny.zip", FakeServer.hash("SHA-512", "shader".getBytes()),
@@ -172,7 +174,7 @@ class PackTest {
         Packwiz packwiz = Packwiz.of(null, "pw", dir);
         Mrpack read = packwiz.read();
         assertEquals(new Manifest.Game("1.21.4", "fabric", "0.19.5"), read.game());
-        assertEquals(List.of(
+        assertEquals(listOf(
                 new Mrpack.PackFile("mods/modrinth-BBBB.jar", FakeServer.hash("SHA-512", beta), api.base + "/files/beta-1.jar",
                         "unknown", "unknown"),
                 new Mrpack.PackFile("shaderpacks/url-shiny.zip", null, api.base + "/dl/shader.zip", "optional", "unsupported")),
@@ -282,15 +284,15 @@ class PackTest {
 
         Output.err(() -> assertEquals(0, run("add", "alpha")));
 
-        assertEquals(Set.of("modrinth:alpha"), Manifest.read(dir).content().keySet());
+        assertEquals(setOf("modrinth:alpha"), Manifest.read(dir).content().keySet());
         Lock lock = Lock.read(dir);
         Lock.Entry alpha = lock.content().get("modrinth:alpha"), beta = lock.content().get("modrinth:beta");
         assertEquals("2.0", alpha.version());
-        assertEquals(List.of("client", "server"), alpha.sides(), "server required, client optional: both");
+        assertEquals(listOf("client", "server"), alpha.sides(), "server required, client optional: both");
         assertEquals("sha512:A512", alpha.hash());
-        assertEquals(List.of("modrinth:alpha"), beta.requiredBy());
-        assertEquals(List.of("client", "server"), beta.sides(), "where alpha needs it");
-        assertEquals(List.of(), otherFiles());
+        assertEquals(listOf("modrinth:alpha"), beta.requiredBy());
+        assertEquals(listOf("client", "server"), beta.sides(), "where alpha needs it");
+        assertEquals(listOf(), otherFiles());
     }
 
     @Test
@@ -302,7 +304,7 @@ class PackTest {
         assertEquals(new Manifest.Content("1.0", null, true, null, null), Manifest.read(dir).content().get("modrinth:beta"));
         Lock.Entry beta = Lock.read(dir).content().get("modrinth:beta");
         assertEquals(Boolean.TRUE, beta.optional());
-        assertEquals(List.of("client", "server"), beta.sides());
+        assertEquals(listOf("client", "server"), beta.sides());
     }
 
     @Test
@@ -341,8 +343,8 @@ class PackTest {
         Lock.Entry e = Lock.read(dir).content().get("url:mypack");
         assertEquals("sha256:" + FakeServer.hash("SHA-256", pack), e.hash());
         assertEquals(FakeServer.hash("SHA-1", pack), e.sha1());
-        assertEquals(List.of("client"), e.sides());
-        assertEquals(List.of(), otherFiles());
+        assertEquals(listOf("client"), e.sides());
+        assertEquals(listOf(), otherFiles());
     }
 
     @Test

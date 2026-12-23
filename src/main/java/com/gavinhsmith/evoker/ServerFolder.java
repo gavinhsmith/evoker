@@ -1,12 +1,15 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.setOf;
+import static com.gavinhsmith.evoker.Compat.mapOf;
+
 import java.beans.ConstructorProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -26,8 +29,8 @@ final class ServerFolder {
 
         @ConstructorProperties({"server", "files", "overrides"})
         Installed(Lock.Server server, List<String> files, Map<String, String> overrides) {
-            files = files == null ? List.of() : Compat.copyOf(files);
-            overrides = overrides == null ? Map.of() : Compat.copyOf(overrides);
+            files = files == null ? listOf() : Compat.copyOf(files);
+            overrides = overrides == null ? mapOf() : Compat.copyOf(overrides);
             this.server = server;
             this.files = files;
             this.overrides = overrides;
@@ -107,14 +110,14 @@ final class ServerFolder {
             return;
         }
         Lock before = serverSide(installedLock());
-        Manifest noPins = pack.manifest().withContent(Map.of());
+        Manifest noPins = pack.manifest().withContent(mapOf());
         if (dryRun) {
-            Main.printChanges(before, serverSide(pack.lock()), noPins, Set.of(), output);
+            Main.printChanges(before, serverSide(pack.lock()), noPins, setOf(), output);
             if (output.equals("text")) Main.log("nothing was changed (--dry-run)");
             return;
         }
         apply(pack);
-        Main.printChanges(before, serverSide(pack.lock()), noPins, Set.of(), "text");
+        Main.printChanges(before, serverSide(pack.lock()), noPins, setOf(), "text");
     }
 
     /**
@@ -150,8 +153,8 @@ final class ServerFolder {
             if (entry.type().equals("resourcepack")) {
                 if (resourcePack == null) {
                     resourcePack = key;
-                    installer.properties(Map.of("resource-pack", entry.url(),
-                            "resource-pack-sha1", Objects.requireNonNullElse(entry.sha1(), "")));
+                    installer.properties(mapOf("resource-pack", entry.url(),
+                            "resource-pack-sha1", Compat.orElse(entry.sha1(), "")));
                 } else {
                     Main.warn("server.properties holds one resource pack; using " + resourcePack + ", not " + key);
                 }

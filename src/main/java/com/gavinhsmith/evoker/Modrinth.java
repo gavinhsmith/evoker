@@ -1,5 +1,8 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.mapOf;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -77,16 +80,16 @@ final class Modrinth implements Source {
         List<String> byType = Manifest.defaultSides(type);
         if (byType != null) return byType;
         boolean c = !client.equals("unsupported"), s = !server.equals("unsupported");
-        if (c && !s) return List.of("client");
-        if (s && !c) return List.of("server");
-        return List.of("client", "server");
+        if (c && !s) return listOf("client");
+        if (s && !c) return listOf("server");
+        return listOf("client", "server");
     }
 
     /** Modrinth versions by the sha512 of one of their files, for the hashes Modrinth knows. */
     Map<String, JsonNode> versionsByHash(List<String> sha512) {
         Map<String, JsonNode> found = new HashMap<>();
         if (sha512.isEmpty()) return found;
-        http.postJson(api + "/version_files", Map.of("hashes", sha512, "algorithm", "sha512"))
+        http.postJson(api + "/version_files", mapOf("hashes", sha512, "algorithm", "sha512"))
                 .properties().forEach(e -> found.put(e.getKey(), e.getValue()));
         return found;
     }
@@ -171,11 +174,11 @@ final class Modrinth implements Source {
         List<JsonNode> sorted = new ArrayList<>();
         versions.forEach(sorted::add);
         sorted.sort(Comparator.comparing((JsonNode v) -> v.path("date_published").asText("")).reversed());
-        for (String type : wantedType != null ? List.of(wantedType) : Manifest.TYPES) {
+        for (String type : wantedType != null ? listOf(wantedType) : Manifest.TYPES) {
             List<JsonNode> group = sorted.stream().filter(v -> types(v, loader).contains(type)).collect(Collectors.toList());
             if (!group.isEmpty()) return group;
         }
-        return List.of();
+        return listOf();
     }
 
     /** What a version is with this loader (the wanted type, if it can be that), or null if unusable. */
@@ -201,23 +204,23 @@ final class Modrinth implements Source {
     static List<String> loaders(String loader) {
         switch (loader) {
             case "fabric":
-                return List.of("fabric");
+                return listOf("fabric");
             case "quilt":
-                return List.of("quilt", "fabric");
+                return listOf("quilt", "fabric");
             case "neoforge":
-                return List.of("neoforge");
+                return listOf("neoforge");
             case "spigot":
-                return List.of("spigot", "bukkit");
+                return listOf("spigot", "bukkit");
             case "paper":
-                return List.of("paper", "spigot", "bukkit");
+                return listOf("paper", "spigot", "bukkit");
             case "purpur":
-                return List.of("purpur", "paper", "spigot", "bukkit");
+                return listOf("purpur", "paper", "spigot", "bukkit");
             default:
-                return List.of();
+                return listOf();
         }
     }
 
     private static boolean modded(String loader) {
-        return List.of("fabric", "quilt", "neoforge").contains(loader);
+        return listOf("fabric", "quilt", "neoforge").contains(loader);
     }
 }

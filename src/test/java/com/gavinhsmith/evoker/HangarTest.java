@@ -1,11 +1,11 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -37,9 +37,9 @@ class HangarTest {
         String err = Output.err(() -> {
             Source.Resolution r = resolve("ViaVersion", "latest", PAPER);
             assertEquals("ViaVersion", r.slug());
-            assertEquals(new Lock.Entry("plugin", List.of("server"), null, "ViaVersion", null, "31", "500", "5.0.3",
+            assertEquals(new Lock.Entry("plugin", listOf("server"), null, "ViaVersion", null, "31", "500", "5.0.3",
                     api.base + "/files/via.jar", "sha256:abc", null, null), r.entry());
-            assertEquals(List.of(new Source.Dependency("12", null, false)), r.dependencies());
+            assertEquals(listOf(new Source.Dependency("12", null, false)), r.dependencies());
         });
         assertTrue(err.contains("ProtocolLib from outside Hangar"), err);
     }

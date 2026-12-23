@@ -97,7 +97,7 @@ class PackServerTest {
             TreeMap<String, String> files = new TreeMap<>();
             try (ZipInputStream zip = new ZipInputStream(new java.io.ByteArrayInputStream(response))) {
                 for (ZipEntry e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
-                    files.put(e.getName(), new String(zip.readAllBytes()));
+                    files.put(e.getName(), new String(Compat.readAllBytes(zip)));
                 }
             }
             assertEquals("evoker", files.get(".evoker/evoker.jar"));

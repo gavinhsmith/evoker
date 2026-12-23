@@ -1,12 +1,14 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Iterator;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -110,8 +112,7 @@ final class Mrpack extends Value {
             try (InputStream in = z.getInputStream(entry)) {
                 index = Json.MAPPER.readTree(in);
             }
-            for (Iterator<? extends ZipEntry> it = z.entries().asIterator(); it.hasNext(); ) {
-                ZipEntry e = it.next();
+            for (ZipEntry e : Collections.list(z.entries())) {
                 if (!e.isDirectory() && e.getName().matches("(client-|server-)?overrides/.*")) overrides++;
             }
         } catch (IOException e) {
@@ -143,8 +144,7 @@ final class Mrpack extends Value {
     /** Copies overrides/, client-overrides/ and server-overrides/ into a pack folder, as they are. */
     static void extractOverrides(Path zip, Path pack) {
         try (ZipFile z = new ZipFile(zip.toFile())) {
-            for (Iterator<? extends ZipEntry> it = z.entries().asIterator(); it.hasNext(); ) {
-                ZipEntry e = it.next();
+            for (ZipEntry e : Collections.list(z.entries())) {
                 if (e.isDirectory() || !e.getName().matches("(client-|server-)?overrides/.*")) continue;
                 Path target = Overrides.inside(pack, e.getName());
                 Files.createDirectories(target.getParent());
@@ -301,7 +301,7 @@ final class Mrpack extends Value {
                 env.put("client", !e.sides().contains("client") ? "unsupported"
                         : Boolean.TRUE.equals(e.optional()) ? "optional" : "required");
                 env.put("server", e.sides().contains("server") ? "required" : "unsupported");
-                files.add(new IndexFile(exported.getValue(), hashes, env, List.of(e.url()), Files.size(f.file())));
+                files.add(new IndexFile(exported.getValue(), hashes, env, listOf(e.url()), Files.size(f.file())));
             } catch (IOException ex) {
                 throw new EvokerException("cannot read " + f.file() + ": " + ex.getMessage(), ex);
             } finally {

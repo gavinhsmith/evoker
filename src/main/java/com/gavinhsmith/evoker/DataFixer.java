@@ -1,5 +1,7 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
@@ -21,14 +23,14 @@ import java.util.function.BiConsumer;
  */
 final class DataFixer {
     /** The files that carry a format: a pack's (also kept in .evoker/), and the state in .evoker/ and config.json. */
-    static final List<String> FILES = List.of(Manifest.FILE, Lock.FILE, "source.json", "installed.json", "options.json",
+    static final List<String> FILES = listOf(Manifest.FILE, Lock.FILE, "source.json", "installed.json", "options.json",
             Pack.ZIP_STATE, PrismInstance.SELF_UPDATE, "config.json");
 
     /**
      * FIXERS.get(n) takes a file (its name, its JSON) from format n to n + 1, in place. Add one, and bump nothing
      * else: FORMAT is their count.
      */
-    private static final List<BiConsumer<String, ObjectNode>> FIXERS = List.of(
+    private static final List<BiConsumer<String, ObjectNode>> FIXERS = listOf(
             // 0.6.0 → 1: the shared format number replaces evoker.lock's lockVersion.
             (name, json) -> {
                 if (!name.equals(Lock.FILE)) return;
@@ -44,7 +46,7 @@ final class DataFixer {
     static final int FORMAT = FIXERS.size();
 
     /** The evoker version that introduced each format: SINCE.get(n) for format n. Add one with every fixer. */
-    static final List<String> SINCE = List.of("0.6.0", "0.7.0", "0.8.0");
+    static final List<String> SINCE = listOf("0.6.0", "0.7.0", "0.8.0");
 
     /** A file from a newer evoker than this one: updating evoker is the fix. */
     static final class NewerFormat extends EvokerException {

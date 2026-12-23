@@ -1,5 +1,7 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,7 +18,7 @@ final class Hangar implements Source {
 
     @Override
     public Resolution resolve(String ref, Manifest.Content wanted, String exactVersionId, Manifest.Game game) {
-        if (!List.of("paper", "purpur").contains(game.loader())) {
+        if (!listOf("paper", "purpur").contains(game.loader())) {
             throw new EvokerException("hangar:" + ref + ": Hangar plugins need paper or purpur, not " + game.loader());
         }
         JsonNode project = http.jsonOrNull(api + "/projects/" + Http.enc(ref));
@@ -59,7 +61,7 @@ final class Hangar implements Source {
             }
         }
 
-        Lock.Entry entry = new Lock.Entry("plugin", List.of("server"), null, project.path("name").asText(null),
+        Lock.Entry entry = new Lock.Entry("plugin", listOf("server"), null, project.path("name").asText(null),
                 project.path("description").asText(null), project.path("id").asText(""), chosen.path("id").asText(""),
                 chosen.path("name").asText(""), url, sha256 == null ? null : "sha256:" + sha256, null, null);
         return new Resolution(slug, entry, chosen.path("createdAt").asText(""), dependencies);

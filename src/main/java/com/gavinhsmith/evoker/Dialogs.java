@@ -1,5 +1,7 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
 import java.awt.GraphicsEnvironment;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
@@ -118,7 +120,7 @@ final class Dialogs {
             panel.add(new JLabel(note));
             JOptionPane pane = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION, null, buttons, buttons[0]);
             show(pane, "evoker: " + pack);
-            return List.of(buttons).indexOf(pane.getValue());
+            return listOf(buttons).indexOf(pane.getValue());
         });
     }
 

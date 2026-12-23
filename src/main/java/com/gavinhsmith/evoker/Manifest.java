@@ -1,5 +1,7 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -16,9 +18,9 @@ import java.util.stream.Collectors;
 /** evoker.json: a pack, as its author describes it. */
 final class Manifest extends Value {
     static final String FILE = "evoker.json";
-    static final List<String> SIDES = List.of("client", "server", "both");
-    static final List<String> LOADERS = List.of("vanilla", "fabric", "quilt", "neoforge", "paper", "purpur", "spigot");
-    static final List<String> TYPES = List.of("mod", "plugin", "datapack", "resourcepack", "shaderpack");
+    static final List<String> SIDES = listOf("client", "server", "both");
+    static final List<String> LOADERS = listOf("vanilla", "fabric", "quilt", "neoforge", "paper", "purpur", "spigot");
+    static final List<String> TYPES = listOf("mod", "plugin", "datapack", "resourcepack", "shaderpack");
 
     private final String name;
     private final String side;
@@ -73,12 +75,12 @@ final class Manifest extends Value {
 
     /** "both" → [client, server]. */
     static List<String> sides(String side) {
-        return side.equals("both") ? List.of("client", "server") : List.of(side);
+        return side.equals("both") ? listOf("client", "server") : listOf(side);
     }
 
     /** The sides in both a and b, client first. */
     static List<String> sides(Collection<String> a, Collection<String> b) {
-        return List.of("client", "server").stream().filter(s -> a.contains(s) && b.contains(s)).collect(Collectors.toList());
+        return listOf("client", "server").stream().filter(s -> a.contains(s) && b.contains(s)).collect(Collectors.toList());
     }
 
     /** Where a type of content runs, or null for mods (which say so themselves). */
@@ -86,10 +88,10 @@ final class Manifest extends Value {
         switch (type) {
             case "plugin":
             case "datapack":
-                return List.of("server");
+                return listOf("server");
             case "resourcepack":
             case "shaderpack":
-                return List.of("client");
+                return listOf("client");
             default:
                 return null;
         }

@@ -1,5 +1,9 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.setOf;
+import static com.gavinhsmith.evoker.Compat.mapOf;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.ByteArrayOutputStream;
@@ -10,6 +14,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Calendar;
+import java.util.GregorianCalendar;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -27,7 +33,7 @@ import java.util.zip.ZipOutputStream;
 
 public final class Main {
     static final String VERSION =
-            Objects.requireNonNullElse(Main.class.getPackage().getImplementationVersion(), "dev");
+            Compat.orElse(Main.class.getPackage().getImplementationVersion(), "dev");
 
     private static final String USAGE = "usage: evoker <command>\n"
             + "\n"
@@ -78,7 +84,7 @@ public final class Main {
             + "  version                print the evoker version\n";
 
     /** Plugin servers: their packs default to server-only, and their clients are vanilla. */
-    static final List<String> PLUGIN_LOADERS = List.of("paper", "purpur", "spigot");
+    static final List<String> PLUGIN_LOADERS = listOf("paper", "purpur", "spigot");
 
     private static final Path TEMP = Paths.get(System.getProperty("java.io.tmpdir"));
 
@@ -92,7 +98,7 @@ public final class Main {
         this.dir = dir;
         this.server = new Server(http, apis);
         this.modrinth = new Modrinth(http, apis.modrinth());
-        this.resolver = new Resolver(Map.of(
+        this.resolver = new Resolver(mapOf(
                 "modrinth", modrinth,
                 "hangar", new Hangar(http, apis.hangar()),
                 "url", new UrlSource()));
@@ -231,8 +237,8 @@ public final class Main {
         }
     }
 
-    private static final Set<String> VALUE_FLAGS = Set.of("--type", "--side", "--output", "--port");
-    private static final Set<String> SWITCHES = Set.of("--git", "--optional", "--pinned", "--keep-pinned",
+    private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port");
+    private static final Set<String> SWITCHES = setOf("--git", "--optional", "--pinned", "--keep-pinned",
             "--accept-eula", "--user", "--dry-run", "--options-txt", "--force");
 
     /** Splits args into positional (added to positional) and flags: --flag value, --flag=value, or a bare switch. */
@@ -343,7 +349,7 @@ public final class Main {
         String key = Manifest.key(ref);
         Manifest.Content entry = new Manifest.Content(version, flags.get("--side"), flags.containsKey("--optional"),
                 flags.get("--type"), null, flags.containsKey("--force"));
-        change(content -> content.put(key, entry), key::equals, Set.of(key));
+        change(content -> content.put(key, entry), key::equals, setOf(key));
         log("added " + key);
     }
 
@@ -383,7 +389,7 @@ public final class Main {
 
     /** Edits evoker.json's content, resolves, and writes both files (nothing, if resolving fails). */
     private void change(Consumer<Map<String, Manifest.Content>> edit, Predicate<String> refresh) {
-        change(edit, refresh, Set.of());
+        change(edit, refresh, setOf());
     }
 
     /** Edits evoker.json's content and locks it; adding names the entries being added. */
@@ -411,7 +417,7 @@ public final class Main {
         if (ref == null) {
             Lock after = lock(manifest, before, key -> true, true);
             if (!dryRun) save(manifest, after, manifest, before);
-            printChanges(before, after, manifest, Set.of(), output);
+            printChanges(before, after, manifest, setOf(), output);
             if (dryRun && output.equals("text")) log("nothing was changed (--dry-run)");
             return;
         }
@@ -424,7 +430,7 @@ public final class Main {
         if (wanted.pinned()) content.put(key, wanted.withVersion(after.content().get(key).version()));
         Manifest updated = manifest.withContent(content);
         if (!dryRun) save(updated, after, manifest, before);
-        printChanges(before, after, updated, Set.of(), output);
+        printChanges(before, after, updated, setOf(), output);
         if (dryRun && output.equals("text")) log("nothing was changed (--dry-run)");
     }
 
@@ -447,7 +453,7 @@ public final class Main {
         Manifest.Game game = manifest.game();
         Manifest target = manifest.withGame(new Manifest.Game(version, game.loader(), "latest")).withContent(content);
         Lock after = lock(target, before, key -> true, true);
-        Set<String> kept = move ? Set.of() : new HashSet<>(pins);
+        Set<String> kept = move ? setOf() : new HashSet<>(pins);
         if (listOnly) {
             printChanges(before, after, manifest, kept, output);
             if (output.equals("text")) log("nothing was changed (--dry-run)");
@@ -491,7 +497,7 @@ public final class Main {
         Lock lock = lockForExport();
         Path zip = output(file, manifest, ".zip");
         TreeMap<String, byte[]> entries = new TreeMap<>();
-        for (String name : List.of(Manifest.FILE, Lock.FILE, "icon.png", "icon.jpg")) {
+        for (String name : listOf(Manifest.FILE, Lock.FILE, "icon.png", "icon.jpg")) {
             if (Files.exists(dir.resolve(name))) entries.put(name, read(dir.resolve(name)));
         }
         lock.overrideFiles().keySet().forEach(path -> entries.put(path, read(Overrides.inside(dir, path))));
@@ -647,7 +653,7 @@ public final class Main {
         try (ZipOutputStream out = new ZipOutputStream(bytes)) {
             for (Map.Entry<String, byte[]> e : entries.entrySet()) {
                 ZipEntry entry = new ZipEntry(e.getKey());
-                entry.setTimeLocal(java.time.LocalDateTime.of(2000, 1, 1, 0, 0));
+                entry.setTime(new GregorianCalendar(2000, Calendar.JANUARY, 1).getTimeInMillis()); // zips hold local time
                 out.putNextEntry(entry);
                 out.write(e.getValue());
             }
@@ -880,7 +886,7 @@ public final class Main {
      * (content keys) and refreshBuild ask for; a different game version or loader refreshes everything.
      */
     Lock lock(Manifest manifest, Lock before, Predicate<String> refresh, boolean refreshBuild) {
-        return lock(manifest, before, refresh, refreshBuild, Set.of());
+        return lock(manifest, before, refresh, refreshBuild, setOf());
     }
 
     /** lock, where adding names the entries being added (see Resolver.resolve). */
@@ -1111,7 +1117,7 @@ public final class Main {
 
     /** The game change and content changes between two locks, one line each, as printChanges shows them. */
     static List<String> changeLines(Lock before, Lock after, Manifest manifest) {
-        return changeLines(gameChange(before, after), changes(before, after, manifest, Set.of()));
+        return changeLines(gameChange(before, after), changes(before, after, manifest, setOf()));
     }
 
     private static List<String> changeLines(GameChange game, List<Change> changes) {
@@ -1255,10 +1261,10 @@ public final class Main {
             Lock.Entry entry = lock.content().get(key);
             Boolean pinned = wanted == null || wanted.url() != null ? null : wanted.pinned();
             Listed row = entry == null
-                    ? new Listed(key, wanted.type(), null, wanted.version(), pinned, null, wanted.isOptional(), List.of())
+                    ? new Listed(key, wanted.type(), null, wanted.version(), pinned, null, wanted.isOptional(), listOf())
                     : new Listed(key, entry.type(), entry.projectId(), entry.version(), pinned, entry.sides(),
                             Boolean.TRUE.equals(entry.optional()),
-                            entry.requiredBy() == null ? List.of() : entry.requiredBy());
+                            entry.requiredBy() == null ? listOf() : entry.requiredBy());
             if (type == null || type.equals(row.type())) rows.add(row);
         }
         if (output.equals("json")) {
@@ -1271,7 +1277,7 @@ public final class Main {
         StringBuilder out = new StringBuilder(manifest.name() + " (" + manifest.side() + "): " + g.loader() + " " + g.version()
                 + (game.build() == null ? "" : " build " + game.build()) + (game.pinned() ? " (pinned)" : "") + "\n");
         int keyWidth = rows.stream().mapToInt(r -> r.key().length()).max().orElse(0);
-        int versionWidth = rows.stream().mapToInt(r -> Objects.requireNonNullElse(r.version(), "-").length()).max().orElse(0);
+        int versionWidth = rows.stream().mapToInt(r -> Compat.orElse(r.version(), "-").length()).max().orElse(0);
         Map<String, List<Listed>> groups = new LinkedHashMap<>();
         for (String t : Manifest.TYPES) groups.put(t + "s", new ArrayList<>());
         groups.put("not locked yet", new ArrayList<>());
@@ -1286,7 +1292,7 @@ public final class Main {
                         : !r.requiredBy().isEmpty() ? "dependency of " + String.join(", ", r.requiredBy())
                         : "url";
                 out.append(String.format("  %-" + keyWidth + "s  %-" + versionWidth + "s  %-6s  %s%s%n",
-                        r.key(), Objects.requireNonNullElse(r.version(), "-"), sides, status,
+                        r.key(), Compat.orElse(r.version(), "-"), sides, status,
                         r.optional() ? ", optional" : ""));
             }
         });

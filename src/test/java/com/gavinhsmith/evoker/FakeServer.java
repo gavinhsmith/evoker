@@ -1,5 +1,7 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.mapOf;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -24,7 +26,7 @@ public class FakeServer {
 
     /** A runnable jar of this class. */
     static byte[] jar() {
-        return jar(FakeServer.class, Map.of());
+        return jar(FakeServer.class, mapOf());
     }
 
     /** A runnable jar with main as entry point, containing the fake classes and the given resources. */
@@ -38,7 +40,7 @@ public class FakeServer {
                 String entry = c.getName().replace('.', '/') + ".class";
                 try (InputStream in = c.getClassLoader().getResourceAsStream(entry)) {
                     jar.putNextEntry(new JarEntry(entry));
-                    in.transferTo(jar);
+                    jar.write(Compat.readAllBytes(in));
                     jar.closeEntry();
                 }
             }

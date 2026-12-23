@@ -1,5 +1,7 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.mapOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -9,7 +11,6 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -52,7 +53,7 @@ class MrpackTest {
 
     @Test
     void readsTheGameAndEveryFileWithItsEnv() throws IOException {
-        Mrpack p = Mrpack.read(pack(dir.resolve("p.mrpack"), String.format(INDEX, "https://x"), Map.of(
+        Mrpack p = Mrpack.read(pack(dir.resolve("p.mrpack"), String.format(INDEX, "https://x"), mapOf(
                 "overrides/config/a.toml", "a", "client-overrides/options.txt", "b", "README.md", "c")));
 
         assertEquals("Test Pack", p.name());
@@ -60,7 +61,7 @@ class MrpackTest {
         assertEquals(5, p.files().size());
         assertEquals(new Mrpack.PackFile("mods/shiny-client.jar", "C512", "https://x/files/client.jar", "optional",
                 "unsupported"), p.files().get(2));
-        assertEquals(List.of("required", "required"), List.of(p.files().get(3).client(), p.files().get(3).server()),
+        assertEquals(listOf("required", "required"), listOf(p.files().get(3).client(), p.files().get(3).server()),
                 "no env means required");
         assertEquals(2, p.overrides());
     }
@@ -69,7 +70,7 @@ class MrpackTest {
     void forgeIsRejected() throws IOException {
         Path zip = pack(dir.resolve("p.mrpack"),
                 "{\"formatVersion\":1,\"game\":\"minecraft\",\"dependencies\":{\"minecraft\":\"1.20.1\",\"forge\":\"47.1.0\"}}",
-                Map.of());
+                mapOf());
         EvokerException e = assertThrows(EvokerException.class, () -> Mrpack.read(zip));
         assertTrue(e.getMessage().contains("Forge"), e.getMessage());
     }

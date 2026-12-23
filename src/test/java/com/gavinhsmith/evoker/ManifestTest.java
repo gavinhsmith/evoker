@@ -1,5 +1,6 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -7,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -32,9 +32,9 @@ class ManifestTest {
         Manifest m = Manifest.read(dir);
 
         assertEquals("My Pack", m.name());
-        assertEquals(List.of("client", "server"), m.sides());
+        assertEquals(listOf("client", "server"), m.sides());
         assertEquals(new Manifest.Game("1.21.1", "fabric", "0.16.5"), m.game());
-        assertEquals(List.of("modrinth:sodium", "modrinth:distant-horizons", "hangar:ViaVersion", "url:geyser"),
+        assertEquals(listOf("modrinth:sodium", "modrinth:distant-horizons", "hangar:ViaVersion", "url:geyser"),
                 Compat.copyOf(m.content().keySet()));
         assertEquals(Manifest.Content.of("latest"), m.content().get("modrinth:sodium"));
         assertTrue(m.content().get("modrinth:distant-horizons").isOptional());
@@ -70,10 +70,10 @@ class ManifestTest {
 
     @Test
     void sides() {
-        assertEquals(List.of("server"), Manifest.sides(List.of("client", "server"), List.of("server")));
-        assertEquals(List.of("client", "server"), Manifest.sides(List.of("server", "client"), List.of("client", "server")));
-        assertEquals(List.of("server"), Manifest.defaultSides("plugin"));
-        assertEquals(List.of("client"), Manifest.defaultSides("shaderpack"));
+        assertEquals(listOf("server"), Manifest.sides(listOf("client", "server"), listOf("server")));
+        assertEquals(listOf("client", "server"), Manifest.sides(listOf("server", "client"), listOf("client", "server")));
+        assertEquals(listOf("server"), Manifest.defaultSides("plugin"));
+        assertEquals(listOf("client"), Manifest.defaultSides("shaderpack"));
         assertEquals(null, Manifest.defaultSides("mod"));
     }
 

@@ -1,7 +1,9 @@
 package com.gavinhsmith.evoker;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.io.File;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -81,12 +83,14 @@ final class SelfUpdate {
         }
         Path pending = jar.resolveSibling(jar.getFileName() + ".new");
         Files.move(update, pending, StandardCopyOption.REPLACE_EXISTING);
-        String script = "Wait-Process -Id " + ProcessHandle.current().pid() + " -ErrorAction SilentlyContinue; "
+        String pid = ManagementFactory.getRuntimeMXBean().getName().split("@")[0]; // "<pid>@<host>"
+        File nowhere = new File("NUL");
+        String script = "Wait-Process -Id " + pid + " -ErrorAction SilentlyContinue; "
                 + "for ($i = 0; $i -lt 60; $i++) { try { Move-Item -LiteralPath " + quote(pending) + " -Destination "
                 + quote(jar) + " -Force -ErrorAction Stop; break } catch { Start-Sleep 1 } }";
         Process p = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
-                "-Command", script).redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+                "-Command", script).redirectOutput(nowhere)
+                .redirectError(nowhere).start();
         p.getOutputStream().close();
         return false;
     }

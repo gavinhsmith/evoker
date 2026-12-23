@@ -1,5 +1,7 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.mapOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -33,10 +35,10 @@ class MainTest {
     @Test
     void flagsTakeSpaceOrEqualsValues() {
         List<String> positional = new ArrayList<>();
-        Map<String, String> flags = Main.flags(List.of("sodium", "--type", "mod", "--side=a=b", "--optional"), positional);
+        Map<String, String> flags = Main.flags(listOf("sodium", "--type", "mod", "--side=a=b", "--optional"), positional);
 
-        assertEquals(List.of("sodium"), positional);
-        assertEquals(Map.of("--type", "mod", "--side", "a=b", "--optional", ""), flags);
+        assertEquals(listOf("sodium"), positional);
+        assertEquals(mapOf("--type", "mod", "--side", "a=b", "--optional", ""), flags);
         assertEquals(1, run("upgrade", "--pinnd"));
         assertEquals(1, run("upgrade", "--pinned=yes"));
         assertEquals(1, run("add", "x", "--type"));

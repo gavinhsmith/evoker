@@ -1,5 +1,6 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.mapOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -104,7 +105,7 @@ class InstallerTest {
         String original = "# hand written\nresource-pack=same\n";
         Compat.writeString(dir.resolve("server.properties"), original);
 
-        installer().properties(Map.of("resource-pack", "same"));
+        installer().properties(mapOf("resource-pack", "same"));
 
         assertEquals(original, Compat.readString(dir.resolve("server.properties")));
     }

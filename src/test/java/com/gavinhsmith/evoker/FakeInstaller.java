@@ -25,7 +25,7 @@ public class FakeInstaller {
         } else {
             String build;
             try (InputStream in = FakeInstaller.class.getResourceAsStream("/neoforge-build.txt")) {
-                build = new String(in.readAllBytes());
+                build = new String(Compat.readAllBytes(in));
             }
             Path libs = Files.createDirectories(Paths.get("libraries/net/neoforged/neoforge/" + build));
             Files.write(Paths.get("neoforge-fake-server.jar"), FakeServer.jar());

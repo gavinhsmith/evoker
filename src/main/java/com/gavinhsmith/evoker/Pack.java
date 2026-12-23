@@ -1,5 +1,7 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import java.beans.ConstructorProperties;
 import java.io.IOException;
@@ -7,8 +9,8 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Collections;
 import java.util.Comparator;
-import java.util.Iterator;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -111,8 +113,7 @@ final class Pack extends Value {
         private static Path unzip(Path zip, Source source) {
             Path root = tempDir();
             try (ZipFile z = new ZipFile(zip.toFile())) {
-                for (Iterator<? extends ZipEntry> it = z.entries().asIterator(); it.hasNext(); ) {
-                    ZipEntry e = it.next();
+                for (ZipEntry e : Collections.list(z.entries())) {
                     if (e.isDirectory()) continue;
                     Path target = Overrides.inside(root, e.getName());
                     Files.createDirectories(target.getParent());
@@ -257,7 +258,7 @@ final class Pack extends Value {
     /** icon.png or icon.jpg next to evoker.json, or null. */
     static Icon icon(Http http, Source source) {
         source = source.local(http);
-        for (String extension : List.of("png", "jpg")) {
+        for (String extension : listOf("png", "jpg")) {
             byte[] data;
             if (source.url() != null) {
                 data = http.bytesOrNull(source.url() + "icon." + extension);

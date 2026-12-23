@@ -1,5 +1,7 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.io.InputStream;
@@ -114,15 +116,15 @@ final class Server {
         List<String> args;
         switch (software) {
             case "quilt":
-                args = List.of("install", "server", version, build, "--download-server", "--install-dir=.");
+                args = listOf("install", "server", version, build, "--download-server", "--install-dir=.");
                 break;
             case "neoforge":
-                args = List.of("--installServer", ".");
+                args = listOf("--installServer", ".");
                 break;
             case "spigot":
                 // BuildTools clones and compiles in its own folder, then writes server.jar into the server folder.
                 cwd = dir.resolve(BUILDTOOLS_DIR);
-                args = List.of("--rev", build, "--compile", "spigot", "--output-dir",
+                args = listOf("--rev", build, "--compile", "spigot", "--output-dir",
                         dir.toAbsolutePath().toString(), "--final-name", "server.jar", "--nogui");
                 break;
             default:
@@ -135,7 +137,7 @@ final class Server {
         try {
             if (Files.exists(stampFile) && Compat.readString(stampFile).equals(stamp)) return;
             Files.createDirectories(cwd);
-            List<String> command = new ArrayList<>(List.of(java, "-jar", dir.resolve(jarName(software)).toAbsolutePath().toString()));
+            List<String> command = new ArrayList<>(listOf(java, "-jar", dir.resolve(jarName(software)).toAbsolutePath().toString()));
             command.addAll(args);
             Main.log("running the " + software + " installer (output also saved to " + INSTALLER_LOG + ")"
                     + (software.equals("spigot") ? "; building spigot takes several minutes" : ""));
@@ -169,7 +171,7 @@ final class Server {
         command.addAll(jvmArgs);
         switch (software) {
             case "quilt":
-                command.addAll(List.of("-jar", "quilt-server-launch.jar"));
+                command.addAll(listOf("-jar", "quilt-server-launch.jar"));
                 break;
             case "neoforge": {
                 // What NeoForge's own run.sh / run.bat do.
@@ -179,10 +181,10 @@ final class Server {
                 break;
             }
             case "spigot":
-                command.addAll(List.of("-jar", "server.jar"));
+                command.addAll(listOf("-jar", "server.jar"));
                 break;
             default:
-                command.addAll(List.of("-jar", jarName(software)));
+                command.addAll(listOf("-jar", jarName(software)));
                 break;
         }
         command.add("nogui");

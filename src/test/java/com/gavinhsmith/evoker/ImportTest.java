@@ -2,6 +2,8 @@ package com.gavinhsmith.evoker;
 
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.mapOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,6 +12,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -53,7 +56,7 @@ class ImportTest {
 
     private Path pack() throws IOException {
         return MrpackTest.pack(dir.resolve("test.mrpack"), String.format(MrpackTest.INDEX, api.base),
-                Map.of("overrides/config/alpha.toml", "configured"));
+                mapOf("overrides/config/alpha.toml", "configured"));
     }
 
     @Test
@@ -79,9 +82,9 @@ class ImportTest {
 
         Lock lock = Lock.read(dir);
         assertEquals("0.19.5", lock.game().build());
-        assertEquals(List.of("client", "server"), lock.content().get("modrinth:alpha").sides(), "the pack's env wins");
-        assertEquals(List.of("modrinth:alpha"), lock.content().get("modrinth:beta").requiredBy(), "dependencies resolve");
-        assertEquals(List.of("client"), lock.content().get("url:pretty").sides());
+        assertEquals(listOf("client", "server"), lock.content().get("modrinth:alpha").sides(), "the pack's env wins");
+        assertEquals(listOf("modrinth:alpha"), lock.content().get("modrinth:beta").requiredBy(), "dependencies resolve");
+        assertEquals(listOf("client"), lock.content().get("url:pretty").sides());
         assertEquals(Boolean.TRUE, lock.content().get("url:shiny-client").optional());
         assertTrue(lock.overrideFiles().containsKey("overrides/config/alpha.toml"));
     }
@@ -99,7 +102,7 @@ class ImportTest {
 
         assertTrue(Manifest.read(dir).content().containsKey("modrinth:alpha"));
         try (Stream<Path> files = Files.list(dir)) {
-            assertEquals(List.of(Manifest.FILE, Lock.FILE, "overrides"),
+            assertEquals(listOf(Manifest.FILE, Lock.FILE, "overrides"),
                     files.map(f -> f.getFileName().toString()).sorted().collect(Collectors.toList()), "nothing else is written");
         }
     }
@@ -107,76 +110,77 @@ class ImportTest {
     /** A packwiz pack: alpha (Modrinth, both sides), an optional client mod from a URL, a CurseForge-only mod, a config. */
     private Map<String, String> packwiz() {
         String config = "renderDistance = 12\n";
-        return Map.of(
-                "pack.toml", "name = \"Wiz Pack\"\n"
-                        + "version = \"2.0.0\"\n"
-                        + "pack-format = \"packwiz:1.1.0\"\n"
-                        + "\n"
-                        + "[index]\n"
-                        + "file = \"index.toml\"\n"
-                        + "hash-format = \"sha256\"\n"
-                        + "hash = \"ignored\"\n"
-                        + "\n"
-                        + "[versions]\n"
-                        + "minecraft = \"1.21.4\"\n"
-                        + "fabric = \"0.19.5\"\n",
-                "index.toml", String.format("hash-format = \"sha256\"\n"
-                        + "\n"
-                        + "[[files]]\n"
-                        + "file = \"config/my mod.toml\"\n"
-                        + "hash = \"%s\"\n"
-                        + "\n"
-                        + "[[files]]\n"
-                        + "file = \"mods/alpha.pw.toml\"\n"
-                        + "hash = \"x\"\n"
-                        + "metafile = true\n"
-                        + "\n"
-                        + "[[files]]\n"
-                        + "file = \"mods/zoom.pw.toml\"\n"
-                        + "hash = \"x\"\n"
-                        + "metafile = true\n"
-                        + "\n"
-                        + "[[files]]\n"
-                        + "file = \"mods/cursed.pw.toml\"\n"
-                        + "hash = \"x\"\n"
-                        + "metafile = true\n", FakeServer.hash("SHA-256", config.getBytes())),
-                "config/my mod.toml", config,
-                "mods/alpha.pw.toml", String.format("name = \"Alpha\"\n"
-                        + "filename = \"alpha-2.jar\"\n"
-                        + "side = \"both\"\n"
-                        + "\n"
-                        + "[download]\n"
-                        + "url = \"%s/files/alpha-2.jar\"\n"
-                        + "hash-format = \"sha512\"\n"
-                        + "hash = \"A512\"\n"
-                        + "\n"
-                        + "[update.modrinth]\n"
-                        + "mod-id = \"AAAA\"\n"
-                        + "version = \"a2\"\n", api.base),
-                "mods/zoom.pw.toml", String.format("name = \"Zoom\"\n"
-                        + "filename = \"zoom.jar\"\n"
-                        + "side = \"client\"\n"
-                        + "\n"
-                        + "[download]\n"
-                        + "url = \"%s/files/client.jar\"\n"
-                        + "hash-format = \"sha1\"\n"
-                        + "hash = \"abc\"\n"
-                        + "\n"
-                        + "[option]\n"
-                        + "optional = true\n"
-                        + "description = \"Zoom in\"\n", api.base),
-                "mods/cursed.pw.toml", "name = \"Cursed\"\n"
-                        + "filename = \"cursed.jar\"\n"
-                        + "side = \"both\"\n"
-                        + "\n"
-                        + "[download]\n"
-                        + "hash-format = \"sha1\"\n"
-                        + "hash = \"abc\"\n"
-                        + "mode = \"metadata:curseforge\"\n"
-                        + "\n"
-                        + "[update.curseforge]\n"
-                        + "file-id = 1\n"
-                        + "project-id = 2\n");
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("pack.toml", "name = \"Wiz Pack\"\n"
+                + "version = \"2.0.0\"\n"
+                + "pack-format = \"packwiz:1.1.0\"\n"
+                + "\n"
+                + "[index]\n"
+                + "file = \"index.toml\"\n"
+                + "hash-format = \"sha256\"\n"
+                + "hash = \"ignored\"\n"
+                + "\n"
+                + "[versions]\n"
+                + "minecraft = \"1.21.4\"\n"
+                + "fabric = \"0.19.5\"\n");
+        files.put("index.toml", String.format("hash-format = \"sha256\"\n"
+                + "\n"
+                + "[[files]]\n"
+                + "file = \"config/my mod.toml\"\n"
+                + "hash = \"%s\"\n"
+                + "\n"
+                + "[[files]]\n"
+                + "file = \"mods/alpha.pw.toml\"\n"
+                + "hash = \"x\"\n"
+                + "metafile = true\n"
+                + "\n"
+                + "[[files]]\n"
+                + "file = \"mods/zoom.pw.toml\"\n"
+                + "hash = \"x\"\n"
+                + "metafile = true\n"
+                + "\n"
+                + "[[files]]\n"
+                + "file = \"mods/cursed.pw.toml\"\n"
+                + "hash = \"x\"\n"
+                + "metafile = true\n", FakeServer.hash("SHA-256", config.getBytes())));
+        files.put("config/my mod.toml", config);
+        files.put("mods/alpha.pw.toml", String.format("name = \"Alpha\"\n"
+                + "filename = \"alpha-2.jar\"\n"
+                + "side = \"both\"\n"
+                + "\n"
+                + "[download]\n"
+                + "url = \"%s/files/alpha-2.jar\"\n"
+                + "hash-format = \"sha512\"\n"
+                + "hash = \"A512\"\n"
+                + "\n"
+                + "[update.modrinth]\n"
+                + "mod-id = \"AAAA\"\n"
+                + "version = \"a2\"\n", api.base));
+        files.put("mods/zoom.pw.toml", String.format("name = \"Zoom\"\n"
+                + "filename = \"zoom.jar\"\n"
+                + "side = \"client\"\n"
+                + "\n"
+                + "[download]\n"
+                + "url = \"%s/files/client.jar\"\n"
+                + "hash-format = \"sha1\"\n"
+                + "hash = \"abc\"\n"
+                + "\n"
+                + "[option]\n"
+                + "optional = true\n"
+                + "description = \"Zoom in\"\n", api.base));
+        files.put("mods/cursed.pw.toml", "name = \"Cursed\"\n"
+                + "filename = \"cursed.jar\"\n"
+                + "side = \"both\"\n"
+                + "\n"
+                + "[download]\n"
+                + "hash-format = \"sha1\"\n"
+                + "hash = \"abc\"\n"
+                + "mode = \"metadata:curseforge\"\n"
+                + "\n"
+                + "[update.curseforge]\n"
+                + "file-id = 1\n"
+                + "project-id = 2\n");
+        return files;
     }
 
     private void checkWizPack(String err) throws IOException {
@@ -185,14 +189,14 @@ class ImportTest {
         assertEquals(new Manifest.Game("1.21.4", "fabric", "0.19.5"), m.game());
         assertEquals(new Manifest.Content("2.0", null, null, "mod", null), m.content().get("modrinth:alpha"),
                 "packwiz's default side says nothing: evoker works it out");
-        assertEquals(List.of("client", "server"), Lock.read(dir).content().get("modrinth:alpha").sides(), "from Modrinth");
+        assertEquals(listOf("client", "server"), Lock.read(dir).content().get("modrinth:alpha").sides(), "from Modrinth");
         assertEquals(new Manifest.Content(null, "client", true, "mod", api.base + "/files/client.jar"),
                 m.content().get("url:zoom"));
         assertEquals(2, m.content().size());
         assertTrue(err.contains("skipping 1 CurseForge files") && err.contains("Cursed"), err);
         assertEquals("renderDistance = 12\n", Compat.readString(dir.resolve("overrides/config/my mod.toml")));
         assertTrue(Lock.read(dir).overrideFiles().containsKey("overrides/config/my mod.toml"));
-        assertEquals(List.of("modrinth:alpha"), Lock.read(dir).content().get("modrinth:beta").requiredBy());
+        assertEquals(listOf("modrinth:alpha"), Lock.read(dir).content().get("modrinth:beta").requiredBy());
     }
 
     @Test
@@ -273,7 +277,7 @@ class ImportTest {
         assertTrue(err.contains("resourcepacks/My Folder Pack"), err);
         assertEquals("configured", Compat.readString(dir.resolve("overrides/config/alpha/alpha.toml")));
         assertEquals(false, Files.exists(dir.resolve("overrides/saves")), "the player's worlds stay theirs");
-        assertEquals(List.of("modrinth:alpha"), Lock.read(dir).content().get("modrinth:beta").requiredBy());
+        assertEquals(listOf("modrinth:alpha"), Lock.read(dir).content().get("modrinth:beta").requiredBy());
     }
 
     @Test

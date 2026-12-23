@@ -1,7 +1,6 @@
 package com.gavinhsmith.evoker;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -240,11 +239,9 @@ final class Http {
     /** The whole body of a response. */
     private static byte[] body(String url, HttpURLConnection response) {
         try (InputStream in = response.getInputStream()) {
-            ByteArrayOutputStream body = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            for (int n; (n = in.read(buf)) > 0; ) body.write(buf, 0, n);
-            checkComplete(response, body.size());
-            return body.toByteArray();
+            byte[] body = Compat.readAllBytes(in);
+            checkComplete(response, body.length);
+            return body;
         } catch (IOException e) {
             throw new EvokerException("request to " + url + " failed: " + e, e);
         }

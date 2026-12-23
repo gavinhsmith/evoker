@@ -1,5 +1,7 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.mapOf;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import java.beans.ConstructorProperties;
 import java.io.IOException;
@@ -58,7 +60,7 @@ final class Lock extends Value {
 
     /** The override files; never null. */
     Map<String, String> overrideFiles() {
-        return overrides == null ? Map.of() : overrides;
+        return overrides == null ? mapOf() : overrides;
     }
 
     static Lock empty() {

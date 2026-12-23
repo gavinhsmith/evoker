@@ -1,11 +1,11 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
 import static com.gavinhsmith.evoker.FakeApi.modrinthVersions;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -40,7 +40,7 @@ class ModrinthTest {
         Source.Resolution r = modrinth.resolve("alpha", LATEST, null, on("fabric"));
 
         assertEquals("alpha", r.slug());
-        assertEquals(new Lock.Entry("mod", List.of("client", "server"), null, null, null, "AAAA", "a2", "2.0",
+        assertEquals(new Lock.Entry("mod", listOf("client", "server"), null, null, null, "AAAA", "a2", "2.0",
                 api.base + "/files/alpha-2.jar", "sha512:S", null, null), r.entry());
     }
 
@@ -49,7 +49,7 @@ class ModrinthTest {
         alpha();
         String err = Output.err(() -> {
             Source.Resolution r = modrinth.resolve("alpha", LATEST, null, on("fabric"));
-            assertEquals(List.of(new Source.Dependency("BBBB", null, false), new Source.Dependency("DDDD", null, true)),
+            assertEquals(listOf(new Source.Dependency("BBBB", null, false), new Source.Dependency("DDDD", null, true)),
                     r.dependencies());
         });
         assertTrue(err.contains("external.jar"), err);
@@ -88,7 +88,7 @@ class ModrinthTest {
         mixed();
         Lock.Entry e = modrinth.resolve("shiny", LATEST, null, on("purpur")).entry();
         assertEquals("plugin", e.type());
-        assertEquals(List.of("server"), e.sides(), "plugins run on the server, whatever the project says");
+        assertEquals(listOf("server"), e.sides(), "plugins run on the server, whatever the project says");
     }
 
     @Test
@@ -97,7 +97,7 @@ class ModrinthTest {
         Lock.Entry e = modrinth.resolve("shiny", LATEST, null, on("fabric")).entry();
         assertEquals("resourcepack", e.type());
         assertEquals("packsha1", e.sha1());
-        assertEquals(List.of("client"), e.sides());
+        assertEquals(listOf("client"), e.sides());
     }
 
     @Test
@@ -117,18 +117,18 @@ class ModrinthTest {
                         + "  \"files\": [{\"url\": \"u\", \"primary\": true, \"hashes\": {\"sha512\": \"0\"}}]}]\n").getBytes());
         Lock.Entry e = modrinth.resolve("shiny", LATEST, null, on("fabric")).entry();
         assertEquals("shaderpack", e.type());
-        assertEquals(List.of("client"), e.sides());
+        assertEquals(listOf("client"), e.sides());
     }
 
     @Test
     void modSides() {
-        assertEquals(List.of("client", "server"), Modrinth.sides("mod", "required", "required"));
-        assertEquals(List.of("client", "server"), Modrinth.sides("mod", "optional", "unknown"));
-        assertEquals(List.of("client", "server"), Modrinth.sides("mod", "required", "optional"));
-        assertEquals(List.of("client", "server"), Modrinth.sides("mod", "optional", "required"), "Create: needed on clients too");
-        assertEquals(List.of("client"), Modrinth.sides("mod", "optional", "unsupported"));
-        assertEquals(List.of("server"), Modrinth.sides("mod", "unsupported", "required"));
-        assertEquals(List.of("server"), Modrinth.sides("datapack", "required", "required"));
+        assertEquals(listOf("client", "server"), Modrinth.sides("mod", "required", "required"));
+        assertEquals(listOf("client", "server"), Modrinth.sides("mod", "optional", "unknown"));
+        assertEquals(listOf("client", "server"), Modrinth.sides("mod", "required", "optional"));
+        assertEquals(listOf("client", "server"), Modrinth.sides("mod", "optional", "required"), "Create: needed on clients too");
+        assertEquals(listOf("client"), Modrinth.sides("mod", "optional", "unsupported"));
+        assertEquals(listOf("server"), Modrinth.sides("mod", "unsupported", "required"));
+        assertEquals(listOf("server"), Modrinth.sides("datapack", "required", "required"));
     }
 
     @Test

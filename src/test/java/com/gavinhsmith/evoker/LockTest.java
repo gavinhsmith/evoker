@@ -1,5 +1,7 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.mapOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -7,8 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -27,8 +27,8 @@ class LockTest {
     void roundTrips() {
         Lock lock = new Lock(new Lock.Game("1.21.4", "paper", "232"),
                 new Lock.Server("https://x/paper.jar", "sha256:abc"),
-                Map.of("modrinth:sodium", new Lock.Entry("mod", List.of("client"), true, "Sodium", "Fast", "AANobbMI",
-                        "Yp8wLY1P", "0.6.0", "https://x/s.jar", "sha512:def", null, List.of("modrinth:other"))));
+                mapOf("modrinth:sodium", new Lock.Entry("mod", listOf("client"), true, "Sodium", "Fast", "AANobbMI",
+                        "Yp8wLY1P", "0.6.0", "https://x/s.jar", "sha512:def", null, listOf("modrinth:other"))));
         lock.write(dir);
 
         assertEquals(lock, Lock.read(dir));
@@ -36,10 +36,10 @@ class LockTest {
 
     @Test
     void entryHelpers() {
-        Lock.Entry e = new Lock.Entry("mod", List.of("client"), null, "T", "D", "p", "v", "1", "u", null, null, null);
+        Lock.Entry e = new Lock.Entry("mod", listOf("client"), null, "T", "D", "p", "v", "1", "u", null, null, null);
         assertNull(e.withOptional(false).title(), "only optional entries keep their title");
         assertEquals("T", e.withOptional(true).title());
-        assertNull(e.withRequiredBy(List.of()).requiredBy());
+        assertNull(e.withRequiredBy(listOf()).requiredBy());
     }
 
     @Test

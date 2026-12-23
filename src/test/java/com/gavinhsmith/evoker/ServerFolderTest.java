@@ -1,14 +1,16 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.mapOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.AfterEach;
@@ -62,7 +64,7 @@ class ServerFolderTest {
         content.put("hangar:ViaVersion", entry("plugin", "server", "31", "5.0.3", api.base + "/files/via.jar", sha256(via)));
         content.put("modrinth:terralith", entry("datapack", "server", "TTTT", "2.5", api.base + "/files/terra.zip", sha256(terra)));
         content.put("modrinth:sodium", entry("mod", "client", "SSSS", "0.6", api.base + "/files/sodium.jar", "sha512:00"));
-        content.put("modrinth:faithful", new Lock.Entry("resourcepack", List.of("client", "server"), null, null, null, "FFFF",
+        content.put("modrinth:faithful", new Lock.Entry("resourcepack", listOf("client", "server"), null, null, null, "FFFF",
                 "f1", "1.0", "https://cdn/faithful.zip", "sha512:00", "packsha1", null));
         writePack("both", "paper", "232", api.base + "/files/server.jar", sha256(jar));
     }
@@ -86,7 +88,7 @@ class ServerFolderTest {
         assertTrue(Compat.readString(dir.resolve("eula.txt")).contains("eula=true"));
         assertTrue(Compat.readString(dir.resolve(".evoker/source.json")).contains("\"path\""));
         assertEquals(Lock.read(pack()), Lock.read(dir.resolve(".evoker")));
-        assertEquals(List.of("plugins/hangar-31.jar", "server.jar", "world/datapacks/modrinth-TTTT.zip"),
+        assertEquals(listOf("plugins/hangar-31.jar", "server.jar", "world/datapacks/modrinth-TTTT.zip"),
                 Json.MAPPER.readValue(dir.resolve(".evoker/installed.json").toFile(), ServerFolder.Installed.class).files());
     }
 
@@ -351,7 +353,7 @@ class ServerFolderTest {
 
     @Test
     void quiltRunsItsInstallerOncePerBuild() throws IOException {
-        byte[] installer = FakeServer.jar(FakeInstaller.class, Map.of());
+        byte[] installer = FakeServer.jar(FakeInstaller.class, mapOf());
         api.bytes("/files/quilt-installer.jar", installer);
         javaForTests();
         writePack("server", "quilt", "0.29.2", api.base + "/files/quilt-installer.jar", sha256(installer));
@@ -372,7 +374,7 @@ class ServerFolderTest {
 
     @Test
     void neoforgeShowsAndLogsItsInstaller() throws IOException {
-        byte[] installer = FakeServer.jar(FakeInstaller.class, Map.of("neoforge-build.txt", "21.4.158".getBytes()));
+        byte[] installer = FakeServer.jar(FakeInstaller.class, mapOf("neoforge-build.txt", "21.4.158".getBytes()));
         api.bytes("/files/neoforge-installer.jar", installer);
         javaForTests();
         writePack("server", "neoforge", "21.4.158", api.base + "/files/neoforge-installer.jar", null);
@@ -381,13 +383,14 @@ class ServerFolderTest {
         assertTrue(out.contains(FakeInstaller.OUTPUT), "installer output is shown: " + out);
         assertTrue(Compat.readString(dir.resolve(Server.INSTALLER_LOG)).contains(FakeInstaller.OUTPUT), "and logged");
 
+        assumeFalse(System.getProperty("java.version").startsWith("1.8"), "Java 8 can't read NeoForge's @argument files");
         assertEquals(FakeServer.EXIT_CODE, run("server", "start"));
         assertEquals("nogui", Compat.readString(dir.resolve(FakeServer.MARKER)));
     }
 
     @Test
     void spigotIsBuiltWithBuildTools() throws IOException {
-        byte[] buildTools = FakeServer.jar(FakeInstaller.class, Map.of());
+        byte[] buildTools = FakeServer.jar(FakeInstaller.class, mapOf());
         api.bytes("/files/BuildTools.jar", buildTools);
         javaForTests();
         writePack("server", "spigot", "4458", api.base + "/files/BuildTools.jar", null);

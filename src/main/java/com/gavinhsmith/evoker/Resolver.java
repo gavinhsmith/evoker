@@ -1,5 +1,8 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.setOf;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -29,7 +32,7 @@ final class Resolver {
      * The result has requiredBy, sides and optional set (see {@link #finish}).
      */
     Map<String, Lock.Entry> resolve(Manifest manifest, Map<String, Lock.Entry> locked, Predicate<String> refresh) {
-        return resolve(manifest, locked, refresh, Set.of());
+        return resolve(manifest, locked, refresh, setOf());
     }
 
     /** An entry still to resolve; parent is the entry that needs it, or null for the pack's own. */
@@ -200,7 +203,7 @@ final class Resolver {
             for (Map.Entry<String, Lock.Entry> e : entries.entrySet()) {
                 if (manifest.content().containsKey(e.getKey()) || e.getValue().requiredBy() == null) continue;
                 Set<String> needed = new TreeSet<>();
-                e.getValue().requiredBy().forEach(by -> needed.addAll(sides.getOrDefault(by, List.of())));
+                e.getValue().requiredBy().forEach(by -> needed.addAll(sides.getOrDefault(by, listOf())));
                 List<String> s = Manifest.sides(needed, e.getValue().sides());
                 if (s.isEmpty()) s = Manifest.sides(needed, needed);
                 if (!s.equals(sides.get(e.getKey()))) {

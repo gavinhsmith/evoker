@@ -1,5 +1,6 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.mapOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -44,8 +45,8 @@ class OverridesTest {
 
         assertEquals(sha("both"), scanned.get("overrides/config/a.toml"));
         assertEquals(3, scanned.size());
-        assertEquals(Map.of("config/a.toml", "server-overrides/config/a.toml"), Overrides.forSide(scanned, "server"));
-        assertEquals(Map.of("config/a.toml", "overrides/config/a.toml", "options.txt", "client-overrides/options.txt"),
+        assertEquals(mapOf("config/a.toml", "server-overrides/config/a.toml"), Overrides.forSide(scanned, "server"));
+        assertEquals(mapOf("config/a.toml", "overrides/config/a.toml", "options.txt", "client-overrides/options.txt"),
                 Overrides.forSide(scanned, "client"));
     }
 
@@ -53,7 +54,7 @@ class OverridesTest {
     void installsMissingFilesAndFollowsThePackUntilAFileIsChanged() throws IOException {
         file(pack, "overrides/a.toml", "v1");
         file(pack, "overrides/b.toml", "v1");
-        Map<String, String> installed = apply(Map.of());
+        Map<String, String> installed = apply(mapOf());
         assertEquals("v1", Compat.readString(root.resolve("a.toml")));
 
         file(root, "b.toml", "mine");
@@ -72,7 +73,7 @@ class OverridesTest {
         file(pack, "overrides/server.properties", "pack");
 
         Map<String, String> installed = new java.util.HashMap<>();
-        String out = Output.out(() -> installed.putAll(apply(Map.of())));
+        String out = Output.out(() -> installed.putAll(apply(mapOf())));
 
         assertEquals("mine", Compat.readString(root.resolve("server.properties")));
         assertFalse(installed.containsKey("server.properties"));
@@ -83,7 +84,7 @@ class OverridesTest {
     void droppedFilesAreDeletedUnlessChanged() throws IOException {
         file(pack, "overrides/a.toml", "v1");
         file(pack, "overrides/b.toml", "v1");
-        Map<String, String> installed = apply(Map.of());
+        Map<String, String> installed = apply(mapOf());
         file(root, "b.toml", "mine");
         Files.delete(pack.resolve("overrides/a.toml"));
         Files.delete(pack.resolve("overrides/b.toml"));

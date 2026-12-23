@@ -1,5 +1,7 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -18,7 +20,7 @@ import java.util.stream.Stream;
  * (which win over overrides/ on their side). Once a player or server owner changes one, it is theirs.
  */
 final class Overrides {
-    static final List<String> FOLDERS = List.of("overrides", "client-overrides", "server-overrides");
+    static final List<String> FOLDERS = listOf("overrides", "client-overrides", "server-overrides");
 
     private Overrides() {}
 
@@ -42,7 +44,7 @@ final class Overrides {
     /** What lands on a side: target path (inside the server or game folder) → pack path. The side's own folder wins. */
     static Map<String, String> forSide(Map<String, String> overrides, String side) {
         TreeMap<String, String> targets = new TreeMap<>();
-        for (String folder : List.of("overrides", side + "-overrides")) {
+        for (String folder : listOf("overrides", side + "-overrides")) {
             overrides.keySet().stream().filter(p -> p.startsWith(folder + "/"))
                     .forEach(p -> targets.put(p.substring(folder.length() + 1), p));
         }

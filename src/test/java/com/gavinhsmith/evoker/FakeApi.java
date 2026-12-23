@@ -59,7 +59,7 @@ final class FakeApi implements AutoCloseable {
         String text;
         try (InputStream in = FakeApi.class.getResourceAsStream("/fixtures/" + fixture)) {
             if (in == null) throw new IllegalArgumentException("no fixture " + fixture);
-            text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            text = new String(Compat.readAllBytes(in), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

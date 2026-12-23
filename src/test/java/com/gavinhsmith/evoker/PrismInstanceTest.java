@@ -3,12 +3,16 @@ package com.gavinhsmith.evoker;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.Collections;
 import java.util.SortedMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.mapOf;
+import static com.gavinhsmith.evoker.Compat.setOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -71,7 +75,7 @@ class PrismInstanceTest {
         api.bytes("/files/" + id, id.getBytes());
         content.put(key, new Lock.Entry(type, Manifest.sides(sides), optional == null ? null : true, optional, null, id,
                 "v1", "1.0", api.base + "/files/" + id, "sha256:" + FakeServer.hash("SHA-256", id.getBytes()), null,
-                requiredBy.length == 0 ? null : List.of(requiredBy)));
+                requiredBy.length == 0 ? null : listOf(requiredBy)));
         if (requiredBy.length == 0) wanted.put(key, Manifest.Content.of("latest"));
     }
 
@@ -250,12 +254,12 @@ class PrismInstanceTest {
         Pack pack = instance.installedPack();
         Path mods = instance("My Pack").resolve("minecraft/mods");
 
-        instance.apply(pack, Set.of("modrinth:iris"));
+        instance.apply(pack, setOf("modrinth:iris"));
         assertEquals("irislib", Compat.readString(mods.resolve("modrinth-irislib.jar")));
-        assertEquals(List.of("modrinth:iris"), instance.options().chosen());
+        assertEquals(listOf("modrinth:iris"), instance.options().chosen());
 
         Compat.writeString(mods.resolve("mine.jar"), "mine");
-        Output.out(() -> instance.apply(pack, Set.of()));
+        Output.out(() -> instance.apply(pack, setOf()));
         assertFalse(Files.exists(mods.resolve("modrinth-iris.jar")));
         assertFalse(Files.exists(mods.resolve("modrinth-irislib.jar")));
         assertEquals("mine", Compat.readString(mods.resolve("mine.jar")), "files you add stay");
@@ -391,7 +395,7 @@ class PrismInstanceTest {
     void newOptionalEntriesAreLeftOutWithoutAConsoleAndEarlierAnswersStay() throws IOException {
         installFabricPack();
         PrismInstance instance = new PrismInstance(instance("My Pack"), new Http());
-        instance.apply(instance.installedPack(), Set.of("modrinth:iris"));
+        instance.apply(instance.installedPack(), setOf("modrinth:iris"));
         entry("modrinth:distant-horizons", "mod", "client", "Distant Horizons");
         writePack("My Pack", "both");
 
@@ -473,7 +477,7 @@ class PrismInstanceTest {
         Main.writeZip(zip, entries);
         Path dir = instance(folder);
         try (ZipFile z = new ZipFile(zip.toFile())) {
-            for (ZipEntry e : java.util.Collections.list(z.entries())) {
+            for (ZipEntry e : Collections.list(z.entries())) {
                 Path target = dir.resolve(e.getName());
                 Files.createDirectories(target.getParent());
                 try (InputStream in = z.getInputStream(e)) {
@@ -589,7 +593,7 @@ class PrismInstanceTest {
             asked.add(changes);
             return PrismInstance.Answer.PLAY;
         })));
-        assertEquals(List.of(List.of("modrinth:entity-culling: added 1.0")), asked);
+        assertEquals(listOf(listOf("modrinth:entity-culling: added 1.0")), asked);
         assertFalse(Files.exists(added), "played the installed version");
         assertTrue(out.contains("offered again on the next launch"), out);
 
@@ -627,7 +631,7 @@ class PrismInstanceTest {
             asked.addAll(changes);
             return PrismInstance.Answer.UPDATE;
         }));
-        assertEquals(List.of("modrinth:distant-horizons: added 1.0", "config files changed"), asked,
+        assertEquals(listOf("modrinth:distant-horizons: added 1.0", "config files changed"), asked,
                 "a new optional entry is offered");
     }
 
@@ -642,7 +646,7 @@ class PrismInstanceTest {
             return PrismInstance.Answer.UPDATE;
         })));
 
-        assertEquals(List.of("game: 1.21.4 build 0.19.5 -> 1.21.5 build 0.20.0"), asked);
+        assertEquals(listOf("game: 1.21.4 build 0.19.5 -> 1.21.5 build 0.20.0"), asked);
     }
 
     // --- an exported instance's evoker.jar updates itself ---
@@ -696,7 +700,7 @@ class PrismInstanceTest {
         Path file = prism.resolve("x.cfg");
         Compat.writeString(file, "[General]\na=1\n[UI]\nb=2\n");
 
-        PrismInstance.setIni(file, Map.of("a", "3", "c", "4"));
+        PrismInstance.setIni(file, mapOf("a", "3", "c", "4"));
 
         assertEquals("[General]\nc=4\na=3\n[UI]\nb=2\n", Compat.readString(file).replace("\r\n", "\n"));
     }
