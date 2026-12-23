@@ -80,7 +80,7 @@ Before every launch, Prism runs `evoker client sync`:
 1. Fetches the pack again from where it was installed from.
 2. **Nothing changed:** a window says that the pack's mods are up to date. It launches the game by itself after 3 seconds, or:
    - **Launch:** right away.
-   - **Optional resources:** choose the pack's [optional content](#optional-content) again. OK installs or removes files to match, then the game launches; Cancel goes back. Only there if the pack has optional content.
+   - **Optional resources:** choose the pack's [optional content](#optional-content) again. **Done** installs or removes files to match, then the game launches; Cancel goes back. Only there if the pack has optional content.
    - **Quit**, or closing the window: the launch stops.
 3. **Something you'd play with changed:** a window lists the changes (the game version, mods, resource and shader packs you have or would get, new optional entries, client configs), with the author's [message](#messages-from-the-pack) if there is a new one, and asks:
    - **Update:** downloads and deletes files to match, then the launch continues with the new content.
