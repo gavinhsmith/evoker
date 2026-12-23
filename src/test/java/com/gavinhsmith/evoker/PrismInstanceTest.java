@@ -680,6 +680,9 @@ class PrismInstanceTest {
         throw new AssertionError("asked about an update: " + changes);
     }
 
+    /** Says yes to a new evoker, and expects no question about the pack. */
+    private final PrismInstance.AskToUpdate updateEvoker = PrismInstanceTest::neverAsked;
+
     private int sync(Path dir, PrismInstance.AskToUpdate ask) {
         return PrismInstance.sync(new Http(), api.base + "/github", dir.toString(), (pack, readme) -> true, ask);
     }
@@ -1013,22 +1016,51 @@ class PrismInstanceTest {
         PrismInstance instance = new PrismInstance(dir, new Http());
         String github = api.base + "/github";
 
-        assertFalse(instance.selfUpdate(new Http(), github, packs.resolve("evoker.jar"), "0.9.0", false),
+        assertFalse(instance.selfUpdate(new Http(), github, packs.resolve("evoker.jar"), "0.9.0", false, updateEvoker),
                 "another evoker is running: not the instance's to update");
         assertEquals("bundled evoker", Compat.readString(jar));
 
-        String out = Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", false)));
-        assertTrue(out.contains("updated evoker 0.9.0 -> 0.10.0"), out);
+        String out = Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", false, updateEvoker)));
+        assertTrue(out.contains("evoker needs an update: 0.9.0 -> 0.10.0"), out);
+        assertTrue(out.contains("evoker was updated to 0.10.0. Press Launch again."), out);
         assertEquals("new evoker", Compat.readString(jar));
 
         Compat.writeString(jar, "bundled evoker");
-        assertFalse(instance.selfUpdate(new Http(), github, jar, "0.9.0", false), "checked today already");
+        assertFalse(instance.selfUpdate(new Http(), github, jar, "0.9.0", false, updateEvoker), "checked today already");
         assertEquals("bundled evoker", Compat.readString(jar));
-        Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", true), "the pack needs it"));
+        Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", true, updateEvoker), "the pack needs it"));
 
         DataFixer.write(dir.resolve(".evoker/self-update.json"), new PrismInstance.SelfUpdateCheck(
                 java.time.Instant.now().minus(java.time.Duration.ofDays(2)).toString()));
-        Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", false), "a day later"));
+        Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", false, updateEvoker), "a day later"));
+    }
+
+    @Test
+    void sayingNoToANewEvokerStopsTheLaunchAndAsksAgain() throws IOException {
+        fabricPack();
+        Path dir = exportAndImport(zipPack(), "Imported"), jar = dir.resolve(".evoker/evoker.jar");
+        api.json("/github" + SelfUpdate.RELEASE, "github-release.json", "tag", "v0.10.0", "digest", "sha256:00");
+        List<String> asked = new java.util.ArrayList<>();
+        PrismInstance.AskToUpdate no = new PrismInstance.AskToUpdate() {
+            @Override
+            public PrismInstance.Answer ask(String pack, String message, List<String> changes, boolean optional) {
+                throw new AssertionError();
+            }
+
+            @Override
+            public boolean updateEvoker(String pack, String from, String to) {
+                asked.add(pack + " " + from + " " + to);
+                return false;
+            }
+        };
+
+        for (int launch = 0; launch < 2; launch++) {
+            Output.out(() -> assertTrue(new PrismInstance(dir, new Http())
+                    .selfUpdate(new Http(), api.base + "/github", jar, "0.9.0", false, no)));
+        }
+
+        assertEquals(listOf("My Pack 0.9.0 0.10.0", "My Pack 0.9.0 0.10.0"), asked);
+        assertEquals("bundled evoker", Compat.readString(jar));
     }
 
     @Test
@@ -1038,7 +1070,7 @@ class PrismInstanceTest {
         Path jar = dir.resolve(".evoker/evoker.jar");
 
         String err = Output.err(() -> assertFalse(new PrismInstance(dir, new Http())
-                .selfUpdate(new Http(), api.base + "/github", jar, "0.9.0", false)));
+                .selfUpdate(new Http(), api.base + "/github", jar, "0.9.0", false, updateEvoker)));
 
         assertTrue(err.contains("cannot update evoker"), err);
         assertEquals("bundled evoker", Compat.readString(jar));

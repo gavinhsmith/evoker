@@ -54,6 +54,7 @@ class DialogsTest {
             String longName = String.join(" ", Collections.nCopies(30, "Pack"));
             int width = Dialogs.messageWindow("P", "short").getPreferredSize().width;
             for (Dialogs.Window window : listOf(Dialogs.upToDateWindow("P", "Launch", "Quit"),
+                    Dialogs.updateEvokerWindow(longName, "0.10.0", "0.11.0"),
                     Dialogs.welcomeWindow(longName, "# Hi\n\n" + longName),
                     Dialogs.updateWindow("P", "hello", Collections.nCopies(20, "modrinth:a: added 1"), "note",
                             "Update", "Optional resources", "Play current", "Exit"),

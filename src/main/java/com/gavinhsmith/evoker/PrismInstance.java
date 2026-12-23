@@ -244,6 +244,11 @@ final class PrismInstance {
                     }
 
                     @Override
+                    public boolean updateEvoker(String pack, String from, String to) {
+                        return !Dialogs.available() || Dialogs.updateEvoker(pack, from, to);
+                    }
+
+                    @Override
                     public Set<String> choose(String pack, List<Dialogs.Choice> choices) {
                         return Dialogs.choose(pack, choices);
                     }
@@ -259,7 +264,7 @@ final class PrismInstance {
     static int sync(Http http, String github, String ref, BiPredicate<String, String> askToInstall, AskToUpdate askToUpdate) {
         PrismInstance instance = find(http, ref);
         instance.hook();
-        boolean evokerUpdated = instance.selfUpdate(http, github, Main.jar(), Main.VERSION, false);
+        if (instance.selfUpdate(http, github, Main.jar(), Main.VERSION, false, askToUpdate)) return 1;
         Pack installed = Files.exists(instance.state.resolve(Lock.FILE)) ? instance.installedPack() : null;
         Pack pack;
         boolean checked = true;
@@ -268,9 +273,7 @@ final class PrismInstance {
         } catch (EvokerException e) {
             // The pack moved to a newer evoker's format: an exported instance updates its evoker.
             if (e instanceof DataFixer.NewerFormat
-                    && (evokerUpdated || instance.selfUpdate(http, github, Main.jar(), Main.VERSION, true))) {
-                return instance.stop("evoker was updated to read the pack's new version. Press Launch again.");
-            }
+                    && instance.selfUpdate(http, github, Main.jar(), Main.VERSION, true, askToUpdate)) return 1;
             if (installed == null) {
                 return instance.stop("cannot download the pack (" + e.getMessage() + "). Check your connection and press"
                         + " Launch again.");
@@ -427,6 +430,11 @@ final class PrismInstance {
             return Answer.PLAY;
         }
 
+        /** There is a newer evoker for the instance: whether to update to it now; if not, the launch stops. */
+        default boolean updateEvoker(String pack, String from, String to) {
+            return true;
+        }
+
         /** After OPTIONS: the keys of the choices to install, or null to go back. */
         default Set<String> choose(String pack, List<Dialogs.Choice> choices) {
             return null;
@@ -461,10 +469,14 @@ final class PrismInstance {
 
     /** Stops this launch with message (also in a window under Prism): returns the exit code that does it. */
     private int stop(String message) {
-        String name = Compat.orElse(readIni(dir.resolve("instance.cfg")).get("name"), dir.getFileName().toString());
         Main.log(message);
-        if (Dialogs.available()) Dialogs.message(name, message);
+        if (Dialogs.available()) Dialogs.message(name(), message);
         return 1;
+    }
+
+    /** What Prism calls the instance. */
+    private String name() {
+        return Compat.orElse(readIni(dir.resolve("instance.cfg")).get("name"), dir.getFileName().toString());
     }
 
     /** The icon of the instance in dir, or null if it is one of Prism's own. */
@@ -494,10 +506,11 @@ final class PrismInstance {
 
     /**
      * Updates the instance's own evoker.jar to the newest release, when that is the evoker running (running, at
-     * version): at most once a day, or now if force (the pack needs a newer evoker). Never fails: a failed update
-     * is a warning. True when a newer evoker.jar was installed.
+     * version): looks at most once a day, or now if force (the pack needs a newer evoker). Never fails: a failed
+     * update is a warning. True when this launch has to stop: evoker was updated, and the next launch runs the new
+     * one, or the player didn't want to update now, and is asked again then.
      */
-    boolean selfUpdate(Http http, String github, Path running, String version, boolean force) {
+    boolean selfUpdate(Http http, String github, Path running, String version, boolean force, AskToUpdate player) {
         Path jar = bundledJar();
         if (jar == null || !sameFile(jar, running)) return false;
         SelfUpdateCheck last = read(SELF_UPDATE, SelfUpdateCheck.class);
@@ -513,7 +526,21 @@ final class PrismInstance {
         // Recorded first, so a failing check also waits a day.
         DataFixer.write(state.resolve(SELF_UPDATE), new SelfUpdateCheck(java.time.Instant.now().toString()));
         try {
-            return SelfUpdate.run(http, github, jar, version, false);
+            boolean[] declined = {false};
+            String[] newest = {null};
+            boolean updated = SelfUpdate.run(http, github, jar, version, latest -> {
+                Main.log("evoker needs an update: " + version + " -> " + latest);
+                newest[0] = latest;
+                declined[0] = !player.updateEvoker(name(), version, latest);
+                if (declined[0]) return null;
+                return Dialogs.available() ? new Dialogs.ProgressWindow(name()) : Terminal.download("evoker " + latest);
+            });
+            if (updated) stop("evoker was updated to " + newest[0] + ". Press Launch again.");
+            if (declined[0]) {
+                Main.log("launch cancelled; the evoker update is offered again on the next launch");
+                Http.deleteQuietly(state.resolve(SELF_UPDATE));
+            }
+            return updated || declined[0];
         } catch (EvokerException e) {
             Main.warn("cannot update evoker (" + e.getMessage() + "); keeping evoker " + version);
             return false;
