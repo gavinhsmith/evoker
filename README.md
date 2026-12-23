@@ -51,12 +51,12 @@ Runs on Windows, Linux and macOS with Java 8 or newer (the servers it runs may n
 
 ```sh
 # Linux / macOS
-curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.sh | bash
 ```
 
 ```powershell
 # Windows (PowerShell)
-irm https://raw.githubusercontent.com/gavinhsmith/evoker/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.ps1 | iex
 ```
 
 This installs the latest release and an `evoker` command. You can also download `evoker.jar` from the [releases](https://github.com/gavinhsmith/evoker/releases/latest) and run `java -jar evoker.jar`. More options: [Getting Started](https://github.com/gavinhsmith/evoker/wiki/Getting-Started).
@@ -144,10 +144,10 @@ java -jar target/evoker.jar    # run the build
 
 On Windows use `mvnw.cmd`. `JAVA_HOME` must point at the JDK folder (not its `bin`).
 
-- Branch from `main`, open a PR; CI must pass on Linux and Windows.
+- Branch from `release`, open a PR; CI must pass on Linux and Windows.
 - Commit messages: `[tag] summary`, e.g. `[modrinth] resolve required dependencies`.
 - New logic needs a unit test; a new API client needs fixtures and an integration test.
-- Docs live in [`wiki/`](wiki/) and are synced to the GitHub Wiki on every push to `main`. Update them with behavior changes.
+- Docs live in [`wiki/`](wiki/) and are synced to the GitHub Wiki on every push to `release`. Update them with behavior changes.
 - Releases: a maintainer pushes a tag (`git tag v0.3.0 && git push origin v0.3.0`) and CI publishes `evoker.jar` to GitHub Releases.
 
 Coding agents: see [AGENTS.md](AGENTS.md).

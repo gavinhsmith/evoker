@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Installs evoker: downloads evoker.jar and an `evoker` launcher into a directory.
 #
-#   curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/main/install.sh | bash
-#   curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/main/install.sh | bash -s -- /opt/evoker
+#   curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.sh | bash -s -- /opt/evoker
 #
 # Directory: first argument, else $EVOKER_DIR, else ~/.evoker
 # Version:   $EVOKER_VERSION (e.g. v0.1.0), else the latest release

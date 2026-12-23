@@ -7,7 +7,7 @@ evoker needs **Java 8 or newer** ([Adoptium](https://adoptium.net) is a good sou
 **Linux / macOS:**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.sh | bash
 ```
 
 This puts `evoker.jar` and an `evoker` launcher in `~/.evoker` and tells you how to add it to your `PATH`. For another folder: `… | bash -s -- /opt/evoker` (or set `EVOKER_DIR`).
@@ -15,7 +15,7 @@ This puts `evoker.jar` and an `evoker` launcher in `~/.evoker` and tells you how
 **Windows (PowerShell):**
 
 ```powershell
-irm https://raw.githubusercontent.com/gavinhsmith/evoker/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.ps1 | iex
 ```
 
 This installs to `%LOCALAPPDATA%\evoker` (or `$env:EVOKER_DIR`) and adds it to your user `PATH`; open a new terminal afterwards. Set `$env:EVOKER_NO_MODIFY_PATH = 1` to leave `PATH` alone.

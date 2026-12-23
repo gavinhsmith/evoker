@@ -1,4 +1,4 @@
-<p align="center"><img src="https://raw.githubusercontent.com/gavinhsmith/evoker/main/.github/logo.svg" alt="evoker" width="480"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/gavinhsmith/evoker/release/.github/logo.svg" alt="evoker" width="480"></p>
 
 evoker is a package manager for Minecraft. A **pack** describes a complete environment: the game version, the loader, and the mods, plugins, data packs, resource packs and shaders. evoker builds that environment on a server, on players' clients, or both, and keeps it up to date.
 
@@ -12,11 +12,11 @@ evoker is a package manager for Minecraft. A **pack** describes a complete envir
 Install (Java 8+ required):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/main/install.sh | bash   # Linux / macOS
+curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.sh | bash   # Linux / macOS
 ```
 
 ```powershell
-irm https://raw.githubusercontent.com/gavinhsmith/evoker/main/install.ps1 | iex           # Windows
+irm https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.ps1 | iex           # Windows
 ```
 
 Make a pack, in an empty folder:

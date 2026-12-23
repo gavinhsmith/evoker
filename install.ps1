@@ -1,6 +1,6 @@
 # Installs evoker on Windows: downloads evoker.jar and an `evoker` launcher, and adds the folder to your user PATH.
 #
-#   irm https://raw.githubusercontent.com/gavinhsmith/evoker/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.ps1 | iex
 #
 # Directory: $env:EVOKER_DIR, else %LOCALAPPDATA%\evoker
 # Version:   $env:EVOKER_VERSION (e.g. v0.1.0), else the latest release
