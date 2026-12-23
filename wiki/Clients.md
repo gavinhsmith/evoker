@@ -58,7 +58,7 @@ The zip holds the instance without its content:
 | `.evoker/evoker.jar` | A copy of the evoker that exported it. |
 | `.evoker/source.json` | The pack URL. |
 
-**The first launch** installs the pack: client content, client overrides, and a window asking about optional entries. If the pack can't be fetched then, the launch stops with a message (there's nothing to play yet); press Launch again once you're online.
+**The first launch** opens a window that says what evoker does, with **Install** and **Quit**. Install downloads the client content and client overrides, after a window asking about optional entries. Quit (or closing the window) stops the launch with nothing installed; the next launch asks again. With no display, evoker installs without asking. If the pack can't be fetched then, the launch stops with a message (there's nothing to play yet); press Launch again once you're online.
 
 **The instance's evoker updates itself.** At most once a day, before a launch, it checks for a newer evoker release and installs it (checked against the sha256 GitHub publishes), as [`self-update`](Commands#everywhere) does. A failed check is only a warning. When the pack moves to a [newer evoker's format](Formats#a-newer-pack), it updates evoker right away and asks the player to press Launch again. An instance exported from a development build can't update its evoker.
 

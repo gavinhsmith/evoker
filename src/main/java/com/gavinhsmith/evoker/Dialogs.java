@@ -102,6 +102,18 @@ final class Dialogs {
         onEdt(() -> show(new JLabel(text), "evoker: " + pack, JOptionPane.DEFAULT_OPTION));
     }
 
+    /** What evoker is and does, before it installs a pack for the first time; false to quit (or if closed). */
+    static boolean welcome(String pack) {
+        return onEdt(() -> buttons(welcomeText(pack), pack, "Install", "Quit")) == 0;
+    }
+
+    static JLabel welcomeText(String pack) {
+        return new JLabel("<html><div style='width:320px'><b>" + html(pack) + "</b> is kept up to date by evoker."
+                + "<br><br>evoker will now download the pack's mods, resource packs, shaders and configs."
+                + "<br><br>Before later launches it checks for a new version of the pack, and asks you before updating."
+                + " Your worlds, and files you add yourself, are left alone.</div></html>");
+    }
+
     /** Changes shown when a pack has an update; more than this are counted. */
     private static final int SHOWN = 15;
 
@@ -123,10 +135,15 @@ final class Dialogs {
             panel.add(label);
             panel.add(Box.createVerticalStrut(10));
             panel.add(new JLabel(note));
-            JOptionPane pane = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION, null, buttons, buttons[0]);
-            show(pane, "evoker: " + pack);
-            return listOf(buttons).indexOf(pane.getValue());
+            return buttons(panel, pack, buttons);
         });
+    }
+
+    /** content with buttons (the first is the default); returns the index of the one pressed, -1 if closed. */
+    private static int buttons(Object content, String pack, String... buttons) {
+        JOptionPane pane = new JOptionPane(content, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION, null, buttons, buttons[0]);
+        show(pane, "evoker: " + pack);
+        return listOf(buttons).indexOf(pane.getValue());
     }
 
     /**

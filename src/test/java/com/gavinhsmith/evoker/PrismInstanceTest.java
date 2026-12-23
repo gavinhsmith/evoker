@@ -607,7 +607,26 @@ class PrismInstanceTest {
     }
 
     private int sync(Path dir, java.util.function.BiFunction<String, List<String>, PrismInstance.Answer> ask) {
-        return PrismInstance.sync(new Http(), api.base + "/github", dir.toString(), ask);
+        return PrismInstance.sync(new Http(), api.base + "/github", dir.toString(), pack -> true, ask);
+    }
+
+    @Test
+    void theFirstLaunchAsksUntilThePackIsInstalled() throws IOException {
+        fabricPack();
+        Path dir = exportAndImport(zipPack(), "Imported");
+        List<String> asked = new java.util.ArrayList<>();
+
+        String out = Output.out(() -> assertEquals(1, PrismInstance.sync(new Http(), api.base + "/github", dir.toString(),
+                pack -> !asked.add(pack), PrismInstanceTest::neverAsked), "quit: the launch stops"));
+
+        assertTrue(out.contains("nothing was installed"), out);
+        assertFalse(Files.exists(dir.resolve("minecraft/mods")));
+        for (int launch = 0; launch < 2; launch++) {
+            Output.out(() -> assertEquals(0, PrismInstance.sync(new Http(), api.base + "/github", dir.toString(),
+                    asked::add, PrismInstanceTest::neverAsked)));
+        }
+        assertEquals(listOf("My Pack", "My Pack"), asked, "again after quitting, not once it is installed");
+        assertTrue(Files.exists(dir.resolve("minecraft/mods/modrinth-sodium.jar")));
     }
 
     @Test
