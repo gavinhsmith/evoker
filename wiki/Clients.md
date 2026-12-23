@@ -58,7 +58,7 @@ The zip holds the instance without its content:
 | `.evoker/evoker.jar` | A copy of the evoker that exported it. |
 | `.evoker/source.json` | The pack URL. |
 
-**The first launch** installs the pack: client content, client overrides, and a window asking about optional entries. If the pack can't be fetched then, the launch stops with a message (there's nothing to play yet); press Launch again once you're online.
+**The first launch** opens a window that says what evoker does, with **Install** and **Quit**. Install downloads the client content and client overrides, after a window asking about optional entries. Quit (or closing the window) stops the launch with nothing installed; the next launch asks again. With no display, evoker installs without asking. If the pack can't be fetched then, the launch stops with a message (there's nothing to play yet); press Launch again once you're online.
 
 **The instance's evoker updates itself.** At most once a day, before a launch, it checks for a newer evoker release and installs it (checked against the sha256 GitHub publishes), as [`self-update`](Commands#everywhere) does. A failed check is only a warning. When the pack moves to a [newer evoker's format](Formats#a-newer-pack), it updates evoker right away and asks the player to press Launch again. An instance exported from a development build can't update its evoker.
 
@@ -80,6 +80,8 @@ Before every launch, Prism runs `evoker client sync`:
 5. **The game version or loader changed:** after you choose Update, evoker updates the instance, then **stops the launch** (by exiting with an error, which Prism treats as "don't launch") and shows a message, e.g. *"My Pack was updated to Minecraft 1.21.5. Press Launch again."* Prism reads the instance's versions before it runs the pre-launch command, so the new ones only take effect on the next launch.
 
 Prism saves its own copy of `mmc-pack.json` about five seconds after loading it, which would undo the change. So when the versions change, evoker keeps the launch waiting about seven seconds and redoes the change if Prism saved over it. Every update also compares the instance's versions with the pack, not only what changed upstream, so anything that slips through is corrected on the next launch.
+
+**While files download**, a window shows two bars: the whole pack (file 41 of 128) and the file being downloaded, by name and size. It opens only when something has to be downloaded.
 
 **Launching is never blocked by updates:** if the pack can't be fetched (offline, the URL is gone) or a file can't be downloaded, evoker warns and the game launches with what's installed. A file that doesn't match its locked hash is never installed.
 

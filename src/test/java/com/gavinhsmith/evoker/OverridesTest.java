@@ -31,7 +31,7 @@ class OverridesTest {
 
     private Map<String, String> apply(Map<String, String> before) {
         return Overrides.apply(root, "server", Overrides.scan(pack), before,
-                Pack.Source.of(null, pack.toString()), new Http());
+                Pack.Source.of(null, pack.toString()), new Http(), Progress.NONE);
     }
 
     @Test

@@ -486,6 +486,42 @@ class PrismInstanceTest {
     }
 
     @Test
+    void installingReportsProgressForEveryFileAndNamesTheDownloads() throws IOException {
+        Files.createDirectories(pack().resolve("client-overrides"));
+        Compat.writeString(pack().resolve("client-overrides/options.txt"), "renderDistance:12");
+        installFabricPack();
+        PrismInstance instance = new PrismInstance(instance("My Pack"), new Http());
+        Files.delete(instance("My Pack").resolve("minecraft/mods/modrinth-sodium.jar"));
+        List<String> heard = new java.util.ArrayList<>();
+        Progress progress = new Progress() {
+            @Override
+            public void total(int files) {
+                heard.add("total " + files);
+            }
+
+            @Override
+            public void next() {
+                heard.add("next");
+            }
+
+            @Override
+            public void file(String name) {
+                heard.add(name);
+            }
+
+            @Override
+            public void bytes(long read, long length) {
+                heard.add(read + "/" + length);
+            }
+        };
+
+        Output.out(() -> instance.apply(instance.installedPack(), setOf(), progress));
+
+        // bsl, faithful, sodium, options.txt
+        assertEquals(listOf("total 4", "next", "next", "next", "modrinth:sodium 1.0", "6/6", "next"), heard);
+    }
+
+    @Test
     void anEntryThatBecomesOptionalStaysInstalled() throws IOException {
         installFabricPack();
         entry("modrinth:sodium", "mod", "client", "Sodium");
@@ -571,7 +607,26 @@ class PrismInstanceTest {
     }
 
     private int sync(Path dir, java.util.function.BiFunction<String, List<String>, PrismInstance.Answer> ask) {
-        return PrismInstance.sync(new Http(), api.base + "/github", dir.toString(), ask);
+        return PrismInstance.sync(new Http(), api.base + "/github", dir.toString(), pack -> true, ask);
+    }
+
+    @Test
+    void theFirstLaunchAsksUntilThePackIsInstalled() throws IOException {
+        fabricPack();
+        Path dir = exportAndImport(zipPack(), "Imported");
+        List<String> asked = new java.util.ArrayList<>();
+
+        String out = Output.out(() -> assertEquals(1, PrismInstance.sync(new Http(), api.base + "/github", dir.toString(),
+                pack -> !asked.add(pack), PrismInstanceTest::neverAsked), "quit: the launch stops"));
+
+        assertTrue(out.contains("nothing was installed"), out);
+        assertFalse(Files.exists(dir.resolve("minecraft/mods")));
+        for (int launch = 0; launch < 2; launch++) {
+            Output.out(() -> assertEquals(0, PrismInstance.sync(new Http(), api.base + "/github", dir.toString(),
+                    asked::add, PrismInstanceTest::neverAsked)));
+        }
+        assertEquals(listOf("My Pack", "My Pack"), asked, "again after quitting, not once it is installed");
+        assertTrue(Files.exists(dir.resolve("minecraft/mods/modrinth-sodium.jar")));
     }
 
     @Test

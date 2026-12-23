@@ -27,6 +27,7 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.BiFunction;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -231,15 +232,17 @@ final class PrismInstance {
      * file can't be downloaded, what is installed stays.
      */
     static int sync(Http http, String github, String ref) {
-        return sync(http, github, ref, PrismInstance::askToUpdate);
+        return sync(http, github, ref, pack -> !Dialogs.available() || Dialogs.welcome(pack), PrismInstance::askToUpdate);
     }
 
     /**
      * sync, with askToUpdate (pack name, changes) deciding what happens when the pack changed: update, play the
      * installed version, or stop the launch. An instance that has nothing installed yet (an exported one, on its
-     * first launch) installs the pack without asking, and stops the launch if the pack can't be fetched.
+     * first launch) asks askToInstall (pack name) instead, false stopping the launch, which also stops if the pack
+     * can't be fetched.
      */
-    static int sync(Http http, String github, String ref, BiFunction<String, List<String>, Answer> askToUpdate) {
+    static int sync(Http http, String github, String ref, Predicate<String> askToInstall,
+                    BiFunction<String, List<String>, Answer> askToUpdate) {
         PrismInstance instance = find(http, ref);
         instance.hook();
         boolean evokerUpdated = instance.selfUpdate(http, github, Main.jar(), Main.VERSION, false);
@@ -261,6 +264,10 @@ final class PrismInstance {
             pack = installed;
         }
         boolean fresh = installed == null;
+        if (fresh && !askToInstall.test(pack.manifest().name())) {
+            Main.log("launch cancelled; nothing was installed, and the next launch asks again");
+            return 1;
+        }
         if (fresh) installed = new Pack(pack.manifest().withContent(mapOf()), Lock.empty());
         // Earlier answers stay; optional entries that are new in this version of the pack are asked about.
         Set<String> known = new TreeSet<>();
@@ -936,11 +943,20 @@ final class PrismInstance {
      * installed needs them), deletes files evoker installed that are no longer wanted, and records it all.
      */
     void apply(Pack pack, Set<String> chosen) {
+        try (Progress progress = Dialogs.available() ? new Dialogs.ProgressWindow(pack.manifest().name()) : Progress.NONE) {
+            apply(pack, chosen, progress);
+        }
+    }
+
+    void apply(Pack pack, Set<String> chosen, Progress progress) {
         Lock lock = pack.lock();
         Installed before = read("installed.json", Installed.class);
-        Installer installer = new Installer(game, http);
+        Installer installer = new Installer(game, http, progress);
         Set<String> files = new TreeSet<>();
-        for (String key : wanted(lock, pack.manifest().content().keySet(), chosen)) {
+        Set<String> wanted = wanted(lock, pack.manifest().content().keySet(), chosen);
+        progress.total(wanted.size() + Overrides.forSide(lock.overrideFiles(), "client").size());
+        for (String key : wanted) {
+            progress.next();
             Lock.Entry entry = lock.content().get(key);
             Path path = path(key, entry);
             if (path == null) continue;
@@ -957,7 +973,7 @@ final class PrismInstance {
             }
         }
         Map<String, String> overrides = Overrides.apply(game, "client", lock.overrideFiles(),
-                before == null ? mapOf() : before.overrides(), source(), http);
+                before == null ? mapOf() : before.overrides(), source(), http, progress);
         DataFixer.write(state.resolve("installed.json"), new Installed(Compat.copyOf(files), overrides));
         DataFixer.write(state.resolve("options.json"), new Options(Compat.copyOf(chosen)));
         pack.manifest().write(state);
