@@ -5,6 +5,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Map;
@@ -95,7 +96,7 @@ final class Overrides {
                 installer.fetch(packPath, source.url() + encode(packPath), file, hash);
                 return Files.exists(file) && hash.equals(Http.hash(file, "SHA-256"));
             }
-            Path from = inside(Path.of(source.path()), packPath);
+            Path from = inside(Paths.get(source.path()), packPath);
             if (!hash.equals(Http.hash(from, "SHA-256"))) {
                 Main.warn(packPath + " changed since the pack's " + Lock.FILE + " was written; not installing it");
                 return false;

@@ -106,7 +106,7 @@ final class Installer {
     boolean eulaAccepted() {
         Path file = dir.resolve("eula.txt");
         try {
-            return Files.exists(file) && Files.readString(file).contains("eula=true");
+            return Files.exists(file) && Compat.readString(file).contains("eula=true");
         } catch (IOException e) {
             throw new EvokerException("cannot read " + file + ": " + e.getMessage(), e);
         }
@@ -115,7 +115,7 @@ final class Installer {
     void acceptEula() {
         Path file = dir.resolve("eula.txt");
         try {
-            Files.writeString(file, "# Accepted with evoker server install (https://aka.ms/MinecraftEULA)\n"
+            Compat.writeString(file, "# Accepted with evoker server install (https://aka.ms/MinecraftEULA)\n"
                     + "# evoker only writes this file. You, the server owner, remain responsible for following the\n"
                     + "# Minecraft EULA and the Minecraft Usage Guidelines (https://www.minecraft.net/en-us/usage-guidelines).\n"
                     + "eula=true\n");

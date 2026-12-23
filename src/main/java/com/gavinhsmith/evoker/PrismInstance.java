@@ -9,7 +9,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -66,8 +68,8 @@ final class PrismInstance {
 
         @ConstructorProperties({"files", "overrides"})
         Installed(List<String> files, Map<String, String> overrides) {
-            files = files == null ? List.of() : List.copyOf(files);
-            overrides = overrides == null ? Map.of() : Map.copyOf(overrides);
+            files = files == null ? List.of() : Compat.copyOf(files);
+            overrides = overrides == null ? Map.of() : Compat.copyOf(overrides);
             this.files = files;
             this.overrides = overrides;
         }
@@ -92,7 +94,7 @@ final class PrismInstance {
 
         @ConstructorProperties({"chosen"})
         Options(List<String> chosen) {
-            chosen = chosen == null ? List.of() : List.copyOf(chosen);
+            chosen = chosen == null ? List.of() : Compat.copyOf(chosen);
             this.chosen = chosen;
         }
 
@@ -153,7 +155,7 @@ final class PrismInstance {
     static Folders folders() {
         String configured = Config.user().string("instanceDir");
         if (!configured.isEmpty()) {
-            Path instances = Path.of(configured).toAbsolutePath();
+            Path instances = Paths.get(configured).toAbsolutePath();
             if (!Files.isDirectory(instances)) {
                 throw new EvokerException("instanceDir " + instances + " doesn't exist; change it with evoker config instanceDir <path>");
             }
@@ -178,12 +180,12 @@ final class PrismInstance {
         String home = System.getProperty("user.home"), os = System.getProperty("os.name");
         if (os.startsWith("Windows")) {
             String appData = System.getenv("APPDATA");
-            return List.of((appData != null ? Path.of(appData) : Path.of(home, "AppData", "Roaming")).resolve("PrismLauncher"));
+            return List.of((appData != null ? Paths.get(appData) : Paths.get(home, "AppData", "Roaming")).resolve("PrismLauncher"));
         }
-        if (os.startsWith("Mac")) return List.of(Path.of(home, "Library", "Application Support", "PrismLauncher"));
+        if (os.startsWith("Mac")) return List.of(Paths.get(home, "Library", "Application Support", "PrismLauncher"));
         String xdg = System.getenv("XDG_DATA_HOME");
-        return List.of((xdg != null && !xdg.isEmpty() ? Path.of(xdg) : Path.of(home, ".local", "share")).resolve("PrismLauncher"),
-                Path.of(home, ".var", "app", "org.prismlauncher.PrismLauncher", "data", "PrismLauncher"));
+        return List.of((xdg != null && !xdg.isEmpty() ? Paths.get(xdg) : Paths.get(home, ".local", "share")).resolve("PrismLauncher"),
+                Paths.get(home, ".var", "app", "org.prismlauncher.PrismLauncher", "data", "PrismLauncher"));
     }
 
     /** install <pack>: the pack as a new instance, then the optional questions. */
@@ -423,7 +425,7 @@ final class PrismInstance {
             throw new EvokerException("export prism puts a copy of evoker.jar in the instance, but evoker isn't running"
                     + " from a jar (" + jar + "); download a release from " + SelfUpdate.DOWNLOAD);
         }
-        TreeMap<String,byte[]> entries = new TreeMap<>();
+        TreeMap<String, byte[]> entries = new TreeMap<>();
         String iconKey = "default";
         if (icon != null) {
             iconKey = "evoker-" + folderName(manifest.name());
@@ -561,7 +563,7 @@ final class PrismInstance {
             return null;
         }
         String label = (Objects.requireNonNullElse(cfg.get("ManagedPackName"), cfg.get("ManagedPackID")) + " "
-                + Objects.requireNonNullElse(cfg.get("ManagedPackVersionName"), "")).strip();
+                + Objects.requireNonNullElse(cfg.get("ManagedPackVersionName"), "")).trim();
         return new ModrinthPack(cfg.get("ManagedPackID"), cfg.get("ManagedPackVersionID"), label);
     }
 
@@ -612,7 +614,7 @@ final class PrismInstance {
         try (Stream<Path> list = Files.list(index)) {
             for (Path f : list.filter(p -> p.toString().endsWith(".pw.toml")).sorted().collect(Collectors.toList())) {
                 try {
-                    JsonNode meta = Packwiz.TOML.readTree(Files.readString(f));
+                    JsonNode meta = Packwiz.TOML.readTree(Compat.readString(f));
                     byName.put(meta.path("filename").asText(""), meta);
                 } catch (JsonProcessingException e) {
                     Main.warn("ignoring " + f.getFileName() + ", which isn't valid TOML: " + Json.message(e));
@@ -688,12 +690,12 @@ final class PrismInstance {
         PrismInstance instance = find(http, ref);
         if (System.console() == null) throw new EvokerException("choosing optional content needs a console to ask in");
         Pack pack = instance.installedPack();
-        instance.apply(pack, instance.ask(pack, Set.copyOf(instance.options().chosen()), Set.of()));
+        instance.apply(pack, instance.ask(pack, new HashSet<>(instance.options().chosen()), Set.of()));
     }
 
     /** A pack's instance: by its folder, or by name in Prism's instance folder. */
     static PrismInstance find(Http http, String ref) {
-        Path path = Main.localPath(Path.of("").toAbsolutePath(), ref);
+        Path path = Main.localPath(Paths.get("").toAbsolutePath(), ref);
         if (path != null) {
             PrismInstance direct = new PrismInstance(path, http);
             if (direct.source() != null) return direct;
@@ -921,8 +923,8 @@ final class PrismInstance {
         }
         Map<String, String> overrides = Overrides.apply(game, "client", lock.overrideFiles(),
                 before == null ? Map.of() : before.overrides(), source(), http);
-        DataFixer.write(state.resolve("installed.json"), new Installed(List.copyOf(files), overrides));
-        DataFixer.write(state.resolve("options.json"), new Options(List.copyOf(chosen)));
+        DataFixer.write(state.resolve("installed.json"), new Installed(Compat.copyOf(files), overrides));
+        DataFixer.write(state.resolve("options.json"), new Options(Compat.copyOf(chosen)));
         pack.manifest().write(state);
         lock.write(state);
         Pack.saveZip(http, source(), state);
@@ -997,7 +999,7 @@ final class PrismInstance {
 
     /** A pack name as a folder name: characters Windows doesn't allow become '-'. */
     static String folderName(String name) {
-        String folder = name.replaceAll("[<>:\"/\\\\|?*\\x00-\\x1f]", "-").strip();
+        String folder = name.replaceAll("[<>:\"/\\\\|?*\\x00-\\x1f]", "-").trim();
         return folder.isEmpty() || folder.matches("\\.+") ? "pack" : folder;
     }
 
@@ -1014,7 +1016,7 @@ final class PrismInstance {
             for (String line : Files.readAllLines(file)) {
                 int eq = line.indexOf('=');
                 if (line.startsWith("[") || line.startsWith(";") || eq < 0) continue;
-                values.put(line.substring(0, eq).strip(), iniValue(line.substring(eq + 1).strip()));
+                values.put(line.substring(0, eq).trim(), iniValue(line.substring(eq + 1).trim()));
             }
         } catch (IOException e) {
             throw new EvokerException("cannot read " + file + ": " + e.getMessage(), e);
@@ -1053,7 +1055,7 @@ final class PrismInstance {
         for (int i = 0; i < lines.size(); i++) {
             int eq = lines.get(i).indexOf('=');
             if (eq < 0) continue;
-            String value = missing.remove(lines.get(i).substring(0, eq).strip());
+            String value = missing.remove(lines.get(i).substring(0, eq).trim());
             if (value != null) lines.set(i, lines.get(i).substring(0, eq) + "=" + value);
         }
         int general = lines.indexOf("[General]");

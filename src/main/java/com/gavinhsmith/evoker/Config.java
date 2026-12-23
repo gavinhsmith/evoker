@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,15 +42,15 @@ final class Config {
     /** Where user settings live; the evoker.configDir system property overrides it (tests). */
     static Path userDir() {
         String override = System.getProperty("evoker.configDir");
-        if (override != null) return Path.of(override);
+        if (override != null) return Paths.get(override);
         String home = System.getProperty("user.home"), os = System.getProperty("os.name");
         if (os.startsWith("Windows")) {
             String appData = System.getenv("APPDATA");
-            return (appData != null ? Path.of(appData) : Path.of(home, "AppData", "Roaming")).resolve("evoker");
+            return (appData != null ? Paths.get(appData) : Paths.get(home, "AppData", "Roaming")).resolve("evoker");
         }
-        if (os.startsWith("Mac")) return Path.of(home, "Library", "Application Support", "evoker");
+        if (os.startsWith("Mac")) return Paths.get(home, "Library", "Application Support", "evoker");
         String xdg = System.getenv("XDG_CONFIG_HOME");
-        return (xdg != null && !xdg.isEmpty() ? Path.of(xdg) : Path.of(home, ".config")).resolve("evoker");
+        return (xdg != null && !xdg.isEmpty() ? Paths.get(xdg) : Paths.get(home, ".config")).resolve("evoker");
     }
 
     JsonNode get(String key) {
@@ -105,7 +106,7 @@ final class Config {
     String show() {
         StringBuilder out = new StringBuilder();
         defaults.keySet().forEach(key -> out.append(key).append(" = ").append(get(key)).append('\n'));
-        return out.toString().stripTrailing();
+        return Compat.stripTrailing(out.toString());
     }
 
     private void check(String key) {

@@ -89,11 +89,11 @@ class PackTest {
         fabric();
         assertEquals(0, run("create", "My Pack", "fabric", "1.21.4"));
         Files.createDirectories(dir.resolve("overrides/config"));
-        Files.writeString(dir.resolve("overrides/config/a.toml"), "a");
+        Compat.writeString(dir.resolve("overrides/config/a.toml"), "a");
         Files.write(dir.resolve("icon.png"), new byte[] {1});
         Files.createDirectories(dir.resolve(".git/objects"));
-        Files.writeString(dir.resolve(".git/HEAD"), "ref");
-        Files.writeString(dir.resolve("README.md"), "readme");
+        Compat.writeString(dir.resolve(".git/HEAD"), "ref");
+        Compat.writeString(dir.resolve("README.md"), "readme");
 
         String out = Output.out(() -> assertEquals(0, run("zip")));
 
@@ -131,9 +131,9 @@ class PackTest {
         assertEquals(0, run("add", "url:shiny", api.base + "/dl/shader.zip", "--type", "shaderpack", "--optional"));
         assertEquals(0, run("add", "url:dp", api.base + "/dl/dp.zip", "--type", "datapack"));
         Files.createDirectories(dir.resolve("overrides/config"));
-        Files.writeString(dir.resolve("overrides/config/a.toml"), "a");
+        Compat.writeString(dir.resolve("overrides/config/a.toml"), "a");
         Files.createDirectories(dir.resolve("client-overrides"));
-        Files.writeString(dir.resolve("client-overrides/options.txt"), "o");
+        Compat.writeString(dir.resolve("client-overrides/options.txt"), "o");
     }
 
     @Test
@@ -179,15 +179,15 @@ class PackTest {
                 read.files());
         assertEquals(1, read.overrides());
         packwiz.copyOverrides(dir.resolve("copy"));
-        assertEquals("a", Files.readString(dir.resolve("copy/overrides/config/a.toml")), "index.toml hashes check out");
-        String beta = Files.readString(dir.resolve("pw/mods/beta.pw.toml"));
+        assertEquals("a", Compat.readString(dir.resolve("copy/overrides/config/a.toml")), "index.toml hashes check out");
+        String beta = Compat.readString(dir.resolve("pw/mods/beta.pw.toml"));
         assertTrue(beta.contains("[update.modrinth]\nmod-id = \"BBBB\""), beta);
 
         TomlMapper toml = new TomlMapper();
         String indexHash = FakeServer.hash("SHA-256", Files.readAllBytes(dir.resolve("pw/index.toml")));
         assertEquals(indexHash, toml.readTree(dir.resolve("pw/pack.toml").toFile()).path("index").path("hash").asText(""));
 
-        Files.writeString(dir.resolve("pw/README.md"), "readme");
+        Compat.writeString(dir.resolve("pw/README.md"), "readme");
         assertEquals(0, run("remove", "url:shiny"));
         Output.err(() -> assertEquals(0, run("export", "packwiz", "pw")));
         assertTrue(Files.exists(dir.resolve("pw/README.md")), "only the earlier export is replaced");
@@ -212,7 +212,7 @@ class PackTest {
         String err = Output.err(() -> assertEquals(1, run("install", "pack.mrpack")));
         assertTrue(err.contains("evoker import pack.mrpack"), err);
         Files.createDirectories(dir.resolve("sub"));
-        Files.writeString(dir.resolve("sub/evoker.json"), "{}");
+        Compat.writeString(dir.resolve("sub/evoker.json"), "{}");
         err = Output.err(() -> assertEquals(1, run("import", "sub")));
         assertTrue(err.contains("evoker install sub"), err);
     }
@@ -222,7 +222,7 @@ class PackTest {
         fabric();
         assertEquals(0, run("create", "P", "fabric", "1.21.4"));
         Files.createDirectories(dir.resolve("overrides/config"));
-        Files.writeString(dir.resolve("overrides/config/a.toml"), "x");
+        Compat.writeString(dir.resolve("overrides/config/a.toml"), "x");
 
         assertEquals(0, run("update"));
 
@@ -256,10 +256,10 @@ class PackTest {
 
     @Test
     void createRefusesToOverwriteAndUnknownLoaders() throws IOException {
-        Files.writeString(dir.resolve(Manifest.FILE), "{}");
+        Compat.writeString(dir.resolve(Manifest.FILE), "{}");
         String err = Output.err(() -> assertEquals(1, run("create", "x", "paper", "1.21.4")));
         assertTrue(err.contains("already exists"), err);
-        assertEquals("{}", Files.readString(dir.resolve(Manifest.FILE)));
+        assertEquals("{}", Compat.readString(dir.resolve(Manifest.FILE)));
 
         Files.delete(dir.resolve(Manifest.FILE));
         err = Output.err(() -> assertEquals(1, run("create", "x", "forge", "1.21.4")));
@@ -308,24 +308,24 @@ class PackTest {
     @Test
     void addRefusesWhatCannotRunOnThePacksSides() throws IOException {
         fabricPack("server");
-        String before = Files.readString(dir.resolve(Manifest.FILE));
+        String before = Compat.readString(dir.resolve(Manifest.FILE));
 
         // shiny is only a resource pack on fabric: client-only
         String err = Output.err(() -> assertEquals(1, run("add", "shiny")));
 
         assertTrue(err.contains("runs only on the client, and this is a server pack"), err);
-        assertEquals(before, Files.readString(dir.resolve(Manifest.FILE)));
+        assertEquals(before, Compat.readString(dir.resolve(Manifest.FILE)));
     }
 
     @Test
     void addFailureLeavesThePackUntouched() throws IOException {
         fabricPack("both");
-        String manifest = Files.readString(dir.resolve(Manifest.FILE)), lock = Files.readString(dir.resolve(Lock.FILE));
+        String manifest = Compat.readString(dir.resolve(Manifest.FILE)), lock = Compat.readString(dir.resolve(Lock.FILE));
 
         Output.err(() -> assertEquals(1, run("add", "nope")));
 
-        assertEquals(manifest, Files.readString(dir.resolve(Manifest.FILE)));
-        assertEquals(lock, Files.readString(dir.resolve(Lock.FILE)));
+        assertEquals(manifest, Compat.readString(dir.resolve(Manifest.FILE)));
+        assertEquals(lock, Compat.readString(dir.resolve(Lock.FILE)));
     }
 
     @Test

@@ -77,14 +77,14 @@ class ServerFolderTest {
 
         assertEquals(0, run("server", "install", pack().toString(), "--accept-eula"));
 
-        assertEquals("via", Files.readString(dir.resolve("plugins/hangar-31.jar")));
-        assertEquals("terra", Files.readString(dir.resolve("world/datapacks/modrinth-TTTT.zip")));
+        assertEquals("via", Compat.readString(dir.resolve("plugins/hangar-31.jar")));
+        assertEquals("terra", Compat.readString(dir.resolve("world/datapacks/modrinth-TTTT.zip")));
         assertTrue(Files.exists(dir.resolve("server.jar")));
         assertFalse(Files.exists(dir.resolve("mods")), "client-only content stays off the server");
-        String props = Files.readString(dir.resolve("server.properties"));
+        String props = Compat.readString(dir.resolve("server.properties"));
         assertTrue(props.contains("resource-pack-sha1=packsha1"), props);
-        assertTrue(Files.readString(dir.resolve("eula.txt")).contains("eula=true"));
-        assertTrue(Files.readString(dir.resolve(".evoker/source.json")).contains("\"path\""));
+        assertTrue(Compat.readString(dir.resolve("eula.txt")).contains("eula=true"));
+        assertTrue(Compat.readString(dir.resolve(".evoker/source.json")).contains("\"path\""));
         assertEquals(Lock.read(pack()), Lock.read(dir.resolve(".evoker")));
         assertEquals(List.of("plugins/hangar-31.jar", "server.jar", "world/datapacks/modrinth-TTTT.zip"),
                 Json.MAPPER.readValue(dir.resolve(".evoker/installed.json").toFile(), ServerFolder.Installed.class).files());
@@ -101,26 +101,26 @@ class ServerFolderTest {
         api.bytes("/pack/evoker.lock", Files.readAllBytes(pack().resolve(Lock.FILE)));
         assertEquals(0, run("server", "install", api.base + "/pack/evoker.json", "--accept-eula"));
 
-        assertEquals("via", Files.readString(dir.resolve("plugins/hangar-31.jar")));
-        assertTrue(Files.readString(dir.resolve(".evoker/source.json")).contains(api.base + "/pack/\""));
+        assertEquals("via", Compat.readString(dir.resolve("plugins/hangar-31.jar")));
+        assertTrue(Compat.readString(dir.resolve(".evoker/source.json")).contains(api.base + "/pack/\""));
     }
 
     @Test
     void installAndUpdateFromAZippedPack() throws IOException {
         Files.createDirectories(pack().resolve("server-overrides"));
-        Files.writeString(pack().resolve("server-overrides/motd.txt"), "v1");
+        Compat.writeString(pack().resolve("server-overrides/motd.txt"), "v1");
         paperPack();
         Path zip = packs.resolve("pack.zip");
         Files.write(zip, PrismInstanceTest.zip(pack(), "pack-main/"));
 
         assertEquals(0, run("server", "install", zip.toString(), "--accept-eula"));
 
-        assertEquals("via", Files.readString(dir.resolve("plugins/hangar-31.jar")));
-        assertEquals("terra", Files.readString(dir.resolve("world/datapacks/modrinth-TTTT.zip")));
+        assertEquals("via", Compat.readString(dir.resolve("plugins/hangar-31.jar")));
+        assertEquals("terra", Compat.readString(dir.resolve("world/datapacks/modrinth-TTTT.zip")));
         assertTrue(Files.exists(dir.resolve("server.jar")));
-        assertEquals("v1", Files.readString(dir.resolve("motd.txt")));
+        assertEquals("v1", Compat.readString(dir.resolve("motd.txt")));
 
-        Files.writeString(pack().resolve("server-overrides/motd.txt"), "v2");
+        Compat.writeString(pack().resolve("server-overrides/motd.txt"), "v2");
         content.remove("hangar:ViaVersion");
         writePack("both", "paper", "232", api.base + "/files/server.jar", sha256(FakeServer.jar()));
         Files.write(zip, PrismInstanceTest.zip(pack(), "pack-main/"));
@@ -128,7 +128,7 @@ class ServerFolderTest {
         Output.out(() -> assertEquals(0, run("server", "sync")));
 
         assertFalse(Files.exists(dir.resolve("plugins/hangar-31.jar")), "dropped from the pack");
-        assertEquals("v2", Files.readString(dir.resolve("motd.txt")));
+        assertEquals("v2", Compat.readString(dir.resolve("motd.txt")));
     }
 
     @Test
@@ -183,7 +183,7 @@ class ServerFolderTest {
         String err = Output.err(() -> assertEquals(1, run("server", "install", pack().toString())));
         assertTrue(err.contains("is a client pack"), err);
 
-        Files.writeString(dir.resolve(Manifest.FILE), "{}");
+        Compat.writeString(dir.resolve(Manifest.FILE), "{}");
         err = Output.err(() -> assertEquals(1, run("server", "install", pack().toString())));
         assertTrue(err.contains("is a pack folder"), err);
         Files.delete(dir.resolve(Manifest.FILE));
@@ -208,7 +208,7 @@ class ServerFolderTest {
     void updateAppliesThePacksChangesAndLeavesYourFilesAlone() throws IOException {
         paperPack();
         assertEquals(0, run("server", "install", pack().toString(), "--accept-eula"));
-        Files.writeString(dir.resolve("plugins/mine.jar"), "mine");
+        Compat.writeString(dir.resolve("plugins/mine.jar"), "mine");
         byte[] via2 = "via2".getBytes();
         api.bytes("/files/via2.jar", via2);
         content.put("hangar:ViaVersion", entry("plugin", "server", "31", "5.1.0", api.base + "/files/via2.jar", sha256(via2)));
@@ -220,18 +220,18 @@ class ServerFolderTest {
         assertEquals("hangar:ViaVersion", changes.get(0).path("key").asText(""));
         assertEquals("5.1.0", changes.get(0).path("to").asText(""));
         assertEquals("removed", changes.get(1).path("change").asText(""));
-        assertEquals("via", Files.readString(dir.resolve("plugins/hangar-31.jar")), "list changes nothing");
+        assertEquals("via", Compat.readString(dir.resolve("plugins/hangar-31.jar")), "list changes nothing");
 
         assertEquals(0, run("server", "sync"));
 
-        assertEquals("via2", Files.readString(dir.resolve("plugins/hangar-31.jar")));
+        assertEquals("via2", Compat.readString(dir.resolve("plugins/hangar-31.jar")));
         assertFalse(Files.exists(dir.resolve("world/datapacks/modrinth-TTTT.zip")));
-        assertEquals("mine", Files.readString(dir.resolve("plugins/mine.jar")));
+        assertEquals("mine", Compat.readString(dir.resolve("plugins/mine.jar")));
     }
 
     private void override(String path, String text) throws IOException {
         Files.createDirectories(pack().resolve(path).getParent());
-        Files.writeString(pack().resolve(path), text);
+        Compat.writeString(pack().resolve(path), text);
     }
 
     @Test
@@ -243,7 +243,7 @@ class ServerFolderTest {
 
         assertEquals(0, run("server", "install", pack().toString(), "--accept-eula"));
 
-        assertEquals("server", Files.readString(dir.resolve("config/a.toml")));
+        assertEquals("server", Compat.readString(dir.resolve("config/a.toml")));
         assertFalse(Files.exists(dir.resolve("options.txt")));
     }
 
@@ -257,7 +257,7 @@ class ServerFolderTest {
 
         assertEquals(0, run("server", "install", api.base + "/pack/", "--accept-eula"));
 
-        assertEquals("configured", Files.readString(dir.resolve("config/my mod.toml")));
+        assertEquals("configured", Compat.readString(dir.resolve("config/my mod.toml")));
     }
 
     @Test
@@ -280,7 +280,7 @@ class ServerFolderTest {
         String err = Output.err(() -> assertEquals(0, run("server", "sync")));
 
         assertTrue(err.contains("cannot fetch the pack"), err);
-        assertEquals("via", Files.readString(dir.resolve("plugins/hangar-31.jar")));
+        assertEquals("via", Compat.readString(dir.resolve("plugins/hangar-31.jar")));
     }
 
     @Test
@@ -301,7 +301,7 @@ class ServerFolderTest {
         api.bytes("/files/fabric.jar", jar);
         writePack("server", "fabric", "0.19.5", api.base + "/files/fabric.jar", null);
         assertEquals(0, run("server", "install", pack().toString(), "--accept-eula"));
-        assertTrue(Files.readString(dir.resolve(".evoker/installed.json")).contains(sha256(jar)));
+        assertTrue(Compat.readString(dir.resolve(".evoker/installed.json")).contains(sha256(jar)));
 
         api.bytes("/files/fabric.jar", "swapped".getBytes());
         Files.delete(dir.resolve("fabric-server-launch.jar"));
@@ -321,7 +321,7 @@ class ServerFolderTest {
 
         assertEquals(FakeServer.EXIT_CODE, run("server", "start"));
 
-        assertEquals("nogui", Files.readString(dir.resolve(FakeServer.MARKER)));
+        assertEquals("nogui", Compat.readString(dir.resolve(FakeServer.MARKER)));
         assertTrue(Files.exists(dir.resolve("plugins/hangar-31.jar")), "start updated first");
     }
 
@@ -346,7 +346,7 @@ class ServerFolderTest {
 
         String out = Output.out(() -> assertEquals(0, run("server", "command")));
 
-        assertEquals("java -Xmx64M \"-Dx=a b\" -jar server.jar nogui", out.strip());
+        assertEquals("java -Xmx64M \"-Dx=a b\" -jar server.jar nogui", out.trim());
     }
 
     @Test
@@ -358,16 +358,16 @@ class ServerFolderTest {
 
         assertEquals(0, run("server", "install", pack().toString(), "--accept-eula"));
         assertEquals("install server 1.21.4 0.29.2 --download-server --install-dir=.",
-                Files.readString(dir.resolve(FakeInstaller.ARGS)));
+                Compat.readString(dir.resolve(FakeInstaller.ARGS)));
 
         Files.delete(dir.resolve(FakeInstaller.ARGS));
         assertEquals(FakeServer.EXIT_CODE, run("server", "start"));
         assertFalse(Files.exists(dir.resolve(FakeInstaller.ARGS)), "same build: the installer doesn't run again");
-        assertEquals("nogui", Files.readString(dir.resolve(FakeServer.MARKER)));
+        assertEquals("nogui", Compat.readString(dir.resolve(FakeServer.MARKER)));
 
         writePack("server", "quilt", "0.28.0", api.base + "/files/quilt-installer.jar", sha256(installer));
         assertEquals(0, run("server", "sync"));
-        assertTrue(Files.readString(dir.resolve(FakeInstaller.ARGS)).contains("1.21.4 0.28.0"));
+        assertTrue(Compat.readString(dir.resolve(FakeInstaller.ARGS)).contains("1.21.4 0.28.0"));
     }
 
     @Test
@@ -379,10 +379,10 @@ class ServerFolderTest {
 
         String out = Output.out(() -> assertEquals(0, run("server", "install", pack().toString(), "--accept-eula")));
         assertTrue(out.contains(FakeInstaller.OUTPUT), "installer output is shown: " + out);
-        assertTrue(Files.readString(dir.resolve(Server.INSTALLER_LOG)).contains(FakeInstaller.OUTPUT), "and logged");
+        assertTrue(Compat.readString(dir.resolve(Server.INSTALLER_LOG)).contains(FakeInstaller.OUTPUT), "and logged");
 
         assertEquals(FakeServer.EXIT_CODE, run("server", "start"));
-        assertEquals("nogui", Files.readString(dir.resolve(FakeServer.MARKER)));
+        assertEquals("nogui", Compat.readString(dir.resolve(FakeServer.MARKER)));
     }
 
     @Test
@@ -394,7 +394,7 @@ class ServerFolderTest {
 
         assertEquals(0, run("server", "install", pack().toString(), "--accept-eula"));
 
-        String args = Files.readString(dir.resolve(Server.BUILDTOOLS_DIR).resolve(FakeInstaller.ARGS));
+        String args = Compat.readString(dir.resolve(Server.BUILDTOOLS_DIR).resolve(FakeInstaller.ARGS));
         assertTrue(args.startsWith("--rev 4458 --compile spigot --output-dir "), args);
         assertEquals(FakeServer.EXIT_CODE, run("server", "start"));
     }

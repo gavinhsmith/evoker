@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,7 +58,7 @@ class MainTest {
     }
 
     private void listPack() throws IOException {
-        Files.writeString(dir.resolve(Manifest.FILE), "{\n"
+        Compat.writeString(dir.resolve(Manifest.FILE), "{\n"
                 + "  \"name\": \"My Pack\",\n"
                 + "  \"side\": \"both\",\n"
                 + "  \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\" },\n"
@@ -71,7 +70,7 @@ class MainTest {
                 + "    \"url:terralith\": { \"url\": \"https://example.com/terralith.zip\", \"type\": \"datapack\" }\n"
                 + "  }\n"
                 + "}\n");
-        Files.writeString(dir.resolve(Lock.FILE), "{\n"
+        Compat.writeString(dir.resolve(Lock.FILE), "{\n"
                 + "  \"lockVersion\": 2,\n"
                 + "  \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\", \"build\": \"0.19.5\" },\n"
                 + "  \"content\": {\n"

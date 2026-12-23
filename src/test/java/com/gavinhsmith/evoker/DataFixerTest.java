@@ -25,8 +25,8 @@ class DataFixerTest {
     /** A pack folder as evoker 0.6.0 wrote it. */
     private Path pack060(Path folder) throws IOException {
         Files.createDirectories(folder);
-        Files.writeString(folder.resolve(Manifest.FILE), MANIFEST_060);
-        Files.writeString(folder.resolve(Lock.FILE), LOCK_060);
+        Compat.writeString(folder.resolve(Manifest.FILE), MANIFEST_060);
+        Compat.writeString(folder.resolve(Lock.FILE), LOCK_060);
         return folder;
     }
 
@@ -50,15 +50,15 @@ class DataFixerTest {
 
     @Test
     void upgradeRewritesOldFilesAndLeavesCurrentOnesAndOthersAlone() throws IOException {
-        Files.writeString(dir.resolve("installed.json"), "{ \"files\": [] }");
-        Files.writeString(dir.resolve("options.json"), "{ \"format\": " + DataFixer.FORMAT + ", \"chosen\": [] }");
-        Files.writeString(dir.resolve("mmc-pack.json"), "{ \"components\": [] }");
+        Compat.writeString(dir.resolve("installed.json"), "{ \"files\": [] }");
+        Compat.writeString(dir.resolve("options.json"), "{ \"format\": " + DataFixer.FORMAT + ", \"chosen\": [] }");
+        Compat.writeString(dir.resolve("mmc-pack.json"), "{ \"components\": [] }");
 
         DataFixer.upgrade(dir);
 
         assertEquals(DataFixer.FORMAT, Json.MAPPER.readTree(dir.resolve("installed.json").toFile()).path("format").asInt());
-        assertEquals("{ \"format\": " + DataFixer.FORMAT + ", \"chosen\": [] }", Files.readString(dir.resolve("options.json")));
-        assertEquals("{ \"components\": [] }", Files.readString(dir.resolve("mmc-pack.json")), "not evoker's file");
+        assertEquals("{ \"format\": " + DataFixer.FORMAT + ", \"chosen\": [] }", Compat.readString(dir.resolve("options.json")));
+        assertEquals("{ \"components\": [] }", Compat.readString(dir.resolve("mmc-pack.json")), "not evoker's file");
     }
 
     @Test
@@ -70,7 +70,7 @@ class DataFixerTest {
         assertTrue(err.contains("is in evoker 0.6.0's format"), err);
         assertTrue(err.contains("running evoker migrate in that folder"), err);
         assertEquals(1, err.split("evoker migrate", -1).length - 1, "one warning for the pack, not one per file: " + err);
-        assertEquals(MANIFEST_060, Files.readString(dir.resolve(Manifest.FILE)), "only migrate rewrites the pack");
+        assertEquals(MANIFEST_060, Compat.readString(dir.resolve(Manifest.FILE)), "only migrate rewrites the pack");
 
         String out = Output.out(() -> assertEquals(0, Main.run(dir, Apis.DEFAULT, "migrate")));
 
@@ -119,16 +119,16 @@ class DataFixerTest {
         Pack fetched = Pack.fetch(new Http(), Pack.Source.of(null, pack.toString()));
 
         assertEquals("0.19.5", fetched.lock().game().build());
-        assertEquals(MANIFEST_060, Files.readString(pack.resolve(Manifest.FILE)), "someone else's pack");
-        assertEquals(LOCK_060, Files.readString(pack.resolve(Lock.FILE)));
+        assertEquals(MANIFEST_060, Compat.readString(pack.resolve(Manifest.FILE)), "someone else's pack");
+        assertEquals(LOCK_060, Compat.readString(pack.resolve(Lock.FILE)));
     }
 
     @Test
     void stateAndConfigAreUpgradedWhenOpened() throws IOException {
         Path state = dir.resolve(ServerFolder.STATE);
         Files.createDirectories(state);
-        Files.writeString(state.resolve("config.json"), "{ \"jvmArgs\": [\"-Xmx2G\"] }");
-        Files.writeString(state.resolve(Lock.FILE), LOCK_060);
+        Compat.writeString(state.resolve("config.json"), "{ \"jvmArgs\": [\"-Xmx2G\"] }");
+        Compat.writeString(state.resolve(Lock.FILE), LOCK_060);
 
         new ServerFolder(dir, new Http());
 
@@ -139,7 +139,7 @@ class DataFixerTest {
 
     @Test
     void aFormat1PackReadsAndForceSurvivesARewrite() throws IOException {
-        Files.writeString(dir.resolve(Manifest.FILE), "{ \"format\": 1, \"name\": \"Old\", \"side\": \"both\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\" },\n"
+        Compat.writeString(dir.resolve(Manifest.FILE), "{ \"format\": 1, \"name\": \"Old\", \"side\": \"both\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\" },\n"
                 + "  \"content\": { \"modrinth:sodium\": \"latest\" } }\n");
         String err = Output.err(() -> assertEquals(Manifest.Content.of("latest"),
                 Manifest.read(dir).content().get("modrinth:sodium")));

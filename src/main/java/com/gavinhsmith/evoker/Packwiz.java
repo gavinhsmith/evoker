@@ -163,7 +163,7 @@ final class Packwiz {
      */
     static void write(Path pack, Manifest manifest, Lock lock, Path out) {
         clear(out);
-        TreeMap<String,byte[]> files = new TreeMap<>();
+        TreeMap<String, byte[]> files = new TreeMap<>();
         Set<String> metafiles = new HashSet<>();
         for (Map.Entry<String, String> exported : Mrpack.exported(lock).entrySet()) {
             String key = exported.getKey(), path = exported.getValue();
@@ -217,7 +217,7 @@ final class Packwiz {
         files.put("pack.toml", packToml.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
         try {
-            for (Map.Entry<String,byte[]> f : files.entrySet()) {
+            for (Map.Entry<String, byte[]> f : files.entrySet()) {
                 Path target = Overrides.inside(out, f.getKey());
                 Files.createDirectories(target.getParent());
                 Files.write(target, f.getValue());

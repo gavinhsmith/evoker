@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,7 +18,7 @@ class ManifestTest {
 
     @Test
     void readsEveryField() throws IOException {
-        Files.writeString(dir.resolve(Manifest.FILE), "{\n"
+        Compat.writeString(dir.resolve(Manifest.FILE), "{\n"
                 + "  \"name\": \"My Pack\",\n"
                 + "  \"side\": \"both\",\n"
                 + "  \"game\": { \"version\": \"1.21.1\", \"loader\": \"Fabric\", \"build\": \"0.16.5\" },\n"
@@ -36,7 +35,7 @@ class ManifestTest {
         assertEquals(List.of("client", "server"), m.sides());
         assertEquals(new Manifest.Game("1.21.1", "fabric", "0.16.5"), m.game());
         assertEquals(List.of("modrinth:sodium", "modrinth:distant-horizons", "hangar:ViaVersion", "url:geyser"),
-                List.copyOf(m.content().keySet()));
+                Compat.copyOf(m.content().keySet()));
         assertEquals(Manifest.Content.of("latest"), m.content().get("modrinth:sodium"));
         assertTrue(m.content().get("modrinth:distant-horizons").isOptional());
         assertEquals(new Manifest.Content("5.0.3", "server", null, null, null), m.content().get("hangar:ViaVersion"));
@@ -55,7 +54,7 @@ class ManifestTest {
         m.write(dir);
 
         assertEquals(m, Manifest.read(dir));
-        String json = Files.readString(dir.resolve(Manifest.FILE));
+        String json = Compat.readString(dir.resolve(Manifest.FILE));
         assertTrue(json.contains("\"modrinth:sodium\": \"latest\""), json);
         assertTrue(json.contains("\"build\": \"latest\""), json);
         assertTrue(!json.contains("\"optional\": false"), json);
@@ -86,13 +85,13 @@ class ManifestTest {
 
     @Test
     void clearErrors() throws IOException {
-        Files.writeString(dir.resolve(Manifest.FILE), "{ \"name\": \"x\", \"side\": \"both\" }");
+        Compat.writeString(dir.resolve(Manifest.FILE), "{ \"name\": \"x\", \"side\": \"both\" }");
         assertTrue(assertThrows(EvokerException.class, () -> Manifest.read(dir)).getMessage().contains("\"game\""));
 
-        Files.writeString(dir.resolve(Manifest.FILE), "{ \"name\": \"x\", \"side\": \"everywhere\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\" } }\n");
+        Compat.writeString(dir.resolve(Manifest.FILE), "{ \"name\": \"x\", \"side\": \"everywhere\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\" } }\n");
         assertTrue(assertThrows(EvokerException.class, () -> Manifest.read(dir)).getMessage().contains("client, server or both"));
 
-        Files.writeString(dir.resolve(Manifest.FILE), "{ \"name\": \"x\", \"side\": \"both\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"forge\" } }\n");
+        Compat.writeString(dir.resolve(Manifest.FILE), "{ \"name\": \"x\", \"side\": \"both\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"forge\" } }\n");
         assertTrue(assertThrows(EvokerException.class, () -> Manifest.read(dir)).getMessage().contains("unknown loader"));
     }
 }

@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -45,14 +44,14 @@ class LockTest {
 
     @Test
     void refusesALockFromANewerEvoker() throws IOException {
-        Files.writeString(dir.resolve(Lock.FILE), "{ \"format\": 99 }");
+        Compat.writeString(dir.resolve(Lock.FILE), "{ \"format\": 99 }");
         EvokerException e = assertThrows(EvokerException.class, () -> Lock.read(dir));
         assertTrue(e.getMessage().contains("newer evoker"), e.getMessage());
     }
 
     @Test
     void refusesAnOldLock() throws IOException {
-        Files.writeString(dir.resolve(Lock.FILE), "{ \"lockVersion\": 1, \"server\": { \"software\": \"paper\" } }");
+        Compat.writeString(dir.resolve(Lock.FILE), "{ \"lockVersion\": 1, \"server\": { \"software\": \"paper\" } }");
         EvokerException e = assertThrows(EvokerException.class, () -> Lock.read(dir));
         assertTrue(e.getMessage().contains("evoker create"), e.getMessage());
     }

@@ -54,7 +54,7 @@ final class Json {
     static void write(Path file, Object value) {
         try {
             Files.createDirectories(file.toAbsolutePath().getParent());
-            Files.writeString(file, string(value) + "\n");
+            Compat.writeString(file, string(value) + "\n");
         } catch (IOException e) {
             throw new EvokerException("cannot write " + file + ": " + e.getMessage(), e);
         }

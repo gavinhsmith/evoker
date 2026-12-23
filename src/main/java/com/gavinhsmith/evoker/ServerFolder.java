@@ -26,8 +26,8 @@ final class ServerFolder {
 
         @ConstructorProperties({"server", "files", "overrides"})
         Installed(Lock.Server server, List<String> files, Map<String, String> overrides) {
-            files = files == null ? List.of() : List.copyOf(files);
-            overrides = overrides == null ? Map.of() : Map.copyOf(overrides);
+            files = files == null ? List.of() : Compat.copyOf(files);
+            overrides = overrides == null ? Map.of() : Compat.copyOf(overrides);
             this.server = server;
             this.files = files;
             this.overrides = overrides;
@@ -173,7 +173,7 @@ final class ServerFolder {
         Map<String, String> overrides = Overrides.apply(dir, "server", lock.overrideFiles(), before.overrides(),
                 requireSource(), http);
         DataFixer.write(state.resolve("installed.json"), new Installed(new Lock.Server(lock.server().url(), hash),
-                List.copyOf(files), overrides));
+                Compat.copyOf(files), overrides));
         pack.manifest().write(state);
         lock.write(state);
         Pack.saveZip(http, requireSource(), state);

@@ -71,7 +71,7 @@ final class FakeApi implements AutoCloseable {
     /** The path Modrinth's client requests for a project's versions on a game version. */
     static String modrinthVersions(String projectId, String gameVersion) {
         return "/modrinth/v2/project/" + projectId + "/version?game_versions="
-                + java.net.URLEncoder.encode("[\"" + gameVersion + "\"]", StandardCharsets.UTF_8);
+                + Http.enc("[\"" + gameVersion + "\"]");
     }
 
     @Override

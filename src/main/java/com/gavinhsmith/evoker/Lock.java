@@ -253,7 +253,7 @@ final class Lock extends Value {
         /** An empty list is stored as null, so the lock omits it. */
         Entry withRequiredBy(List<String> requiredBy) {
             return new Entry(type, sides, optional, title, description, projectId, versionId, version, url, hash, sha1,
-                    requiredBy == null || requiredBy.isEmpty() ? null : List.copyOf(requiredBy));
+                    requiredBy == null || requiredBy.isEmpty() ? null : Compat.copyOf(requiredBy));
         }
     }
 }

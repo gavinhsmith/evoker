@@ -7,9 +7,11 @@ import java.io.Console;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -78,7 +80,7 @@ public final class Main {
     /** Plugin servers: their packs default to server-only, and their clients are vanilla. */
     static final List<String> PLUGIN_LOADERS = List.of("paper", "purpur", "spigot");
 
-    private static final Path TEMP = Path.of(System.getProperty("java.io.tmpdir"));
+    private static final Path TEMP = Paths.get(System.getProperty("java.io.tmpdir"));
 
     private final Path dir;
     private final Http http = new Http();
@@ -101,7 +103,7 @@ public final class Main {
         // to Windows' [::1] only, while Java on Windows (an instance's evoker) connects to localhost as 127.0.0.1.
         // It must be set before any networking starts, so here.
         if (args.length > 0 && args[0].equals("serve")) System.setProperty("java.net.preferIPv4Stack", "true");
-        System.exit(run(Path.of("").toAbsolutePath(), Apis.DEFAULT, args));
+        System.exit(run(Paths.get("").toAbsolutePath(), Apis.DEFAULT, args));
     }
 
     /** Runs one command in dir and returns the exit code. */
@@ -268,7 +270,7 @@ public final class Main {
     /** The running evoker.jar (the classes folder when run from a build). */
     static Path jar() {
         try {
-            return Path.of(Main.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toAbsolutePath();
+            return Paths.get(Main.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toAbsolutePath();
         } catch (java.net.URISyntaxException e) {
             throw new IllegalStateException(e);
         }
@@ -445,7 +447,7 @@ public final class Main {
         Manifest.Game game = manifest.game();
         Manifest target = manifest.withGame(new Manifest.Game(version, game.loader(), "latest")).withContent(content);
         Lock after = lock(target, before, key -> true, true);
-        Set<String> kept = move ? Set.of() : Set.copyOf(pins);
+        Set<String> kept = move ? Set.of() : new HashSet<>(pins);
         if (listOnly) {
             printChanges(before, after, manifest, kept, output);
             if (output.equals("text")) log("nothing was changed (--dry-run)");
@@ -488,7 +490,7 @@ public final class Main {
         Manifest manifest = Manifest.read(dir);
         Lock lock = lockForExport();
         Path zip = output(file, manifest, ".zip");
-        TreeMap<String,byte[]> entries = new TreeMap<>();
+        TreeMap<String, byte[]> entries = new TreeMap<>();
         for (String name : List.of(Manifest.FILE, Lock.FILE, "icon.png", "icon.jpg")) {
             if (Files.exists(dir.resolve(name))) entries.put(name, read(dir.resolve(name)));
         }
@@ -643,7 +645,7 @@ public final class Main {
     static byte[] zip(java.util.SortedMap<String, byte[]> entries) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipOutputStream out = new ZipOutputStream(bytes)) {
-            for (Map.Entry<String,byte[]> e : entries.entrySet()) {
+            for (Map.Entry<String, byte[]> e : entries.entrySet()) {
                 ZipEntry entry = new ZipEntry(e.getKey());
                 entry.setTimeLocal(java.time.LocalDateTime.of(2000, 1, 1, 0, 0));
                 out.putNextEntry(entry);
@@ -853,7 +855,7 @@ public final class Main {
         }
         copyOverrides.run();
 
-        String name = pack.name().isBlank() ? "Imported pack" : pack.name();
+        String name = pack.name().trim().isEmpty() ? "Imported pack" : pack.name();
         Manifest manifest = new Manifest(name, "both", pack.game(), content);
         Lock lock = lock(manifest, Lock.empty(), key -> false, false);
         manifest.write(dir);
@@ -1288,6 +1290,6 @@ public final class Main {
                         r.optional() ? ", optional" : ""));
             }
         });
-        return out.toString().stripTrailing();
+        return Compat.stripTrailing(out.toString());
     }
 }

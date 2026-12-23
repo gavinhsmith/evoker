@@ -170,7 +170,7 @@ final class Resolver {
         TreeMap<String, Lock.Entry> result = new TreeMap<>();
         resolved.forEach((key, r) -> {
             Set<String> by = requiredBy.get(key);
-            result.put(key, r.entry().withRequiredBy(by == null ? null : List.copyOf(by)));
+            result.put(key, r.entry().withRequiredBy(by == null ? null : Compat.copyOf(by)));
         });
         return finish(result, manifest);
     }

@@ -38,7 +38,7 @@ class ImportTest {
         api.json("/fabric/v2/versions/installer", "fabric-installers.json")
                 // the pack's hashes: only alpha is known to Modrinth
                 .bytes("/modrinth/v2/version_files", "{\"A512\": {\"id\": \"a2\", \"project_id\": \"AAAA\", \"version_number\": \"2.0\"}}\n".getBytes())
-                .bytes("/modrinth/v2/projects?ids=" + URLEncoder.encode("[\"AAAA\"]", StandardCharsets.UTF_8),
+                .bytes("/modrinth/v2/projects?ids=" + Http.enc("[\"AAAA\"]"),
                         "[{\"id\": \"AAAA\", \"slug\": \"alpha\"}]".getBytes())
                 // what the lock then resolves: alpha 2.0 (requires beta)
                 .json("/modrinth/v2/project/alpha", "modrinth-project-alpha.json")
@@ -75,7 +75,7 @@ class ImportTest {
                 m.content().get("url:pretty"));
         assertEquals(4, m.content().size());
         assertTrue(err.contains("config/alpha.toml"), "files outside mods/, resourcepacks/, shaderpacks/: " + err);
-        assertEquals("configured", Files.readString(dir.resolve("overrides/config/alpha.toml")), "overrides are copied");
+        assertEquals("configured", Compat.readString(dir.resolve("overrides/config/alpha.toml")), "overrides are copied");
 
         Lock lock = Lock.read(dir);
         assertEquals("0.19.5", lock.game().build());
@@ -190,7 +190,7 @@ class ImportTest {
                 m.content().get("url:zoom"));
         assertEquals(2, m.content().size());
         assertTrue(err.contains("skipping 1 CurseForge files") && err.contains("Cursed"), err);
-        assertEquals("renderDistance = 12\n", Files.readString(dir.resolve("overrides/config/my mod.toml")));
+        assertEquals("renderDistance = 12\n", Compat.readString(dir.resolve("overrides/config/my mod.toml")));
         assertTrue(Lock.read(dir).overrideFiles().containsKey("overrides/config/my mod.toml"));
         assertEquals(List.of("modrinth:alpha"), Lock.read(dir).content().get("modrinth:beta").requiredBy());
     }
@@ -200,7 +200,7 @@ class ImportTest {
         Path wiz = dir.resolve("wiz");
         for (Map.Entry<String, String> f : packwiz().entrySet()) {
             Files.createDirectories(wiz.resolve(f.getKey()).getParent());
-            Files.writeString(wiz.resolve(f.getKey()), f.getValue());
+            Compat.writeString(wiz.resolve(f.getKey()), f.getValue());
         }
 
         String err = Output.err(() -> assertEquals(0, run("import", "wiz")));
@@ -229,16 +229,16 @@ class ImportTest {
                 String.format("{\"%s\": {\"id\": \"a2\", \"project_id\": \"AAAA\", \"version_number\": \"2.0\"}}\n", FakeServer.hash("SHA-512", alpha)).getBytes());
         Path game = at.resolve("minecraft");
         Files.createDirectories(game.resolve("mods/.index"));
-        Files.writeString(at.resolve("instance.cfg"), "[General]\nInstanceType=OneSix\nname=\"Prism Pack\"\n" + extraCfg);
-        Files.writeString(at.resolve("mmc-pack.json"), "{\"components\": [\n"
+        Compat.writeString(at.resolve("instance.cfg"), "[General]\nInstanceType=OneSix\nname=\"Prism Pack\"\n" + extraCfg);
+        Compat.writeString(at.resolve("mmc-pack.json"), "{\"components\": [\n"
                 + "  {\"uid\": \"org.lwjgl3\", \"version\": \"3.3.3\", \"dependencyOnly\": true},\n"
                 + "  {\"uid\": \"net.minecraft\", \"version\": \"1.21.4\", \"important\": true},\n"
                 + "  {\"uid\": \"net.fabricmc.intermediary\", \"version\": \"1.21.4\", \"dependencyOnly\": true},\n"
                 + "  {\"uid\": \"net.fabricmc.fabric-loader\", \"version\": \"0.19.5\"}\n"
                 + "], \"formatVersion\": 1}\n");
         Files.write(game.resolve("mods/alpha-2.0.jar.disabled"), alpha);
-        Files.writeString(game.resolve("mods/zoom-1.0.jar"), "zoom jar");
-        Files.writeString(game.resolve("mods/.index/zoom.pw.toml"), String.format("name = \"Zoom\"\n"
+        Compat.writeString(game.resolve("mods/zoom-1.0.jar"), "zoom jar");
+        Compat.writeString(game.resolve("mods/.index/zoom.pw.toml"), String.format("name = \"Zoom\"\n"
                 + "filename = \"zoom-1.0.jar\"\n"
                 + "side = \"client\"\n"
                 + "\n"
@@ -249,14 +249,14 @@ class ImportTest {
                 + "\n"
                 + "[option]\n"
                 + "optional = true\n", api.base));
-        Files.writeString(game.resolve("mods/mystery.jar"), "who knows");
+        Compat.writeString(game.resolve("mods/mystery.jar"), "who knows");
         Files.createDirectories(game.resolve("resourcepacks/My Folder Pack"));
-        Files.writeString(game.resolve("resourcepacks/My Folder Pack/pack.mcmeta"), "{}");
+        Compat.writeString(game.resolve("resourcepacks/My Folder Pack/pack.mcmeta"), "{}");
         Files.createDirectories(game.resolve("config/alpha"));
-        Files.writeString(game.resolve("config/alpha/alpha.toml"), "configured");
-        Files.writeString(game.resolve("options.txt"), "renderDistance:12");
+        Compat.writeString(game.resolve("config/alpha/alpha.toml"), "configured");
+        Compat.writeString(game.resolve("options.txt"), "renderDistance:12");
         Files.createDirectories(game.resolve("saves/World"));
-        Files.writeString(game.resolve("saves/World/level.dat"), "a world");
+        Compat.writeString(game.resolve("saves/World/level.dat"), "a world");
         return at;
     }
 
@@ -271,7 +271,7 @@ class ImportTest {
         assertEquals(2, m.content().size());
         assertTrue(err.contains("aren't on Modrinth and have no download URL: [mods/mystery.jar]"), err);
         assertTrue(err.contains("resourcepacks/My Folder Pack"), err);
-        assertEquals("configured", Files.readString(dir.resolve("overrides/config/alpha/alpha.toml")));
+        assertEquals("configured", Compat.readString(dir.resolve("overrides/config/alpha/alpha.toml")));
         assertEquals(false, Files.exists(dir.resolve("overrides/saves")), "the player's worlds stay theirs");
         assertEquals(List.of("modrinth:alpha"), Lock.read(dir).content().get("modrinth:beta").requiredBy());
     }
@@ -295,7 +295,7 @@ class ImportTest {
         String err = Output.err(() -> assertEquals(0, run("import", "Prism Pack.zip", "--options-txt")));
 
         checkPrismPack(err);
-        assertEquals("renderDistance:12", Files.readString(dir.resolve("client-overrides/options.txt")));
+        assertEquals("renderDistance:12", Compat.readString(dir.resolve("client-overrides/options.txt")));
         assertTrue(Lock.read(dir).overrideFiles().containsKey("client-overrides/options.txt"));
     }
 
@@ -342,12 +342,12 @@ class ImportTest {
     void anEvokerPacksInstanceAndForgeAreRefused() throws IOException {
         Path inst = prismInstance(dir.resolve("inst"), "");
         Files.createDirectories(inst.resolve(".evoker"));
-        Files.writeString(inst.resolve(".evoker/source.json"), "{\"url\": \"https://example.com/pack/\"}");
+        Compat.writeString(inst.resolve(".evoker/source.json"), "{\"url\": \"https://example.com/pack/\"}");
         String err = Output.err(() -> assertEquals(1, run("import", "inst")));
         assertTrue(err.contains("is the evoker pack at https://example.com/pack/"), err);
 
         Files.delete(inst.resolve(".evoker/source.json"));
-        Files.writeString(inst.resolve("mmc-pack.json"), "{\"components\": [{\"uid\": \"net.minecraft\", \"version\": \"1.20.1\"}, {\"uid\": \"net.minecraftforge\", \"version\": \"47.2.0\"}]}\n");
+        Compat.writeString(inst.resolve("mmc-pack.json"), "{\"components\": [{\"uid\": \"net.minecraft\", \"version\": \"1.20.1\"}, {\"uid\": \"net.minecraftforge\", \"version\": \"47.2.0\"}]}\n");
         err = Output.err(() -> assertEquals(1, run("import", "inst")));
         assertTrue(err.contains("Forge instances aren't supported"), err);
     }
@@ -368,7 +368,7 @@ class ImportTest {
     @Test
     void refusesToImportIntoAnExistingPack() throws IOException {
         pack();
-        Files.writeString(dir.resolve(Manifest.FILE), "{}");
+        Compat.writeString(dir.resolve(Manifest.FILE), "{}");
 
         String err = Output.err(() -> assertEquals(1, run("import", "test.mrpack")));
 

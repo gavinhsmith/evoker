@@ -32,7 +32,7 @@ class ConfigTest {
     }
 
     private String run(String... args) {
-        return Output.out(() -> assertEquals(0, Main.run(dir, Apis.DEFAULT, args))).strip();
+        return Output.out(() -> assertEquals(0, Main.run(dir, Apis.DEFAULT, args))).trim();
     }
 
     @Test

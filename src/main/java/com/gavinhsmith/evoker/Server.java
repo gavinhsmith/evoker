@@ -133,7 +133,7 @@ final class Server {
         String stamp = software + " " + version + " " + build + " " + installerHash;
         Path stampFile = dir.resolve(STAMP);
         try {
-            if (Files.exists(stampFile) && Files.readString(stampFile).equals(stamp)) return;
+            if (Files.exists(stampFile) && Compat.readString(stampFile).equals(stamp)) return;
             Files.createDirectories(cwd);
             List<String> command = new ArrayList<>(List.of(java, "-jar", dir.resolve(jarName(software)).toAbsolutePath().toString()));
             command.addAll(args);
@@ -154,7 +154,7 @@ final class Server {
             if (exit != 0) {
                 throw new EvokerException(software + " installer failed (exit " + exit + "); see " + INSTALLER_LOG);
             }
-            Files.writeString(stampFile, stamp);
+            Compat.writeString(stampFile, stamp);
         } catch (IOException e) {
             throw new EvokerException("cannot run the " + software + " installer: " + e.getMessage(), e);
         } catch (InterruptedException e) {

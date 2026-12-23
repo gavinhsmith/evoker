@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
@@ -68,7 +69,7 @@ final class Pack extends Value {
                 if (url.endsWith("/" + Manifest.FILE)) url = url.substring(0, url.length() - Manifest.FILE.length());
                 return new Source(url.endsWith("/") ? url : url + "/", null);
             }
-            Path p = Path.of(path).toAbsolutePath().normalize();
+            Path p = Paths.get(path).toAbsolutePath().normalize();
             if (path.endsWith(".zip")) return new Source(null, p.toString());
             if (p.getFileName() != null && p.getFileName().toString().equals(Manifest.FILE)) p = p.getParent();
             return new Source(null, p.toString());
@@ -90,8 +91,8 @@ final class Pack extends Value {
                 if (f == null) return null;
                 zip = new Zip(f.file(), Http.hash("SHA-256", f.sha256()), f.etag());
             } else {
-                if (!Files.isRegularFile(Path.of(path))) throw new EvokerException("no pack zip at " + path);
-                zip = new Zip(Path.of(path), Http.hash(Path.of(path), "SHA-256"), null);
+                if (!Files.isRegularFile(Paths.get(path))) throw new EvokerException("no pack zip at " + path);
+                zip = new Zip(Paths.get(path), Http.hash(Paths.get(path), "SHA-256"), null);
             }
             http.zips.put(toString(), zip);
             return zip;
@@ -248,7 +249,7 @@ final class Pack extends Value {
             if (lock == null) throw new EvokerException("the pack at " + source.url() + " has no " + Lock.FILE);
             return new Pack(Manifest.of(manifest, source.url() + Manifest.FILE), Lock.of(lock, source.url() + Lock.FILE));
         }
-        Path pack = Path.of(source.path());
+        Path pack = Paths.get(source.path());
         if (!Files.exists(pack.resolve(Lock.FILE))) throw new EvokerException("the pack in " + pack + " has no " + Lock.FILE);
         return new Pack(Manifest.read(pack), Lock.read(pack));
     }
@@ -261,7 +262,7 @@ final class Pack extends Value {
             if (source.url() != null) {
                 data = http.bytesOrNull(source.url() + "icon." + extension);
             } else {
-                Path file = Path.of(source.path(), "icon." + extension);
+                Path file = Paths.get(source.path(), "icon." + extension);
                 try {
                     data = Files.exists(file) ? Files.readAllBytes(file) : null;
                 } catch (IOException e) {

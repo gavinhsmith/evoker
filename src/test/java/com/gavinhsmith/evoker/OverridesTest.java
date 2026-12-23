@@ -21,7 +21,7 @@ class OverridesTest {
 
     private void file(Path dir, String path, String text) throws IOException {
         Files.createDirectories(dir.resolve(path).getParent());
-        Files.writeString(dir.resolve(path), text);
+        Compat.writeString(dir.resolve(path), text);
     }
 
     private static String sha(String text) {
@@ -54,15 +54,15 @@ class OverridesTest {
         file(pack, "overrides/a.toml", "v1");
         file(pack, "overrides/b.toml", "v1");
         Map<String, String> installed = apply(Map.of());
-        assertEquals("v1", Files.readString(root.resolve("a.toml")));
+        assertEquals("v1", Compat.readString(root.resolve("a.toml")));
 
         file(root, "b.toml", "mine");
         file(pack, "overrides/a.toml", "v2");
         file(pack, "overrides/b.toml", "v2");
         String err = Output.err(() -> assertEquals(sha("v1"), apply(installed).get("b.toml")));
 
-        assertEquals("v2", Files.readString(root.resolve("a.toml")), "untouched: follows the pack");
-        assertEquals("mine", Files.readString(root.resolve("b.toml")), "changed: yours");
+        assertEquals("v2", Compat.readString(root.resolve("a.toml")), "untouched: follows the pack");
+        assertEquals("mine", Compat.readString(root.resolve("b.toml")), "changed: yours");
         assertTrue(err.contains("keeping your changed b.toml"), err);
     }
 
@@ -74,7 +74,7 @@ class OverridesTest {
         Map<String, String> installed = new java.util.HashMap<>();
         String out = Output.out(() -> installed.putAll(apply(Map.of())));
 
-        assertEquals("mine", Files.readString(root.resolve("server.properties")));
+        assertEquals("mine", Compat.readString(root.resolve("server.properties")));
         assertFalse(installed.containsKey("server.properties"));
         assertTrue(out.contains("it was there before the pack"), out);
     }
@@ -91,7 +91,7 @@ class OverridesTest {
         Output.err(() -> assertTrue(apply(installed).isEmpty()));
 
         assertFalse(Files.exists(root.resolve("a.toml")));
-        assertEquals("mine", Files.readString(root.resolve("b.toml")));
+        assertEquals("mine", Compat.readString(root.resolve("b.toml")));
     }
 
     @Test

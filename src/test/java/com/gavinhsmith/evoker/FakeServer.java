@@ -4,8 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.util.Map;
 import java.util.jar.Attributes;
@@ -19,7 +18,7 @@ public class FakeServer {
     static final String MARKER = "fake-server-ran.txt";
 
     public static void main(String[] args) throws IOException {
-        Files.writeString(Path.of(MARKER), String.join(" ", args));
+        Compat.writeString(Paths.get(MARKER), String.join(" ", args));
         System.exit(EXIT_CODE);
     }
 
@@ -35,7 +34,7 @@ public class FakeServer {
         manifest.getMainAttributes().put(Attributes.Name.MAIN_CLASS, main.getName());
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (JarOutputStream jar = new JarOutputStream(bytes, manifest)) {
-            for (Class<?> c : new Class<?>[] {FakeServer.class, FakeInstaller.class}) {
+            for (Class<?> c : new Class<?>[] {FakeServer.class, FakeInstaller.class, Compat.class}) {
                 String entry = c.getName().replace('.', '/') + ".class";
                 try (InputStream in = c.getClassLoader().getResourceAsStream(entry)) {
                     jar.putNextEntry(new JarEntry(entry));
@@ -43,7 +42,7 @@ public class FakeServer {
                     jar.closeEntry();
                 }
             }
-            for (Map.Entry<String,byte[]> r : resources.entrySet()) {
+            for (Map.Entry<String, byte[]> r : resources.entrySet()) {
                 jar.putNextEntry(new JarEntry(r.getKey()));
                 jar.write(r.getValue());
                 jar.closeEntry();
@@ -63,6 +62,6 @@ public class FakeServer {
     }
 
     static String java() {
-        return Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        return Paths.get(System.getProperty("java.home"), "bin", "java").toString();
     }
 }

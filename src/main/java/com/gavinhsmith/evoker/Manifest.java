@@ -27,7 +27,7 @@ final class Manifest extends Value {
 
     @ConstructorProperties({"name", "side", "game", "content"})
     Manifest(String name, String side, Game game, Map<String, Content> content) {
-        if (name == null || name.isBlank()) throw new EvokerException(FILE + " is missing \"name\"");
+        if (name == null || name.trim().isEmpty()) throw new EvokerException(FILE + " is missing \"name\"");
         side = checkSide(side, "\"side\"");
         if (side == null) throw new EvokerException(FILE + " is missing \"side\" (client, server or both)");
         if (game == null) throw new EvokerException(FILE + " is missing \"game\"");

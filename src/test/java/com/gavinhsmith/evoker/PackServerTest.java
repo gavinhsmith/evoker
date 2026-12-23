@@ -30,14 +30,14 @@ class PackServerTest {
     void serve() throws IOException {
         pack = root.resolve("pack");
         Files.createDirectories(pack.resolve("overrides/config"));
-        Files.writeString(pack.resolve("overrides/config/a.toml"), "a");
-        Files.writeString(pack.resolve(Manifest.FILE), "{ \"name\": \"Served\", \"side\": \"both\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\" } }\n");
-        Files.writeString(pack.resolve(Lock.FILE), "{ \"lockVersion\": 2, \"game\": { \"version\": \"1.21.4\", "
+        Compat.writeString(pack.resolve("overrides/config/a.toml"), "a");
+        Compat.writeString(pack.resolve(Manifest.FILE), "{ \"name\": \"Served\", \"side\": \"both\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\" } }\n");
+        Compat.writeString(pack.resolve(Lock.FILE), "{ \"lockVersion\": 2, \"game\": { \"version\": \"1.21.4\", "
                 + "\"loader\": \"fabric\", \"build\": \"0.19.5\" }, \"overrides\": "
                 + Json.string(Overrides.scan(pack)) + " }");
-        Files.writeString(pack.resolve("overrides/config/unlisted.toml"), "not in the lock");
-        Files.writeString(pack.resolve("notes.txt"), "private");
-        Files.writeString(root.resolve("secret.txt"), "outside");
+        Compat.writeString(pack.resolve("overrides/config/unlisted.toml"), "not in the lock");
+        Compat.writeString(pack.resolve("notes.txt"), "private");
+        Compat.writeString(root.resolve("secret.txt"), "outside");
         server = PackServer.start(pack, null, 0);
         url = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
     }
@@ -59,7 +59,7 @@ class PackServerTest {
         assertEquals("Served", fetched.manifest().name());
         assertEquals("0.19.5", fetched.lock().game().build());
 
-        Files.writeString(pack.resolve(Manifest.FILE), Files.readString(pack.resolve(Manifest.FILE)).replace("Served", "Edited"));
+        Compat.writeString(pack.resolve(Manifest.FILE), Compat.readString(pack.resolve(Manifest.FILE)).replace("Served", "Edited"));
         assertEquals("Edited", Pack.fetch(new Http(), Pack.Source.of(url, null)).manifest().name(), "read on every request");
     }
 
@@ -89,7 +89,7 @@ class PackServerTest {
         assertEquals(404, send("GET", PackServer.PRISM_ZIP).getResponseCode(), "not running from a jar");
 
         Path jar = root.resolve("evoker.jar");
-        Files.writeString(jar, "evoker");
+        Compat.writeString(jar, "evoker");
         HttpServer withJar = PackServer.start(pack, jar, 0);
         try {
             String base = "http://127.0.0.1:" + withJar.getAddress().getPort() + "/";

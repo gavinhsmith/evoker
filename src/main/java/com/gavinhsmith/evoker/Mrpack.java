@@ -313,7 +313,7 @@ final class Mrpack extends Value {
         String loader = loaderKey(lock.game().loader(), false);
         if (loader != null) dependencies.put(loader, lock.game().build());
 
-        TreeMap<String,byte[]> entries = new TreeMap<>();
+        TreeMap<String, byte[]> entries = new TreeMap<>();
         Index index = new Index(1, "minecraft", versionId(pack), manifest.name(), files, dependencies);
         entries.put("modrinth.index.json", (Json.string(index) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
         lock.overrideFiles().keySet().forEach(path -> entries.put(path, Main.read(Overrides.inside(pack, path))));
