@@ -9,7 +9,9 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GraphicsEnvironment;
 import java.awt.RenderingHints;
+import java.awt.Toolkit;
 import java.awt.image.BufferedImage;
 import java.util.Locale;
 import javax.swing.BorderFactory;
@@ -30,12 +32,45 @@ final class Look {
             TEXT = new Color(0xFFF4D6), MUTED = new Color(0xB9AFC9), LINE = new Color(0x111111),
             GREEN = new Color(0x9BF05B), PURPLE = new Color(0xB28DFF), CYAN = new Color(0x4DD9E8), ORANGE = new Color(0xFF7A5C);
 
+    /** How much larger everything is drawn than on an ordinary screen; the evoker.scale system property overrides it. */
+    private static final double SCALE = scale();
+
     /** Width of outlines, and how far shadows reach. */
-    private static final int STROKE = 2, SHADOW = 3;
+    private static final int STROKE = px(2), SHADOW = px(3);
 
     private static final String FAMILY = family();
 
     private Look() {}
+
+    /** A length on an ordinary screen, on this one. */
+    static int px(int length) {
+        return (int) Math.round(length * SCALE);
+    }
+
+    private static double scale() {
+        String own = System.getProperty("evoker.scale", "");
+        if (own.matches("0\\.[5-9]\\d*|[1-4](\\.\\d+)?")) return Double.parseDouble(own);
+        if (GraphicsEnvironment.isHeadless()) return 1;
+        Toolkit toolkit = Toolkit.getDefaultToolkit();
+        double java = GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice().getDefaultConfiguration()
+                .getDefaultTransform().getScaleX();
+        return scale(System.getProperty("os.name"), System.getProperty("java.version"),
+                toolkit.getDesktopProperty("gnome.Xft/DPI"), toolkit.getScreenResolution(), java);
+    }
+
+    /**
+     * What is left to scale after Java did its part (java). Java 8 does nothing, and on Linux newer ones only know
+     * GDK_SCALE, while desktops tell X11 programs their scale as the DPI of text (xft: 1024ths of it, or null).
+     */
+    static double scale(String os, String javaVersion, Object xft, int resolution, double java) {
+        double dpi = 96;
+        if (os.startsWith("Windows")) {
+            if (javaVersion.startsWith("1.")) dpi = resolution;
+        } else if (!os.startsWith("Mac") && xft instanceof Integer) {
+            dpi = (Integer) xft / 1024.0;
+        }
+        return Math.max(1, Math.min(4, dpi / 96 / java));
+    }
 
     private static String family() {
         for (String name : new String[] {"Segoe UI", "Helvetica Neue", "Noto Sans", "Cantarell", "DejaVu Sans"}) {
@@ -46,7 +81,7 @@ final class Look {
 
     /** From StyleContext, as those fonts borrow the characters they lack from others. */
     static Font font(int style, int size) {
-        return StyleContext.getDefaultStyleContext().getFont(FAMILY, style, size);
+        return StyleContext.getDefaultStyleContext().getFont(FAMILY, style, px(size));
     }
 
     static JLabel label(String text, int style, int size, Color color) {
@@ -83,7 +118,7 @@ final class Look {
     static final class Button extends JButton {
         private final Color fill, text;
         /** Space on both sides of the text together; less when a row of buttons would not fit. */
-        int padding = 32;
+        int padding = px(32);
 
         Button(String label, boolean main) {
             super(label);
@@ -99,7 +134,7 @@ final class Look {
         @Override
         public Dimension getPreferredSize() {
             FontMetrics metrics = getFontMetrics(getFont());
-            return new Dimension(metrics.stringWidth(getText()) + padding + SHADOW, metrics.getHeight() + 16 + SHADOW);
+            return new Dimension(metrics.stringWidth(getText()) + padding + SHADOW, metrics.getHeight() + px(16) + SHADOW);
         }
 
         @Override
@@ -134,7 +169,7 @@ final class Look {
     }
 
     /** The checkbox itself, and how far it is from its title. */
-    static final int CHECK = 20, CHECK_GAP = 10;
+    static final int CHECK = px(20), CHECK_GAP = px(10);
 
     private static final class Check implements Icon {
         @Override
@@ -154,8 +189,9 @@ final class Look {
             box(g2, x, y, CHECK, CHECK, c.isFocusOwner() ? TEXT : LINE, selected ? GREEN : RAISED);
             if (selected) {
                 g2.setColor(LINE);
-                g2.setStroke(new BasicStroke(3));
-                g2.drawPolyline(new int[] {x + 5, x + 9, x + 15}, new int[] {y + 10, y + 14, y + 6}, 3);
+                g2.setStroke(new BasicStroke(px(3)));
+                g2.drawPolyline(new int[] {x + px(5), x + px(9), x + px(15)},
+                        new int[] {y + px(10), y + px(14), y + px(6)}, 3);
             }
             g2.dispose();
         }
@@ -163,7 +199,7 @@ final class Look {
 
     /** The pack's icon, or without one the first letter of its name. */
     static final class Badge extends JComponent {
-        private static final int SIZE = 48;
+        private static final int SIZE = px(48);
 
         private final BufferedImage icon;
         private final String letter;
@@ -203,7 +239,7 @@ final class Look {
         private double part;
         private int moved;
         private final Timer timer = new Timer(40, e -> {
-            moved += 6;
+            moved += px(6);
             repaint();
         });
 
@@ -226,7 +262,7 @@ final class Look {
 
         @Override
         public Dimension getPreferredSize() {
-            return new Dimension(0, 16);
+            return new Dimension(0, px(16));
         }
 
         @Override
@@ -271,11 +307,11 @@ final class Look {
             @Override
             protected void paintThumb(Graphics g, JComponent c, java.awt.Rectangle at) {
                 g.setColor(isDragging ? PURPLE : RAISED);
-                g.fillRect(at.x + 2, at.y + 2, at.width - 4, at.height - 4);
+                g.fillRect(at.x + px(2), at.y + px(2), at.width - 2 * px(2), at.height - 2 * px(2));
             }
         });
-        bar.setPreferredSize(new Dimension(12, 0));
-        bar.setUnitIncrement(16);
+        bar.setPreferredSize(new Dimension(px(12), 0));
+        bar.setUnitIncrement(px(16));
         bar.setBorder(BorderFactory.createEmptyBorder());
     }
 }
