@@ -411,7 +411,7 @@ class PrismInstanceTest {
         Path game = instance("My Pack").resolve("minecraft");
         assertTrue(Files.exists(game.resolve("mods/modrinth-entity-culling.jar")));
         assertFalse(Files.exists(game.resolve("shaderpacks/modrinth-bsl.zip")));
-        assertTrue(out.contains("modrinth:entity-culling: added"), out);
+        assertTrue(out.contains("+ modrinth:entity-culling"), out);
     }
 
     @Test
@@ -766,7 +766,7 @@ class PrismInstanceTest {
         assertEquals("sodium", Compat.readString(game.resolve("mods/modrinth-sodium.jar")));
         assertEquals("renderDistance:12", Compat.readString(game.resolve("options.txt")));
         assertFalse(Files.exists(game.resolve("mods/modrinth-lithium.jar")), "server-only");
-        assertTrue(out.contains("modrinth:sodium: added"), out);
+        assertTrue(out.contains("+ modrinth:sodium"), out);
         assertTrue(out.contains("1 optional entries left out"), out);
         assertFalse(out.contains("pointed"), "the exported hook stays as it is");
         assertTrue(Files.exists(dir.resolve(".evoker/installed.json")));

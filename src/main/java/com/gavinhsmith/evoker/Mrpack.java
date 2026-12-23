@@ -289,7 +289,7 @@ final class Mrpack extends Value {
         for (Map.Entry<String, String> exported : exported(lock).entrySet()) {
             String key = exported.getKey();
             Lock.Entry e = lock.content().get(key);
-            Main.log("hashing " + key);
+            Main.step("hashing " + key);
             Http.Fetched f = http.download(e.url(), temp, Http.algo(e.hash()));
             try {
                 if (!e.hash().equals(f.hash())) {

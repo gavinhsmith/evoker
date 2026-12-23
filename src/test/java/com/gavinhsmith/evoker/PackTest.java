@@ -333,7 +333,7 @@ class PackTest {
         assertTrue(err.contains("one at a time"), err);
 
         String out = Output.out(() -> Output.err(() -> assertEquals(0, run("add", "alpha", "modrinth:beta@1.0", "--optional"))));
-        assertTrue(out.contains("added modrinth:alpha") && out.contains("added modrinth:beta"), out);
+        assertTrue(out.contains("+ modrinth:alpha") && out.contains("+ modrinth:beta"), out);
         Map<String, Manifest.Content> content = Manifest.read(dir).content();
         assertEquals(new Manifest.Content("latest", null, true, null, null), content.get("modrinth:alpha"));
         assertEquals(new Manifest.Content("1.0", null, true, null, null), content.get("modrinth:beta"));

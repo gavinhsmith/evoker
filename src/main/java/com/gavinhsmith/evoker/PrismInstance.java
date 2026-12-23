@@ -807,7 +807,7 @@ final class PrismInstance {
         if (!Files.exists(instance.state.resolve(Lock.FILE))) {
             throw new EvokerException("nothing is installed yet; launch the instance in Prism first, which asks about optional content");
         }
-        if (System.console() == null) throw new EvokerException("choosing optional content needs a console to ask in");
+        if (Terminal.console() == null) throw new EvokerException("choosing optional content needs a console to ask in");
         Pack pack = instance.installedPack();
         instance.apply(pack, instance.ask(pack, new HashSet<>(instance.options().chosen()), setOf()));
     }
@@ -1026,7 +1026,7 @@ final class PrismInstance {
             else if (answer) chosen.addAll(toggle);
         }
         if (open.isEmpty()) return chosen;
-        if (System.console() == null && !Dialogs.available()) {
+        if (Terminal.console() == null && !Dialogs.available()) {
             List<String> entries = open.values().stream().flatMap(List::stream).collect(Collectors.toList());
             entries.stream().filter(previous::contains).forEach(chosen::add);
             long left = entries.stream().filter(k -> !previous.contains(k)).count();
@@ -1039,7 +1039,7 @@ final class PrismInstance {
         List<Dialogs.Choice> choices = open.values().stream().map(toggle -> choice(pack.lock(), toggle, previous))
                 .collect(Collectors.toList());
         Set<String> yes = new TreeSet<>();
-        if (System.console() == null) {
+        if (Terminal.console() == null) {
             Set<String> answer = Dialogs.choose(pack.manifest().name(), choices);
             if (answer != null) yes = answer;
         } else {
@@ -1058,7 +1058,7 @@ final class PrismInstance {
      * installed needs them), deletes files evoker installed that are no longer wanted, and records it all.
      */
     void apply(Pack pack, Set<String> chosen) {
-        try (Progress progress = Dialogs.available() ? new Dialogs.ProgressWindow(pack.manifest().name()) : Progress.NONE) {
+        try (Progress progress = Dialogs.available() ? new Dialogs.ProgressWindow(pack.manifest().name()) : Terminal.install()) {
             apply(pack, chosen, progress);
         }
     }

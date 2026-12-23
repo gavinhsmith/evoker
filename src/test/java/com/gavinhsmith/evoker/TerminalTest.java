@@ -1,0 +1,109 @@
+package com.gavinhsmith.evoker;
+
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.mapOf;
+import static com.gavinhsmith.evoker.Compat.setOf;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.TreeMap;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** What evoker prints on a terminal, and everywhere else. */
+class TerminalTest {
+    private static final String ERASE = "\r\033[K";
+
+    @TempDir
+    Path dir;
+
+    @AfterEach
+    void plain() {
+        Terminal.live = false;
+        Terminal.colors = false;
+    }
+
+    private static Lock.Entry entry(String version, String... requiredBy) {
+        List<String> by = requiredBy.length == 0 ? null : listOf(requiredBy);
+        return new Lock.Entry("mod", listOf("client"), null, null, null, null, "ID", version, version, "https://cdn/x.jar",
+                "sha256:00", null, by);
+    }
+
+    private static Lock lock(Object... keyEntries) {
+        TreeMap<String, Lock.Entry> content = new TreeMap<>();
+        for (int i = 0; i < keyEntries.length; i += 2) content.put((String) keyEntries[i], (Lock.Entry) keyEntries[i + 1]);
+        return new Lock(null, null, content);
+    }
+
+    private static String changes() {
+        Lock before = lock("modrinth:a", entry("1.0"), "modrinth:gone", entry("3.0"));
+        Lock after = lock("modrinth:a", entry("2.0"), "modrinth:asked", entry("5", "modrinth:a"), "modrinth:library", entry("1.1", "modrinth:a", "modrinth:b", "modrinth:c", "modrinth:d"));
+        Manifest manifest = new Manifest("Test", "client", new Manifest.Game("1.21.4", "fabric", null),
+                mapOf("modrinth:asked", new Manifest.Content("latest", null, false, null, null, null, null, null)));
+        return Output.out(() -> Main.printChanges(before, after, manifest, setOf(), "text")).replace(System.lineSeparator(), "\n");
+    }
+
+    @Test
+    void elsewhereItIsPlainLines() {
+        assertEquals("evoker: ~ modrinth:a        1.0 -> 2.0\n"
+                + "evoker: + modrinth:asked    5\n"
+                + "evoker: - modrinth:gone     3.0\n"
+                + "evoker: + modrinth:library  1.1  dependency of modrinth:a, modrinth:b and 2 more\n"
+                + "evoker: 2 added, 1 updated, 1 removed\n", changes());
+        assertEquals("", Output.out(() -> Terminal.status("looking")));
+        assertEquals("evoker: warning: careful", Output.err(() -> Main.warn("careful")).replace(System.lineSeparator(), ""));
+        assertEquals(Progress.NONE, Terminal.install());
+    }
+
+    @Test
+    void aTerminalGetsColorsAndNoPrefix() {
+        Terminal.live = true;
+        assertFalse(changes().contains("\033"), "NO_COLOR");
+        Terminal.colors = true;
+        String out = changes();
+        assertTrue(out.contains("\033[32m+ modrinth:library\033[0m  1.1"), out);
+        assertFalse(out.contains("evoker:"), out);
+        assertEquals("\033[33mwarning:\033[0m careful", Output.err(() -> Main.warn("careful")).replace(System.lineSeparator(), ""));
+    }
+
+    @Test
+    void theStatusGoesAwayAndNeverWraps() {
+        Terminal.live = true;
+        String out = Output.out(() -> {
+            Terminal.status(new String(new char[200]).replace('\0', 'x'));
+            Main.log("done");
+        });
+        assertEquals(ERASE + new String(new char[76]).replace('\0', 'x') + "..." + ERASE + "done", out.replace(System.lineSeparator(), ""));
+    }
+
+    @Test
+    void downloadsAreCountedAndSummedUp() {
+        Terminal.live = true;
+        String out = Output.out(() -> {
+            try (Progress progress = Terminal.install()) {
+                progress.total(12);
+                progress.next();
+                progress.next();
+                progress.file("modrinth:sodium 1.0");
+                progress.bytes(1_000_000, 4_000_000);
+                progress.bytes(4_000_000, 4_000_000);
+                progress.next();
+                progress.file("modrinth:iris 1.0");
+                progress.bytes(500, -1);
+            }
+        });
+        assertTrue(out.contains("[ 2/12]  25% of 4.0 MB  modrinth:sodium 1.0"), out);
+        assertTrue(out.contains("[ 3/12] 1 kB  modrinth:iris 1.0"), out);
+        assertTrue(out.trim().endsWith(ERASE + "downloaded 2 files (4.0 MB)"), out);
+    }
+
+    @Test
+    void aMistypedCommandIsJustAnError() {
+        String err = Output.err(() -> assertEquals(1, Main.run(dir, Apis.DEFAULT, "lsit")));
+        assertEquals("error: unknown command: lsit (evoker help lists them)", err.trim());
+    }
+}

@@ -29,6 +29,20 @@ Pack commands only change `evoker.json` and `evoker.lock`. They resolve versions
 
 `--output=json` works only with `list` and `--dry-run`. Errors print `error: ...` and exit with code 1; a failed command leaves `evoker.json` and `evoker.lock` unchanged. Warnings print `evoker: warning: ...` and never stop the command.
 
+At a terminal, evoker uses colors, shows what it is looking up or downloading in a last line that goes away again, and leaves out the `evoker:` in front of its lines. Everywhere else (a pipe, a log, Prism, systemd) it prints plain lines, one per download. Set `NO_COLOR=1` to have no colors at a terminal either. For scripts, use `--output=json`: the text may change between versions.
+
+Commands that change a pack, and `server sync`, list what changed:
+
+```
++ modrinth:modmenu     13.0.4
++ modrinth:fabric-api  0.119.4+1.21.4  dependency of modrinth:modmenu
+~ modrinth:sodium      0.6.12 -> 0.6.13
+- modrinth:iris        1.8.8
+2 added, 1 updated, 1 removed
+```
+
+`+` is added, `~` updated, `-` removed, and `=` a pinned entry that `upgrade` left alone.
+
 ### Upgrades never fail on content
 
 When Modrinth, Hangar or a loader's API answers that there were too many requests (Modrinth allows 300 a minute), evoker waits as long as it asks and tries again. If it still refuses after three waits, the command stops with an error, without writing `evoker.json` or `evoker.lock`.

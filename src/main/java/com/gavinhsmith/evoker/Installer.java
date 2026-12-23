@@ -41,7 +41,7 @@ final class Installer {
     String fetch(String label, String url, Path target, String hash) {
         String algo = hash == null ? "SHA-256" : Http.algo(hash);
         if (hash != null && Files.exists(target) && hash.equals(Http.hash(target, algo))) return hash;
-        Main.log("downloading " + label);
+        Main.step("downloading " + label);
         progress.file(label);
         Http.Fetched fetched = http.download(url, target.getParent(), algo, null, progress);
         try {
