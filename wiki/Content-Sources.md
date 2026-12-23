@@ -24,6 +24,14 @@ A version is `latest` or pinned: the version number Modrinth or Hangar shows, or
 
 Usually the source says what a project is. When a Modrinth project is published as more than one type, evoker picks in this order: a mod or plugin for the pack's loader, then a data pack, then a resource pack. `--type` overrides that.
 
+### File names
+
+Installed files keep the name their author gave them, e.g. `sodium-fabric-0.6.13+mc1.21.4.jar`, as some mods look for others by file name. It is the last part of the entry's URL in `evoker.lock`.
+
+- An entry is called `<source>-<projectId>.jar` (or `.zip`) instead when its URL has no usable name, such as a `url:` entry ending in `/download`, or when two entries of the pack have the same one.
+- A different file with that name that evoker didn't install is left alone, with a warning; the entry gets the other name.
+- evoker 0.10.0 and older called every file `<source>-<projectId>`. Newer ones rename those the next time the pack is installed or synced, without downloading them again. If a config in your pack mentions such a name (a resource pack in `options.txt`, say), change it to the new one.
+
 ## Sides
 
 Every entry is installed on the client, the server, or both. evoker works it out; `--side` overrides it.
@@ -144,7 +152,7 @@ evoker add url:my-shader https://example.com/MyShader.zip --type shaderpack --op
 ```
 
 - The type is required. `--side` is required for `mod` and `resourcepack`; the other types imply it.
-- The name becomes the key (`url:<name>`) and the installed file name (`url-<name>.<ext>`).
+- The name becomes the key (`url:<name>`).
 - No dependencies and no version checks. `url` downloads the file once, to a temporary location, and locks its SHA-256.
 - Installs that download a file no longer matching the lock (the file at that URL changed) keep what is installed and warn. The pack author's `update` re-downloads URL entries and accepts new files, so "latest" style links work.
 - Plain `http://` works, with a warning.
@@ -217,7 +225,7 @@ evoker export packwiz ../my-pack-pw   # somewhere else
 ```
 
 - Only `vanilla`, `fabric`, `quilt` and `neoforge` packs: the formats can't describe a plugin server.
-- Mods, resource packs and shaders are exported with their locked versions, named as evoker installs them (`mods/modrinth-<projectId>.jar`). Plugins and data packs are left out, with a warning.
+- Mods, resource packs and shaders are exported with their locked versions, under the [names](#file-names) evoker installs them with. Plugins and data packs are left out, with a warning.
 - **mrpack:** each entry's `env` comes from its sides: `required` where it runs, `unsupported` where it doesn't, and `optional` on the client for optional entries (without their groups, which the format doesn't have). The format needs each file's sha1, sha512 and size, so every file is downloaded once and checked against its locked hash; a file that changed upstream fails the export. The override folders go in as they are.
 - **packwiz:** a `.pw.toml` per entry with its side, locked hash, `[option]` for optional entries (without their groups) and `[update.modrinth]` for Modrinth ones; nothing is downloaded. `overrides/` become plain files. packwiz's plain files have no side, so `client-overrides/` and `server-overrides/` are left out, with a warning.
 - The version (`versionId`, packwiz `version`) is the start of `evoker.lock`'s sha256, so it changes exactly when the pack does.

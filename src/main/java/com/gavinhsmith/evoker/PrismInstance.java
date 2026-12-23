@@ -18,7 +18,6 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -1068,29 +1067,25 @@ final class PrismInstance {
         Lock lock = pack.lock();
         Installed before = read("installed.json", Installed.class);
         Installer installer = new Installer(game, http, progress);
-        Set<String> files = new TreeSet<>();
-        Map<String, String> keys = new HashMap<>();
-        Set<String> wanted = wanted(lock, pack.manifest().content().keySet(), chosen);
+        Map<String, String> names = FileNames.of(lock);
+        Installer.Placed placed = new Installer.Placed(game, before == null ? listOf() : before.files(),
+                Files.exists(state.resolve(Lock.FILE)) ? Lock.read(state) : Lock.empty());
+        Set<String> files = placed.files, wanted = wanted(lock, pack.manifest().content().keySet(), chosen);
         progress.total(wanted.size() + Overrides.forSide(lock.overrideFiles(), "client").size());
         for (String key : wanted) {
             progress.next();
             Lock.Entry entry = lock.content().get(key);
-            Path path = path(key, entry);
-            if (path == null) continue;
-            try {
-                installer.fetch(entry.version() == null ? key : key + " " + entry.version(), entry.url(), path, entry.hash());
-            } catch (EvokerException e) {
-                Main.warn(e.getMessage() + "; keeping what is installed");
-            }
-            files.add(game.relativize(path).toString().replace('\\', '/'));
-            keys.put(path.getFileName().toString(), key);
+            String folder = folder(entry.type());
+            if (folder == null) continue;
+            installer.place(key, entry, game.resolve(folder), names.get(key), placed,
+                    (from, to) -> GameOptions.renamed(game, entry.type(), from, to));
         }
         if (before != null) {
             for (String old : before.files()) {
                 if (!files.contains(old)) installer.delete("no longer wanted", game.resolve(old));
             }
         }
-        if (lock.game() != null) ModIds.warnAboutDuplicates(game.resolve("mods"), lock.game().loader(), keys);
+        if (lock.game() != null) ModIds.warnAboutDuplicates(game.resolve("mods"), lock.game().loader(), placed.keys);
         Map<String, String> overrides = Overrides.apply(game, "client", lock.overrideFiles(),
                 before == null ? mapOf() : before.overrides(), source(), http, progress);
         DataFixer.write(state.resolve("installed.json"), new Installed(Compat.copyOf(files), overrides));
@@ -1122,22 +1117,15 @@ final class PrismInstance {
         return wanted;
     }
 
-    /** Where a content entry lives in the game folder; null for server-only types. */
-    Path path(String key, Lock.Entry entry) {
-        String path = gamePath(key, entry);
-        return path == null ? null : game.resolve(path);
-    }
-
-    /** A content entry's path in a game folder, {@code <folder>/<source>-<projectId>.<ext>}; null for server-only types. */
-    static String gamePath(String key, Lock.Entry entry) {
-        String name = Resolver.source(key) + "-" + entry.projectId();
-        switch (entry.type()) {
+    /** Where a game folder keeps entries of a type; null for server-only types. */
+    static String folder(String type) {
+        switch (type) {
             case "mod":
-                return "mods/" + name + ".jar";
+                return "mods";
             case "resourcepack":
-                return "resourcepacks/" + name + ".zip";
+                return "resourcepacks";
             case "shaderpack":
-                return "shaderpacks/" + name + ".zip";
+                return "shaderpacks";
             default:
                 return null;
         }
