@@ -40,8 +40,8 @@ public final class Main {
             + "pack commands (in the pack folder; they never install anything):\n"
             + "  create <name> <loader> [game_version] [--side client|server|both] [--git]\n"
             + "                         start a pack (loader: vanilla, fabric, quilt, neoforge, paper, purpur, spigot)\n"
-            + "  add <source:name>[@version] [--type <type>] [--side <side>] [--optional] [--force]\n"
-            + "                         add content (sodium, modrinth:lithium@0.14.3, hangar:ViaVersion); --force adds\n"
+            + "  add <source:name>[@version]... [--type <type>] [--side <side>] [--optional] [--force]\n"
+            + "                         add content (sodium modrinth:lithium@0.14.3 hangar:ViaVersion); --force adds\n"
             + "                         it even if some of its dependencies can't be resolved\n"
             + "  add url:<name> <url> --type <type> [--side <side>] [--optional]\n"
             + "                         add a file from a URL\n"
@@ -96,11 +96,12 @@ public final class Main {
 
     Main(Path dir, Apis apis) {
         this.dir = dir;
-        this.server = new Server(http, apis);
-        this.modrinth = new Modrinth(http, apis.modrinth());
+        Http lookups = Http.patient();
+        this.server = new Server(lookups, apis);
+        this.modrinth = new Modrinth(lookups, apis.modrinth());
         this.resolver = new Resolver(mapOf(
                 "modrinth", modrinth,
-                "hangar", new Hangar(http, apis.hangar()),
+                "hangar", new Hangar(lookups, apis.hangar()),
                 "url", new UrlSource()));
     }
 
@@ -328,9 +329,12 @@ public final class Main {
         }
     }
 
-    /** add <source:name>[@version] [--type] [--side] [--optional], or add url:<name> <url> --type <type> */
+    /**
+     * add <source:name>[@version]... [--type] [--side] [--optional], or add url:<name> <url> --type <type>. Several
+     * entries are resolved together (fewer requests), get the same flags, and are added all or none.
+     */
     void add(List<String> positional, Map<String, String> flags) {
-        String ref = arg(positional, 0, "add <source:name>[@version]");
+        String ref = arg(positional, 0, "add <source:name>[@version]...");
         if (ref.startsWith("url:")) {
             url(ref.substring(4), positional, flags);
             return;
@@ -338,19 +342,21 @@ public final class Main {
         if (ref.startsWith("https://") || ref.startsWith("http://")) {
             throw new EvokerException("for a file from a URL, use: evoker add url:<name> <url> --type <type>");
         }
-        if (positional.size() > 1) throw new EvokerException("usage: evoker add <source:name>[@version]");
-        String version = "latest";
-        int at = ref.indexOf('@');
-        if (at > 0) {
-            version = ref.substring(at + 1);
-            ref = ref.substring(0, at);
+        Map<String, Manifest.Content> entries = new LinkedHashMap<>();
+        for (String r : positional) {
+            if (r.startsWith("url:") || r.startsWith("https://") || r.startsWith("http://")) {
+                throw new EvokerException("add files from a URL one at a time: evoker add url:<name> <url> --type <type>");
+            }
+            int at = r.indexOf('@');
+            String version = at > 0 ? r.substring(at + 1) : "latest";
+            if (version.isEmpty()) throw new EvokerException("usage: evoker add <source:name>[@version]...");
+            String key = Manifest.key(at > 0 ? r.substring(0, at) : r);
+            Manifest.Content entry = new Manifest.Content(version, flags.get("--side"), flags.containsKey("--optional"),
+                    flags.get("--type"), null, flags.containsKey("--force"));
+            if (entries.put(key, entry) != null) throw new EvokerException(key + " is there twice");
         }
-        if (version.isEmpty()) throw new EvokerException("usage: evoker add <source:name>[@version]");
-        String key = Manifest.key(ref);
-        Manifest.Content entry = new Manifest.Content(version, flags.get("--side"), flags.containsKey("--optional"),
-                flags.get("--type"), null, flags.containsKey("--force"));
-        change(content -> content.put(key, entry), key::equals, setOf(key));
-        log("added " + key);
+        change(content -> content.putAll(entries), entries::containsKey, entries.keySet());
+        entries.keySet().forEach(key -> log("added " + key));
     }
 
     /** add url:<name> <url> --type <type> [--side] [--optional] */
@@ -936,6 +942,8 @@ public final class Main {
         Server.Resolved resolved;
         try {
             resolved = server.resolve(want);
+        } catch (RateLimitedException e) {
+            throw e;
         } catch (EvokerException e) {
             // Same game: keep what is locked and let the user decide. A new game version needs a loader build.
             if (!sameGame) throw e;

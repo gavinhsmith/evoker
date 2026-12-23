@@ -6,6 +6,7 @@ Content entries in `evoker.json` are keyed `source:name`. With no prefix, the so
 evoker add sodium                       # modrinth:sodium, latest
 evoker add modrinth:terralith@2.5.8     # pinned
 evoker add hangar:ViaVersion
+evoker add sodium lithium iris          # several at once
 evoker add url:geyser https://…/spigot --type plugin
 ```
 

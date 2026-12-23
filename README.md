@@ -100,7 +100,7 @@ evoker export prism https://raw.githubusercontent.com/you/my-pack/main/
 | Pack (in the pack folder) | |
 |---|---|
 | `evoker create <name> <loader> [version] [--side client\|server\|both]` | Start a pack |
-| `evoker add <source:name>[@version] [--optional] [--force]` | Add content with its dependencies (`--force`: even if some can't be resolved) |
+| `evoker add <source:name>[@version]... [--optional] [--force]` | Add content (one or more) with its dependencies (`--force`: even if some can't be resolved) |
 | `evoker add url:<name> <url> --type <type>` | Add a file from a URL |
 | `evoker remove <name>` | Remove it and whatever only it needed |
 | `evoker list [--type <type>] [--output=json]` | Show versions, pins, sides and dependencies |

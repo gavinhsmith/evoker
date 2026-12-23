@@ -5,6 +5,7 @@ import static com.gavinhsmith.evoker.Compat.setOf;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -110,7 +111,13 @@ final class Resolver {
             if (content.forced()) forced.put(key, key);
         });
 
+        int prepared = 0; // how many jobs at the head of the queue their sources know about
         while (!queue.isEmpty()) {
+            if (prepared == 0) {
+                prepare(queue, keyByProject, resolved, locked, lockedByProject, refresh, manifest);
+                prepared = queue.size();
+            }
+            prepared--;
             Job job = queue.poll();
             String key = job.key() != null ? job.key() : keyByProject.get(job.source() + ":" + job.ref());
             Source.Resolution r;
@@ -127,16 +134,12 @@ final class Resolver {
                 // ponytail: dependencies of the losing version stay in the lock; prune by re-running update if it matters
                 if (r.published().compareTo(have.published()) <= 0) continue;
             } else {
-                String lockedKey = job.key() != null
-                        ? (locked.containsKey(job.key()) ? job.key() : null)
-                        : lockedByProject.get(job.source() + ":" + job.ref());
-                String exact = job.exactVersionId();
-                if (exact == null && job.key() == null && lockedKey != null && !refresh.test(lockedKey)) {
-                    // A dependency that was locked before keeps its locked version unless refreshed.
-                    exact = locked.get(lockedKey).versionId();
-                }
+                String lockedKey = lockedKey(job, locked, lockedByProject);
+                String exact = exact(job, lockedKey, locked, refresh);
                 try {
                     r = sourceNamed(job.source()).resolve(job.ref(), job.wanted(), exact, manifest.game());
+                } catch (RateLimitedException e) {
+                    throw e; // says nothing about this entry; keeping it would pass for "no newer version"
                 } catch (EvokerException e) {
                     // Nothing compatible (or upstream trouble): keep what is installed and let the user decide.
                     if (lockedKey == null && job.parent() != null && forced.containsKey(job.parent())) {
@@ -176,6 +179,35 @@ final class Resolver {
             result.put(key, r.entry().withRequiredBy(by == null ? null : Compat.copyOf(by)));
         });
         return finish(result, manifest);
+    }
+
+    /** Tells each source which of these jobs it is about to resolve: everything not resolved yet. */
+    private void prepare(Collection<Job> jobs, Map<String, String> keyByProject, Map<String, Source.Resolution> resolved,
+                         Map<String, Lock.Entry> locked, Map<String, String> lockedByProject, Predicate<String> refresh,
+                         Manifest manifest) {
+        Map<String, List<Source.Lookup>> lookups = new TreeMap<>();
+        for (Job job : jobs) {
+            String key = job.key() != null ? job.key() : keyByProject.get(job.source() + ":" + job.ref());
+            if (key != null && resolved.containsKey(key)) continue;
+            String lockedKey = lockedKey(job, locked, lockedByProject);
+            lookups.computeIfAbsent(job.source(), k -> new ArrayList<>()).add(new Source.Lookup(job.ref(), job.wanted(),
+                    exact(job, lockedKey, locked, refresh), lockedKey == null ? null : locked.get(lockedKey)));
+        }
+        lookups.forEach((source, list) -> sourceNamed(source).prepare(list, manifest.game()));
+    }
+
+    /** The job's entry in the lock, or null. */
+    private static String lockedKey(Job job, Map<String, Lock.Entry> locked, Map<String, String> lockedByProject) {
+        if (job.key() != null) return locked.containsKey(job.key()) ? job.key() : null;
+        return lockedByProject.get(job.source() + ":" + job.ref());
+    }
+
+    /** The version id the job has to resolve to, or null: a dependency locked before keeps its version unless refreshed. */
+    private static String exact(Job job, String lockedKey, Map<String, Lock.Entry> locked, Predicate<String> refresh) {
+        if (job.exactVersionId() != null || job.key() != null || lockedKey == null || refresh.test(lockedKey)) {
+            return job.exactVersionId();
+        }
+        return locked.get(lockedKey).versionId();
     }
 
     /**

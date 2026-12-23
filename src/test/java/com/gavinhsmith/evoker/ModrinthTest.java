@@ -144,4 +144,13 @@ class ModrinthTest {
         EvokerException e = assertThrows(EvokerException.class, () -> modrinth.resolve("nope", LATEST, null, on("fabric")));
         assertTrue(e.getMessage().contains("no Modrinth project"), e.getMessage());
     }
+
+    @Test
+    void whatABatchDoesNotAnswerIsAskedForOnItsOwn() {
+        alpha();
+        api.bytes("/modrinth/v2/projects?ids=" + Http.enc("[\"alpha\",\"nope\"]"), "not JSON".getBytes());
+        modrinth.prepare(listOf(new Source.Lookup("alpha", LATEST, null, null), new Source.Lookup("nope", LATEST, null, null)),
+                on("fabric"));
+        assertEquals("a2", modrinth.resolve("alpha", LATEST, null, on("fabric")).entry().versionId());
+    }
 }

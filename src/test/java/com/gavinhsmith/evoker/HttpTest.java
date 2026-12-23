@@ -1,5 +1,6 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -15,6 +16,8 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -75,6 +78,34 @@ class HttpTest {
         assertEquals(base + "/nothing returned HTTP 404", e.getMessage());
         e = assertThrows(EvokerException.class, () -> http.json(base + "/file"));
         assertTrue(e.getMessage().startsWith(base + "/file returned invalid JSON: "), e.getMessage());
+    }
+
+    @Test
+    void waitsWhenLimitedAndThenGivesUp() {
+        List<Integer> waited = new ArrayList<>();
+        Http patient = new Http(waited::add);
+        try (FakeApi api = new FakeApi()) {
+            api.bytes("/x", "{}".getBytes());
+
+            api.limitedHeaders.put("X-Ratelimit-Reset", "7");
+            api.limited.set(1);
+            Output.err(() -> patient.json(api.base + "/x"));
+            api.limitedHeaders.put("Retry-After", "3600");
+            api.limited.set(1);
+            Output.err(() -> patient.postJson(api.base + "/x", "body"));
+            assertEquals(listOf(7, 60), waited, "Retry-After first, at most a minute");
+
+            waited.clear();
+            api.limitedHeaders.clear();
+            api.limited.set(4);
+            String err = Output.err(() -> assertThrows(RateLimitedException.class, () -> patient.json(api.base + "/x")));
+            assertEquals(listOf(10, 20, 40), waited);
+            assertTrue(err.contains("127.0.0.1 is limiting requests; trying again in 10 seconds"), err);
+
+            api.limited.set(1);
+            EvokerException e = assertThrows(EvokerException.class, () -> http.json(api.base + "/x"));
+            assertTrue(e.getMessage().endsWith("returned HTTP 429"), "installs don't wait: " + e.getMessage());
+        }
     }
 
     @Test
