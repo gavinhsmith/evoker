@@ -1,6 +1,7 @@
 package com.gavinhsmith.evoker;
 
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -97,7 +98,7 @@ class ImportTest {
         Output.err(() -> assertEquals(0, run("import", "testpack")));
 
         assertTrue(Manifest.read(dir).content().containsKey("modrinth:alpha"));
-        try (var files = Files.list(dir)) {
+        try (Stream<Path> files = Files.list(dir)) {
             assertEquals(List.of(Manifest.FILE, Lock.FILE, "overrides"),
                     files.map(f -> f.getFileName().toString()).sorted().collect(Collectors.toList()), "nothing else is written");
         }
@@ -197,7 +198,7 @@ class ImportTest {
     @Test
     void importsAPackwizFolder() throws IOException {
         Path wiz = dir.resolve("wiz");
-        for (var f : packwiz().entrySet()) {
+        for (Map.Entry<String, String> f : packwiz().entrySet()) {
             Files.createDirectories(wiz.resolve(f.getKey()).getParent());
             Files.writeString(wiz.resolve(f.getKey()), f.getValue());
         }
@@ -330,9 +331,9 @@ class ImportTest {
     void aModrinthModpackVersionsMrpack() {
         api.bytes("/modrinth/v2/version/v12",
                 String.format("{\"version_number\": \"1.2.0\", \"files\": [{\"url\": \"%s/files/fancy.mrpack\"}]}\n", api.base).getBytes());
-        var modrinth = new Modrinth(new Http(), api.base + "/modrinth");
+        Modrinth modrinth = new Modrinth(new Http(), api.base + "/modrinth");
         assertEquals(api.base + "/files/fancy.mrpack", modrinth.packVersionUrl("v12", "Fancy Pack"));
-        var e = org.junit.jupiter.api.Assertions.assertThrows(EvokerException.class,
+        EvokerException e = org.junit.jupiter.api.Assertions.assertThrows(EvokerException.class,
                 () -> modrinth.packVersionUrl("v99", "Fancy Pack"));
         assertTrue(e.getMessage().contains("no version v99 of Fancy Pack"), e.getMessage());
     }
@@ -359,7 +360,7 @@ class ImportTest {
     }
 
     private static void deleteTree(Path root) throws IOException {
-        try (var files = Files.walk(root)) {
+        try (Stream<Path> files = Files.walk(root)) {
             for (Path f : files.sorted(java.util.Comparator.reverseOrder()).collect(Collectors.toList())) Files.delete(f);
         }
     }

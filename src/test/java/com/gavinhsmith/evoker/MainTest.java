@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,8 +33,8 @@ class MainTest {
 
     @Test
     void flagsTakeSpaceOrEqualsValues() {
-        var positional = new ArrayList<String>();
-        var flags = Main.flags(List.of("sodium", "--type", "mod", "--side=a=b", "--optional"), positional);
+        List<String> positional = new ArrayList<>();
+        Map<String, String> flags = Main.flags(List.of("sodium", "--type", "mod", "--side=a=b", "--optional"), positional);
 
         assertEquals(List.of("sodium"), positional);
         assertEquals(Map.of("--type", "mod", "--side", "a=b", "--optional", ""), flags);
@@ -114,19 +115,19 @@ class MainTest {
         listPack();
         String out = Output.out(() -> assertEquals(0, run("list", "--output", "json")));
 
-        var json = Json.MAPPER.readTree(out);
+        JsonNode json = Json.MAPPER.readTree(out);
         assertEquals(2, json.path("format").asInt());
         assertEquals("0.19.5", json.path("game").path("build").asText(""));
         assertFalse(json.path("game").path("pinned").asBoolean());
-        var content = json.path("content");
+        JsonNode content = json.path("content");
         assertEquals(6, content.size());
-        var fabricApi = content.get(1);
+        JsonNode fabricApi = content.get(1);
         assertEquals("modrinth:fabric-api", fabricApi.path("key").asText(""));
         assertTrue(fabricApi.path("pinned").isNull());
         assertEquals("modrinth:sodium", fabricApi.path("requiredBy").get(0).asText(""));
         assertEquals("server", fabricApi.path("sides").get(1).asText(""));
         assertTrue(content.get(0).path("optional").asBoolean());
-        var ferrite = content.get(2);
+        JsonNode ferrite = content.get(2);
         assertTrue(ferrite.path("sides").isNull(), "not locked yet");
         assertTrue(content.get(3).path("pinned").asBoolean());
     }

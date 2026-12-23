@@ -3,12 +3,15 @@ package com.gavinhsmith.evoker;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.beans.ConstructorProperties;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.Iterator;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /** A published pack, as servers and clients fetch it: evoker.json, evoker.lock and maybe an icon. */
@@ -107,12 +110,12 @@ final class Pack extends Value {
         private static Path unzip(Path zip, Source source) {
             Path root = tempDir();
             try (ZipFile z = new ZipFile(zip.toFile())) {
-                for (var it = z.entries().asIterator(); it.hasNext(); ) {
-                    var e = it.next();
+                for (Iterator<? extends ZipEntry> it = z.entries().asIterator(); it.hasNext(); ) {
+                    ZipEntry e = it.next();
                     if (e.isDirectory()) continue;
                     Path target = Overrides.inside(root, e.getName());
                     Files.createDirectories(target.getParent());
-                    try (var in = z.getInputStream(e)) {
+                    try (InputStream in = z.getInputStream(e)) {
                         Files.copy(in, target);
                     }
                 }

@@ -69,8 +69,8 @@ final class PackServer {
         String host = exchange.getRequestHeaders().getFirst("Host");
         if (host == null) host = exchange.getLocalAddress().getHostString() + ":" + exchange.getLocalAddress().getPort();
         try {
-            var http = new Http();
-            var local = Pack.Source.of(null, pack.toString());
+            Http http = new Http();
+            Pack.Source local = Pack.Source.of(null, pack.toString());
             Pack p = Pack.fetch(http, local);
             return Main.zip(PrismInstance.export(p.manifest(), p.lock(), Pack.Source.of("http://" + host + "/", null),
                     Pack.icon(http, local), jar));

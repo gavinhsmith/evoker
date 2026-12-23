@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Files a pack ships as they are, mostly configs: overrides/ (both sides), client-overrides/ and server-overrides/
@@ -22,11 +23,11 @@ final class Overrides {
 
     /** Every file in the pack's override folders: pack path (e.g. "overrides/config/a.toml") → sha256. */
     static Map<String, String> scan(Path pack) {
-        var files = new TreeMap<String, String>();
+        TreeMap<String, String> files = new TreeMap<>();
         for (String folder : FOLDERS) {
             Path root = pack.resolve(folder);
             if (!Files.isDirectory(root)) continue;
-            try (var walk = Files.walk(root)) {
+            try (Stream<Path> walk = Files.walk(root)) {
                 for (Path file : walk.filter(Files::isRegularFile).collect(Collectors.toList())) {
                     files.put(pack.relativize(file).toString().replace('\\', '/'), Http.hash(file, "SHA-256"));
                 }
@@ -39,7 +40,7 @@ final class Overrides {
 
     /** What lands on a side: target path (inside the server or game folder) → pack path. The side's own folder wins. */
     static Map<String, String> forSide(Map<String, String> overrides, String side) {
-        var targets = new TreeMap<String, String>();
+        TreeMap<String, String> targets = new TreeMap<>();
         for (String folder : List.of("overrides", side + "-overrides")) {
             overrides.keySet().stream().filter(p -> p.startsWith(folder + "/"))
                     .forEach(p -> targets.put(p.substring(folder.length() + 1), p));
@@ -54,8 +55,8 @@ final class Overrides {
      */
     static Map<String, String> apply(Path root, String side, Map<String, String> overrides, Map<String, String> before,
                                      Pack.Source source, Http http) {
-        var installer = new Installer(root, http);
-        var installed = new TreeMap<String, String>();
+        Installer installer = new Installer(root, http);
+        TreeMap<String, String> installed = new TreeMap<>();
         forSide(overrides, side).forEach((target, packPath) -> {
             String hash = overrides.get(packPath), old = before.get(target);
             Path file = inside(root, target);

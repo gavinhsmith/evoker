@@ -71,7 +71,7 @@ class OverridesTest {
         file(root, "server.properties", "mine");
         file(pack, "overrides/server.properties", "pack");
 
-        var installed = new java.util.HashMap<String, String>();
+        Map<String, String> installed = new java.util.HashMap<>();
         String out = Output.out(() -> installed.putAll(apply(Map.of())));
 
         assertEquals("mine", Files.readString(root.resolve("server.properties")));

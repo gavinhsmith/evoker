@@ -79,7 +79,7 @@ class ResolverTest {
             for (V candidate : versions) {
                 if (candidate.id().equals(exactVersionId) || candidate.version().equals(version)) v = candidate;
             }
-            var entry = new Lock.Entry("mod", sides.getOrDefault(ref, List.of("client", "server")), null, "Title " + ref,
+            Lock.Entry entry = new Lock.Entry("mod", sides.getOrDefault(ref, List.of("client", "server")), null, "Title " + ref,
                     null, v.project(), v.id(), v.version(), "https://x/" + v.id(), "sha512:" + v.id(), null, null);
             return new Resolution(ref, entry, v.version(), v.deps());
         }
@@ -101,7 +101,7 @@ class ResolverTest {
     }
 
     private static Manifest pack(String side, String... keyVersion) {
-        var content = new LinkedHashMap<String, Manifest.Content>();
+        Map<String, Manifest.Content> content = new LinkedHashMap<>();
         for (int i = 0; i < keyVersion.length; i += 2) {
             content.put("modrinth:" + keyVersion[i], Manifest.Content.of(keyVersion[i + 1]));
         }
@@ -120,7 +120,7 @@ class ResolverTest {
     void resolvesDependenciesRecursively() {
         source.version("a", "1", dep("b")).version("b", "1", dep("c")).version("c", "1");
 
-        var entries = resolve(manifest("a", "latest"));
+        Map<String, Lock.Entry> entries = resolve(manifest("a", "latest"));
 
         assertEquals(Set.of("modrinth:a", "modrinth:b", "modrinth:c"), entries.keySet());
         assertNull(entries.get("modrinth:a").requiredBy());
@@ -129,7 +129,7 @@ class ResolverTest {
     }
 
     private static Manifest forced(String key, boolean force, String... others) {
-        var content = new LinkedHashMap<String, Manifest.Content>();
+        Map<String, Manifest.Content> content = new LinkedHashMap<>();
         content.put("modrinth:" + key, new Manifest.Content("latest", null, null, null, null, force));
         for (String other : others) content.put("modrinth:" + other, Manifest.Content.of("latest"));
         return new Manifest("test", "both", new Manifest.Game("1.21.4", "fabric", null), content);
@@ -141,7 +141,7 @@ class ResolverTest {
         source.projects.put("gone", new ArrayList<>());
         source.projects.put("lost", new ArrayList<>());
 
-        var e = assertThrows(EvokerException.class, () -> resolve(forced("a", false)));
+        EvokerException e = assertThrows(EvokerException.class, () -> resolve(forced("a", false)));
         assertTrue(e.getMessage().contains("gone has no version"), e.getMessage());
 
         String err = Output.err(() -> assertEquals(Set.of("modrinth:a", "modrinth:b", "modrinth:ok"),
@@ -166,7 +166,7 @@ class ResolverTest {
     void cyclesTerminate() {
         source.version("a", "1", dep("b")).version("b", "1", dep("a"));
 
-        var entries = resolve(manifest("a", "latest"));
+        Map<String, Lock.Entry> entries = resolve(manifest("a", "latest"));
 
         assertEquals(List.of("modrinth:b"), entries.get("modrinth:a").requiredBy());
         assertEquals(List.of("a", "b"), source.calls);
@@ -176,7 +176,7 @@ class ResolverTest {
     void sharedDependencyIsResolvedOnceWithEveryDependent() {
         source.version("a", "1", dep("c")).version("b", "1", dep("c")).version("c", "1");
 
-        var entries = resolve(manifest("a", "latest", "b", "latest"));
+        Map<String, Lock.Entry> entries = resolve(manifest("a", "latest", "b", "latest"));
 
         assertEquals(List.of("modrinth:a", "modrinth:b"), entries.get("modrinth:c").requiredBy());
         assertEquals(1, source.calls.stream().filter("c"::equals).count());
@@ -186,7 +186,7 @@ class ResolverTest {
     void explicitEntryWinsOverADependency() {
         source.version("a", "1", exact("b", "2")).version("b", "1").version("b", "2");
 
-        var entries = resolve(manifest("a", "latest", "b", "1"));
+        Map<String, Lock.Entry> entries = resolve(manifest("a", "latest", "b", "1"));
 
         assertEquals("1", entries.get("modrinth:b").version());
         assertEquals(List.of("modrinth:a"), entries.get("modrinth:b").requiredBy());
@@ -218,11 +218,11 @@ class ResolverTest {
         Map<String, Lock.Entry> locked = resolve(manifest("a", "latest"));
         source.version("a", "2", dep("b")).version("b", "2");
 
-        var kept = resolve(manifest("a", "latest"), locked, k -> false);
+        Map<String, Lock.Entry> kept = resolve(manifest("a", "latest"), locked, k -> false);
         assertEquals("1", kept.get("modrinth:a").version());
         assertEquals("1", kept.get("modrinth:b").version());
 
-        var refreshed = resolve(manifest("a", "latest"), locked, k -> true);
+        Map<String, Lock.Entry> refreshed = resolve(manifest("a", "latest"), locked, k -> true);
         assertEquals("2", refreshed.get("modrinth:a").version());
         assertEquals("2", refreshed.get("modrinth:b").version());
     }
@@ -234,7 +234,7 @@ class ResolverTest {
         source.projects.get("a").clear(); // a vanished upstream: resolving it now throws
 
         String err = Output.err(() -> {
-            var entries = resolve(manifest("a", "latest"), locked, k -> true);
+            Map<String, Lock.Entry> entries = resolve(manifest("a", "latest"), locked, k -> true);
             assertEquals("1", entries.get("modrinth:a").version());
             assertEquals(List.of("modrinth:a"), entries.get("modrinth:b").requiredBy());
         });
@@ -252,7 +252,7 @@ class ResolverTest {
 
     @Test
     void pruneKeepsOnlyWhatIsReachable() {
-        var e = new LinkedHashMap<String, Lock.Entry>();
+        Map<String, Lock.Entry> e = new LinkedHashMap<>();
         e.put("modrinth:a", entry());
         e.put("modrinth:b", entry("modrinth:a"));
         e.put("modrinth:c", entry("modrinth:b", "modrinth:gone"));
@@ -260,7 +260,7 @@ class ResolverTest {
         e.put("modrinth:x", entry("modrinth:y"));
         e.put("modrinth:y", entry("modrinth:x"));
 
-        var kept = Resolver.prune(e, Set.of("modrinth:a"));
+        Map<String, Lock.Entry> kept = Resolver.prune(e, Set.of("modrinth:a"));
 
         assertEquals(Set.of("modrinth:a", "modrinth:b", "modrinth:c"), kept.keySet());
         assertEquals(List.of("modrinth:b"), kept.get("modrinth:c").requiredBy());
@@ -271,7 +271,7 @@ class ResolverTest {
         source.version("a", "1").version("sodium", "1").runsOn("sodium", "client");
 
         assertEquals(List.of("server"), resolve(pack("server", "a", "latest")).get("modrinth:a").sides());
-        var e = assertThrows(EvokerException.class, () -> resolve(pack("server", "sodium", "latest")));
+        EvokerException e = assertThrows(EvokerException.class, () -> resolve(pack("server", "sodium", "latest")));
         assertTrue(e.getMessage().contains("modrinth:sodium runs only on the client, and this is a server pack"),
                 e.getMessage());
     }
@@ -291,7 +291,7 @@ class ResolverTest {
                 .version("lithium", "1", dep("lib2")).runsOn("lithium", "server")
                 .version("lib", "1").version("lib2", "1", dep("lib")).runsOn("lib2", "server");
 
-        var entries = resolve(manifest("iris", "latest", "lithium", "latest"));
+        Map<String, Lock.Entry> entries = resolve(manifest("iris", "latest", "lithium", "latest"));
 
         assertEquals(List.of("client", "server"), entries.get("modrinth:lib").sides(), "needed by both, through lib2");
         assertEquals(List.of("server"), entries.get("modrinth:lib2").sides());
@@ -310,7 +310,7 @@ class ResolverTest {
                 .version("lithium", "1", dep("lib")).runsOn("lithium", "server").version("lib", "1");
         Map<String, Lock.Entry> locked = resolve(manifest("iris", "latest", "lithium", "latest"));
 
-        var kept = Resolver.finish(Resolver.prune(locked, Set.of("modrinth:lithium")), manifest("lithium", "latest"));
+        Map<String, Lock.Entry> kept = Resolver.finish(Resolver.prune(locked, Set.of("modrinth:lithium")), manifest("lithium", "latest"));
 
         assertEquals(List.of("server"), kept.get("modrinth:lib").sides());
     }
@@ -321,7 +321,7 @@ class ResolverTest {
         Manifest m = manifest();
         m.content().put("modrinth:a", new Manifest.Content("latest", null, true, null, null));
 
-        var entries = resolve(m);
+        Map<String, Lock.Entry> entries = resolve(m);
 
         assertEquals(Boolean.TRUE, entries.get("modrinth:a").optional());
         assertEquals("Title a", entries.get("modrinth:a").title());

@@ -9,6 +9,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.TreeMap;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,7 +48,7 @@ class PackServerTest {
     }
 
     private HttpURLConnection send(String method, String path) throws IOException {
-        var connection = (HttpURLConnection) new URL(url + path).openConnection();
+        HttpURLConnection connection = (HttpURLConnection) new URL(url + path).openConnection();
         connection.setRequestMethod(method);
         return connection;
     }
@@ -72,11 +75,11 @@ class PackServerTest {
 
     @Test
     void getAndHeadOnly() throws IOException {
-        var head = send("HEAD", Manifest.FILE);
+        HttpURLConnection head = send("HEAD", Manifest.FILE);
         assertEquals(200, head.getResponseCode());
         assertEquals("application/json", head.getContentType());
         assertEquals(-1, head.getInputStream().read());
-        var post = send("POST", Manifest.FILE);
+        HttpURLConnection post = send("POST", Manifest.FILE);
         assertEquals(405, post.getResponseCode());
         assertTrue(post.getHeaderField("Allow").contains("GET"));
     }
@@ -91,9 +94,9 @@ class PackServerTest {
         try {
             String base = "http://127.0.0.1:" + withJar.getAddress().getPort() + "/";
             byte[] response = new Http().bytesOrNull(base + PackServer.PRISM_ZIP);
-            var files = new java.util.TreeMap<String, String>();
-            try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(response))) {
-                for (var e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
+            TreeMap<String, String> files = new TreeMap<>();
+            try (ZipInputStream zip = new ZipInputStream(new java.io.ByteArrayInputStream(response))) {
+                for (ZipEntry e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
                     files.put(e.getName(), new String(zip.readAllBytes()));
                 }
             }

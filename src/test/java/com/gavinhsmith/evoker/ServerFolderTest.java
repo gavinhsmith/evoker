@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -136,9 +137,9 @@ class ServerFolderTest {
         Path zip = packs.resolve("pack.zip"), state = dir.resolve(".evoker");
         Files.write(zip, PrismInstanceTest.zip(pack(), ""));
         assertEquals(0, run("server", "install", zip.toString(), "--accept-eula"));
-        var source = Pack.Source.of(null, zip.toString());
+        Pack.Source source = Pack.Source.of(null, zip.toString());
 
-        var http = new Http();
+        Http http = new Http();
         assertEquals(Lock.read(state), Pack.fetch(http, source, state).lock());
         assertTrue(http.unpacked.isEmpty(), "same hash: the installed pack");
 
@@ -155,11 +156,11 @@ class ServerFolderTest {
         Path state = dir.resolve(".evoker");
         api.bytes("/pack.zip", PrismInstanceTest.zip(pack(), "pack-main/"));
         assertEquals(0, run("server", "install", api.base + "/pack.zip", "--accept-eula"));
-        var saved = Json.MAPPER.readValue(state.resolve(Pack.ZIP_STATE).toFile(), Pack.Zip.class);
+        Pack.Zip saved = Json.MAPPER.readValue(state.resolve(Pack.ZIP_STATE).toFile(), Pack.Zip.class);
         assertTrue(saved.etag() != null && saved.sha256().startsWith("sha256:"), saved.toString());
-        var source = Pack.Source.of(api.base + "/pack.zip", null);
+        Pack.Source source = Pack.Source.of(api.base + "/pack.zip", null);
 
-        var http = new Http();
+        Http http = new Http();
         assertEquals(Lock.read(state), Pack.fetch(http, source, state).lock());
         assertTrue(http.zips.isEmpty(), "same ETag: not downloaded");
 
@@ -215,7 +216,7 @@ class ServerFolderTest {
         writePack("both", "paper", "232", api.base + "/files/server.jar", sha256(FakeServer.jar()));
 
         String out = Output.out(() -> assertEquals(0, run("server", "sync", "--dry-run", "--output=json")));
-        var changes = Json.MAPPER.readTree(out).path("content");
+        JsonNode changes = Json.MAPPER.readTree(out).path("content");
         assertEquals("hangar:ViaVersion", changes.get(0).path("key").asText(""));
         assertEquals("5.1.0", changes.get(0).path("to").asText(""));
         assertEquals("removed", changes.get(1).path("change").asText(""));

@@ -31,7 +31,7 @@ final class Manifest extends Value {
         side = checkSide(side, "\"side\"");
         if (side == null) throw new EvokerException(FILE + " is missing \"side\" (client, server or both)");
         if (game == null) throw new EvokerException(FILE + " is missing \"game\"");
-        var normalized = new LinkedHashMap<String, Content>();
+        Map<String, Content> normalized = new LinkedHashMap<>();
         if (content != null) content.forEach((k, v) -> normalized.put(key(k), v));
         content = normalized;
         this.name = name;
@@ -261,7 +261,7 @@ final class Manifest extends Value {
         @JsonValue
         Object json() {
             if (side == null && optional == null && type == null && url == null && force == null) return version;
-            var map = new LinkedHashMap<String, Object>();
+            Map<String, Object> map = new LinkedHashMap<>();
             if (version != null) map.put("version", version);
             if (side != null) map.put("side", side);
             if (optional != null) map.put("optional", true);

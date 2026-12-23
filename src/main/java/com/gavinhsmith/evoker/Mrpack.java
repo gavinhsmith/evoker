@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -109,7 +110,7 @@ final class Mrpack extends Value {
             try (InputStream in = z.getInputStream(entry)) {
                 index = Json.MAPPER.readTree(in);
             }
-            for (var it = z.entries().asIterator(); it.hasNext(); ) {
+            for (Iterator<? extends ZipEntry> it = z.entries().asIterator(); it.hasNext(); ) {
                 ZipEntry e = it.next();
                 if (!e.isDirectory() && e.getName().matches("(client-|server-)?overrides/.*")) overrides++;
             }
@@ -130,7 +131,7 @@ final class Mrpack extends Value {
         else if (deps.has("forge")) throw new EvokerException("Forge packs aren't supported (evoker runs neoforge, not forge)");
         else game = new Manifest.Game(version, "vanilla", null);
 
-        var files = new ArrayList<PackFile>();
+        List<PackFile> files = new ArrayList<>();
         for (JsonNode f : index.path("files")) {
             files.add(new PackFile(f.path("path").asText(""), f.path("hashes").path("sha512").asText(""),
                     f.path("downloads").path(0).asText(""), f.path("env").path("client").asText("required"),
@@ -142,7 +143,7 @@ final class Mrpack extends Value {
     /** Copies overrides/, client-overrides/ and server-overrides/ into a pack folder, as they are. */
     static void extractOverrides(Path zip, Path pack) {
         try (ZipFile z = new ZipFile(zip.toFile())) {
-            for (var it = z.entries().asIterator(); it.hasNext(); ) {
+            for (Iterator<? extends ZipEntry> it = z.entries().asIterator(); it.hasNext(); ) {
                 ZipEntry e = it.next();
                 if (e.isDirectory() || !e.getName().matches("(client-|server-)?overrides/.*")) continue;
                 Path target = Overrides.inside(pack, e.getName());
@@ -262,8 +263,8 @@ final class Mrpack extends Value {
 
     /** The lock's entries a game folder holds (mods, resource packs, shaders): key → path. Warns about the rest. */
     static Map<String, String> exported(Lock lock) {
-        var paths = new TreeMap<String, String>();
-        var skipped = new ArrayList<String>();
+        TreeMap<String, String> paths = new TreeMap<>();
+        List<String> skipped = new ArrayList<>();
         lock.content().forEach((key, e) -> {
             String path = PrismInstance.gamePath(key, e);
             if (path == null) skipped.add(key);
@@ -283,8 +284,8 @@ final class Mrpack extends Value {
      * checked against the lock; the override folders as they are (the .mrpack uses the same names).
      */
     static void write(Http http, Path pack, Manifest manifest, Lock lock, Path out, Path temp) {
-        var files = new ArrayList<IndexFile>();
-        for (var exported : exported(lock).entrySet()) {
+        List<IndexFile> files = new ArrayList<>();
+        for (Map.Entry<String, String> exported : exported(lock).entrySet()) {
             String key = exported.getKey();
             Lock.Entry e = lock.content().get(key);
             Main.log("hashing " + key);
@@ -293,10 +294,10 @@ final class Mrpack extends Value {
                 if (!e.hash().equals(f.hash())) {
                     throw new EvokerException(key + ": download does not match " + Lock.FILE + " (upstream file changed?)");
                 }
-                var hashes = new LinkedHashMap<String, String>();
+                Map<String, String> hashes = new LinkedHashMap<>();
                 hashes.put("sha1", f.sha1());
                 hashes.put("sha512", Http.hash(f.file(), "SHA-512").substring("sha512:".length()));
-                var env = new LinkedHashMap<String, String>();
+                Map<String, String> env = new LinkedHashMap<>();
                 env.put("client", !e.sides().contains("client") ? "unsupported"
                         : Boolean.TRUE.equals(e.optional()) ? "optional" : "required");
                 env.put("server", e.sides().contains("server") ? "required" : "unsupported");
@@ -307,13 +308,13 @@ final class Mrpack extends Value {
                 Http.deleteQuietly(f.file());
             }
         }
-        var dependencies = new LinkedHashMap<String, String>();
+        Map<String, String> dependencies = new LinkedHashMap<>();
         dependencies.put("minecraft", lock.game().version());
         String loader = loaderKey(lock.game().loader(), false);
         if (loader != null) dependencies.put(loader, lock.game().build());
 
-        var entries = new TreeMap<String, byte[]>();
-        var index = new Index(1, "minecraft", versionId(pack), manifest.name(), files, dependencies);
+        TreeMap<String,byte[]> entries = new TreeMap<>();
+        Index index = new Index(1, "minecraft", versionId(pack), manifest.name(), files, dependencies);
         entries.put("modrinth.index.json", (Json.string(index) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
         lock.overrideFiles().keySet().forEach(path -> entries.put(path, Main.read(Overrides.inside(pack, path))));
         Main.writeZip(out, entries);

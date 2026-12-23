@@ -66,7 +66,7 @@ class HangarTest {
 
     @Test
     void onlyOnPaperAndPurpur() {
-        var e = assertThrows(EvokerException.class,
+        EvokerException e = assertThrows(EvokerException.class,
                 () -> resolve("ViaVersion", "latest", new Manifest.Game("1.21.4", "fabric", null)));
         assertTrue(e.getMessage().contains("need paper or purpur"), e.getMessage());
     }
@@ -76,7 +76,7 @@ class HangarTest {
         api.json("/hangar/api/v1/projects/ViaVersion", "hangar-project-via.json")
                 .bytes(RELEASES, "{\"result\": []}".getBytes())
                 .bytes(VERSIONS, "{\"result\": []}".getBytes());
-        var e = assertThrows(EvokerException.class, () -> resolve("ViaVersion", "latest", PAPER));
+        EvokerException e = assertThrows(EvokerException.class, () -> resolve("ViaVersion", "latest", PAPER));
         assertTrue(e.getMessage().contains("hangar:ViaVersion has no version for paper 1.21.4"), e.getMessage());
     }
 

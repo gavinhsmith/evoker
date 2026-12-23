@@ -48,7 +48,7 @@ class ModrinthTest {
     void keepsRequiredAndIncompatibleDependenciesOnly() {
         alpha();
         String err = Output.err(() -> {
-            var r = modrinth.resolve("alpha", LATEST, null, on("fabric"));
+            Source.Resolution r = modrinth.resolve("alpha", LATEST, null, on("fabric"));
             assertEquals(List.of(new Source.Dependency("BBBB", null, false), new Source.Dependency("DDDD", null, true)),
                     r.dependencies());
         });
@@ -135,13 +135,13 @@ class ModrinthTest {
     void noCompatibleVersion() {
         api.json("/modrinth/v2/project/beta", "modrinth-project-beta.json")
                 .bytes(modrinthVersions("BBBB", "1.21.4"), "[]".getBytes());
-        var e = assertThrows(EvokerException.class, () -> modrinth.resolve("beta", LATEST, null, on("paper")));
+        EvokerException e = assertThrows(EvokerException.class, () -> modrinth.resolve("beta", LATEST, null, on("paper")));
         assertTrue(e.getMessage().contains("has no version for paper 1.21.4"), e.getMessage());
     }
 
     @Test
     void unknownProject() {
-        var e = assertThrows(EvokerException.class, () -> modrinth.resolve("nope", LATEST, null, on("fabric")));
+        EvokerException e = assertThrows(EvokerException.class, () -> modrinth.resolve("nope", LATEST, null, on("fabric")));
         assertTrue(e.getMessage().contains("no Modrinth project"), e.getMessage());
     }
 }

@@ -106,7 +106,7 @@ final class DataFixer {
 
     /** Rewrites, in the current format, every evoker file in folder that is in an older one; returns their names. */
     static List<String> upgrade(Path folder) {
-        var upgraded = new ArrayList<String>();
+        List<String> upgraded = new ArrayList<>();
         for (String name : FILES) {
             Path file = folder.resolve(name);
             if (!Files.isRegularFile(file)) continue;

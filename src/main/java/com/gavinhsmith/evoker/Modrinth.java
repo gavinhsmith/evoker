@@ -39,7 +39,7 @@ final class Modrinth implements Source {
         }
         if (file == null) throw new EvokerException("modrinth:" + slug + " version has no files");
 
-        var dependencies = new ArrayList<Dependency>();
+        List<Source.Dependency> dependencies = new ArrayList<>();
         for (JsonNode d : chosen.path("dependencies")) {
             String kind = d.path("dependency_type").asText("");
             String projectId = d.path("project_id").asText(null);
@@ -59,7 +59,7 @@ final class Modrinth implements Source {
         }
 
         String sha512 = file.path("hashes").path("sha512").asText(null);
-        var entry = new Lock.Entry(type,
+        Lock.Entry entry = new Lock.Entry(type,
                 sides(type, project.path("client_side").asText(""), project.path("server_side").asText("")), null,
                 project.path("title").asText(null), project.path("description").asText(null),
                 project.path("id").asText(""), chosen.path("id").asText(""), chosen.path("version_number").asText(""),
@@ -84,7 +84,7 @@ final class Modrinth implements Source {
 
     /** Modrinth versions by the sha512 of one of their files, for the hashes Modrinth knows. */
     Map<String, JsonNode> versionsByHash(List<String> sha512) {
-        var found = new HashMap<String, JsonNode>();
+        Map<String, JsonNode> found = new HashMap<>();
         if (sha512.isEmpty()) return found;
         http.postJson(api + "/version_files", Map.of("hashes", sha512, "algorithm", "sha512"))
                 .properties().forEach(e -> found.put(e.getKey(), e.getValue()));
@@ -93,7 +93,7 @@ final class Modrinth implements Source {
 
     /** Project slugs by project id. */
     Map<String, String> slugs(Collection<String> projectIds) {
-        var slugs = new HashMap<String, String>();
+        Map<String, String> slugs = new HashMap<>();
         if (projectIds.isEmpty()) return slugs;
         String ids = projectIds.stream().sorted().map(id -> "\"" + id + "\"").collect(Collectors.joining(",", "[", "]"));
         for (JsonNode p : http.json(api + "/projects?ids=" + Http.enc(ids))) {
@@ -168,7 +168,7 @@ final class Modrinth implements Source {
      * kept, so a project published both as a mod and as a data pack installs as the mod.
      */
     private static List<JsonNode> byPreference(JsonNode versions, String loader, String wantedType) {
-        var sorted = new ArrayList<JsonNode>();
+        List<JsonNode> sorted = new ArrayList<>();
         versions.forEach(sorted::add);
         sorted.sort(Comparator.comparing((JsonNode v) -> v.path("date_published").asText("")).reversed());
         for (String type : wantedType != null ? List.of(wantedType) : Manifest.TYPES) {
@@ -187,9 +187,9 @@ final class Modrinth implements Source {
 
     /** Every type a version can be with this loader, best first. */
     private static List<String> types(JsonNode version, String loader) {
-        var loaders = new ArrayList<String>();
+        List<String> loaders = new ArrayList<>();
         version.path("loaders").forEach(l -> loaders.add(l.asText("")));
-        var types = new ArrayList<String>();
+        List<String> types = new ArrayList<>();
         if (loaders(loader).stream().anyMatch(loaders::contains)) types.add(modded(loader) ? "mod" : "plugin");
         if (loaders.contains("datapack")) types.add("datapack");
         if (loaders.contains("minecraft")) types.add("resourcepack");

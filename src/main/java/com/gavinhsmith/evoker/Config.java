@@ -63,7 +63,7 @@ final class Config {
     }
 
     List<String> strings(String key) {
-        var list = new ArrayList<String>();
+        List<String> list = new ArrayList<>();
         get(key).forEach(n -> list.add(n.asText("")));
         return list;
     }
@@ -103,7 +103,7 @@ final class Config {
 
     /** Every setting, one "key = value" per line. */
     String show() {
-        var out = new StringBuilder();
+        StringBuilder out = new StringBuilder();
         defaults.keySet().forEach(key -> out.append(key).append(" = ").append(get(key)).append('\n'));
         return out.toString().stripTrailing();
     }
@@ -125,7 +125,7 @@ final class Config {
     }
 
     private static Map<String, JsonNode> defaults(Object... keyValues) {
-        var map = new LinkedHashMap<String, JsonNode>();
+        Map<String, JsonNode> map = new LinkedHashMap<>();
         for (int i = 0; i < keyValues.length; i += 2) map.put((String) keyValues[i], Json.MAPPER.valueToTree(keyValues[i + 1]));
         return map;
     }

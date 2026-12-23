@@ -11,7 +11,7 @@ final class UrlSource implements Source {
         }
         List<String> sides = wanted.side() != null ? Manifest.sides(wanted.side()) : Manifest.defaultSides(wanted.type());
         if (sides == null) throw new EvokerException("url:" + ref + " needs a \"side\" (client, server or both)");
-        var entry = new Lock.Entry(wanted.type(), sides, null, ref, null, ref, null, null, wanted.url(), null, null, null);
+        Lock.Entry entry = new Lock.Entry(wanted.type(), sides, null, ref, null, ref, null, null, wanted.url(), null, null, null);
         return new Resolution(ref, entry, "", List.of());
     }
 }

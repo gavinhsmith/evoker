@@ -37,11 +37,11 @@ class MrpackTest {
 
     /** Writes a .mrpack with the given index and extra entries. */
     static Path pack(Path file, String index, Map<String, String> entries) throws IOException {
-        try (OutputStream out = Files.newOutputStream(file); var zip = new ZipOutputStream(out)) {
-            var all = new LinkedHashMap<String, String>();
+        try (OutputStream out = Files.newOutputStream(file); ZipOutputStream zip = new ZipOutputStream(out)) {
+            Map<String, String> all = new LinkedHashMap<>();
             all.put("modrinth.index.json", index);
             all.putAll(entries);
-            for (var e : all.entrySet()) {
+            for (Map.Entry<String, String> e : all.entrySet()) {
                 zip.putNextEntry(new ZipEntry(e.getKey()));
                 zip.write(e.getValue().getBytes());
                 zip.closeEntry();
@@ -70,14 +70,14 @@ class MrpackTest {
         Path zip = pack(dir.resolve("p.mrpack"),
                 "{\"formatVersion\":1,\"game\":\"minecraft\",\"dependencies\":{\"minecraft\":\"1.20.1\",\"forge\":\"47.1.0\"}}",
                 Map.of());
-        var e = assertThrows(EvokerException.class, () -> Mrpack.read(zip));
+        EvokerException e = assertThrows(EvokerException.class, () -> Mrpack.read(zip));
         assertTrue(e.getMessage().contains("Forge"), e.getMessage());
     }
 
     @Test
     void notAPack() throws IOException {
         Path zip = dir.resolve("x.zip");
-        try (var out = new ZipOutputStream(Files.newOutputStream(zip))) {
+        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(zip))) {
             out.putNextEntry(new ZipEntry("readme.txt"));
         }
         assertThrows(EvokerException.class, () -> Mrpack.read(zip));

@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /** Resolves and launches each server software. */
@@ -134,7 +135,7 @@ final class Server {
         try {
             if (Files.exists(stampFile) && Files.readString(stampFile).equals(stamp)) return;
             Files.createDirectories(cwd);
-            var command = new ArrayList<>(List.of(java, "-jar", dir.resolve(jarName(software)).toAbsolutePath().toString()));
+            List<String> command = new ArrayList<>(List.of(java, "-jar", dir.resolve(jarName(software)).toAbsolutePath().toString()));
             command.addAll(args);
             Main.log("running the " + software + " installer (output also saved to " + INSTALLER_LOG + ")"
                     + (software.equals("spigot") ? "; building spigot takes several minutes" : ""));
@@ -163,7 +164,7 @@ final class Server {
     }
 
     static List<String> command(String software, String build, String java, List<String> jvmArgs, Path dir) {
-        var command = new ArrayList<String>();
+        List<String> command = new ArrayList<>();
         command.add(java);
         command.addAll(jvmArgs);
         switch (software) {
@@ -256,7 +257,7 @@ final class Server {
     /** Quilt: the loader version, installed by the Quilt installer (which also fetches vanilla). */
     private Resolved quilt(String version, String loader) {
         String base = apis.quilt() + "/v3/versions";
-        var available = new HashSet<String>();
+        Set<String> available = new HashSet<>();
         http.json(base + "/loader/" + version).forEach(l -> available.add(l.path("loader").path("version").asText("")));
         if (available.isEmpty()) throw new EvokerException("quilt has no loader for " + version);
         if (loader.equals("latest")) {

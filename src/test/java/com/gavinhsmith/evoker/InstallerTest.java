@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -78,7 +79,7 @@ class InstallerTest {
         assertEquals("mine", Files.readString(kept));
         assertFalse(Files.exists(missing));
         assertTrue(err.contains("keeping the existing file") && err.contains("not installing it"), err);
-        try (var files = Files.list(dir)) {
+        try (Stream<Path> files = Files.list(dir)) {
             assertEquals(1, files.count(), "temp files cleaned up");
         }
     }
@@ -86,7 +87,7 @@ class InstallerTest {
     @Test
     void propertiesSetsOnlyListedKeys() throws IOException {
         Files.writeString(dir.resolve("server.properties"), "motd=mine\nlevel-name=survival\n");
-        var wanted = new LinkedHashMap<String, String>();
+        Map<String, String> wanted = new LinkedHashMap<>();
         wanted.put("resource-pack", "https://x/pack.zip");
         wanted.put("resource-pack-sha1", "abc");
 

@@ -3,6 +3,7 @@ package com.gavinhsmith.evoker;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,7 +30,7 @@ class UpdateTest {
 
     /** Publishes these versions of project "beta" (BBBB) for a game version, newest last. */
     private void betaVersions(String gameVersion, String... versions) {
-        var json = new StringBuilder("[");
+        StringBuilder json = new StringBuilder("[");
         for (int i = versions.length - 1; i >= 0; i--) {
             String v = versions[i];
             String version = String.format("{\"id\": \"b%s\", \"project_id\": \"BBBB\", \"version_number\": \"%s\", \"version_type\": \"release\",\n"
@@ -66,7 +67,7 @@ class UpdateTest {
         String lock = Files.readString(dir.resolve(Lock.FILE));
 
         String out = Output.out(() -> assertEquals(0, run("update", "--dry-run", "--output=json")));
-        var change = Json.MAPPER.readTree(out).path("content").get(0);
+        JsonNode change = Json.MAPPER.readTree(out).path("content").get(0);
         assertEquals("updated", change.path("change").asText(""));
         assertEquals("1.0", change.path("from").asText(""));
         assertEquals("2.0", change.path("to").asText(""));
@@ -137,10 +138,10 @@ class UpdateTest {
         String all = Output.out(() -> assertEquals(0, run("upgrade", "1.21.4", "--dry-run", "--output=json")));
         String keep = Output.out(() -> assertEquals(0, run("upgrade", "1.21.4", "--dry-run", "--keep-pinned", "--output", "json")));
 
-        var upgraded = Json.MAPPER.readTree(all).path("content").get(0);
+        JsonNode upgraded = Json.MAPPER.readTree(all).path("content").get(0);
         assertEquals("updated", upgraded.path("change").asText(""));
         assertTrue(upgraded.path("pinned").asBoolean());
-        var kept = Json.MAPPER.readTree(keep).path("content").get(0);
+        JsonNode kept = Json.MAPPER.readTree(keep).path("content").get(0);
         assertEquals("kept", kept.path("change").asText(""));
         assertTrue(Json.MAPPER.readTree(keep).path("game").isNull());
         assertEquals(manifest, Files.readString(dir.resolve(Manifest.FILE)));

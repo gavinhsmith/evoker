@@ -86,23 +86,23 @@ final class Resolver {
      */
     Map<String, Lock.Entry> resolve(Manifest manifest, Map<String, Lock.Entry> locked, Predicate<String> refresh,
                                     Set<String> adding) {
-        var lockedByProject = new HashMap<String, String>();
+        Map<String, String> lockedByProject = new HashMap<>();
         locked.forEach((key, e) -> lockedByProject.put(source(key) + ":" + e.projectId(), key));
 
-        var queue = new ArrayDeque<Job>();
+        ArrayDeque<Job> queue = new ArrayDeque<>();
         manifest.content().forEach((key, content) -> {
             Lock.Entry have = locked.get(key);
             String exact = have != null && !refresh.test(key) && satisfies(have, content, manifest) ? have.versionId() : null;
             queue.add(new Job(key, source(key), ref(key), content, exact, null));
         });
 
-        var resolved = new LinkedHashMap<String, Source.Resolution>();
-        var keyByProject = new HashMap<String, String>();
-        var requiredBy = new HashMap<String, Set<String>>();
-        var incompatible = new ArrayList<String[]>();
+        Map<String, Source.Resolution> resolved = new LinkedHashMap<>();
+        Map<String, String> keyByProject = new HashMap<>();
+        Map<String, Set<String>> requiredBy = new HashMap<>();
+        List<String[]> incompatible = new ArrayList<>();
         // Forced entries (add --force) and what they need, each with the forced entry it comes from: a dependency of
         // one that can't be resolved is left out.
-        var forced = new HashMap<String, String>();
+        Map<String, String> forced = new HashMap<>();
         manifest.content().forEach((key, content) -> {
             if (content.forced()) forced.put(key, key);
         });
@@ -167,7 +167,7 @@ final class Resolver {
             if (other != null) Main.warn(pair[0] + " is marked incompatible with " + other);
         }
 
-        var result = new TreeMap<String, Lock.Entry>();
+        TreeMap<String, Lock.Entry> result = new TreeMap<>();
         resolved.forEach((key, r) -> {
             Set<String> by = requiredBy.get(key);
             result.put(key, r.entry().withRequiredBy(by == null ? null : List.copyOf(by)));
@@ -182,7 +182,7 @@ final class Resolver {
      * taken as where each one runs.
      */
     static Map<String, Lock.Entry> finish(Map<String, Lock.Entry> entries, Manifest manifest) {
-        var sides = new HashMap<String, List<String>>();
+        Map<String, List<String>> sides = new HashMap<>();
         manifest.content().forEach((key, c) -> {
             Lock.Entry e = entries.get(key);
             if (e == null) return;
@@ -197,9 +197,9 @@ final class Resolver {
         boolean changed = true;
         while (changed) {
             changed = false;
-            for (var e : entries.entrySet()) {
+            for (Map.Entry<String, Lock.Entry> e : entries.entrySet()) {
                 if (manifest.content().containsKey(e.getKey()) || e.getValue().requiredBy() == null) continue;
-                var needed = new TreeSet<String>();
+                Set<String> needed = new TreeSet<>();
                 e.getValue().requiredBy().forEach(by -> needed.addAll(sides.getOrDefault(by, List.of())));
                 List<String> s = Manifest.sides(needed, e.getValue().sides());
                 if (s.isEmpty()) s = Manifest.sides(needed, needed);
@@ -209,7 +209,7 @@ final class Resolver {
                 }
             }
         }
-        var result = new TreeMap<String, Lock.Entry>();
+        TreeMap<String, Lock.Entry> result = new TreeMap<>();
         entries.forEach((key, e) -> {
             Manifest.Content c = manifest.content().get(key);
             result.put(key, e.withSides(sides.getOrDefault(key, e.sides())).withOptional(c != null && c.isOptional()));
@@ -219,7 +219,7 @@ final class Resolver {
 
     /** A locked entry as a resolution, depending on whatever the lock says it required. */
     private static Source.Resolution keep(String key, Map<String, Lock.Entry> locked) {
-        var deps = new ArrayList<Source.Dependency>();
+        List<Source.Dependency> deps = new ArrayList<>();
         locked.values().forEach(d -> {
             if (d.requiredBy() != null && d.requiredBy().contains(key)) {
                 deps.add(new Source.Dependency(d.projectId(), d.versionId(), false));
@@ -230,14 +230,14 @@ final class Resolver {
 
     /** Keeps the evoker.json entries and whatever they (transitively) require; drops the rest, cycles included. */
     static Map<String, Lock.Entry> prune(Map<String, Lock.Entry> entries, Set<String> roots) {
-        var kept = new TreeMap<String, Lock.Entry>();
+        TreeMap<String, Lock.Entry> kept = new TreeMap<>();
         entries.forEach((key, e) -> {
             if (roots.contains(key)) kept.put(key, e);
         });
         boolean grew = true;
         while (grew) {
             grew = false;
-            for (var e : entries.entrySet()) {
+            for (Map.Entry<String, Lock.Entry> e : entries.entrySet()) {
                 List<String> by = e.getValue().requiredBy();
                 if (!kept.containsKey(e.getKey()) && by != null && by.stream().anyMatch(kept::containsKey)) {
                     kept.put(e.getKey(), e.getValue());

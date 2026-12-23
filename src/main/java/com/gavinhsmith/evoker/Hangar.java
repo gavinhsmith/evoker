@@ -48,7 +48,7 @@ final class Hangar implements Source {
         if (url == null) url = download.path("externalUrl").asText("");
         String sha256 = download.path("fileInfo").path("sha256Hash").asText(null);
 
-        var dependencies = new ArrayList<Dependency>();
+        List<Source.Dependency> dependencies = new ArrayList<>();
         for (JsonNode d : chosen.path("pluginDependencies").path("PAPER")) {
             if (!d.path("required").asBoolean()) continue;
             if (d.path("projectId").isNumber()) {
@@ -59,7 +59,7 @@ final class Hangar implements Source {
             }
         }
 
-        var entry = new Lock.Entry("plugin", List.of("server"), null, project.path("name").asText(null),
+        Lock.Entry entry = new Lock.Entry("plugin", List.of("server"), null, project.path("name").asText(null),
                 project.path("description").asText(null), project.path("id").asText(""), chosen.path("id").asText(""),
                 chosen.path("name").asText(""), url, sha256 == null ? null : "sha256:" + sha256, null, null);
         return new Resolution(slug, entry, chosen.path("createdAt").asText(""), dependencies);

@@ -128,7 +128,7 @@ final class ServerFolder {
         }
         Installed before = installed();
         Lock.Game game = lock.game();
-        var files = new TreeSet<String>();
+        Set<String> files = new TreeSet<>();
 
         String jar = Server.jarName(game.loader());
         String label = game.loader() + " " + game.version() + (game.build() == null ? "" : " build " + game.build());
@@ -143,7 +143,7 @@ final class ServerFolder {
 
         String levelName = installer.levelName();
         String resourcePack = null;
-        for (var e : lock.content().entrySet()) {
+        for (Map.Entry<String, Lock.Entry> e : lock.content().entrySet()) {
             String key = e.getKey();
             Lock.Entry entry = e.getValue();
             if (!entry.sides().contains("server")) continue;
@@ -266,7 +266,7 @@ final class ServerFolder {
 
     /** The lock with only server-side entries. */
     private static Lock serverSide(Lock lock) {
-        var content = new TreeMap<String, Lock.Entry>();
+        TreeMap<String, Lock.Entry> content = new TreeMap<>();
         lock.content().forEach((key, e) -> {
             if (e.sides() != null && e.sides().contains("server")) content.put(key, e);
         });

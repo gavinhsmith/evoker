@@ -10,7 +10,10 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
 /**
  * A packwiz pack (https://packwiz.infra.link/reference/pack-format/): pack.toml, index.toml, a .pw.toml metafile per
@@ -96,8 +99,8 @@ final class Packwiz {
 
         JsonNode index = toml(pack.path("index").path("file").asText("index.toml"));
         String indexAlgo = index.path("hash-format").asText("sha256");
-        var files = new ArrayList<Mrpack.PackFile>();
-        var curseforge = new ArrayList<String>();
+        List<Mrpack.PackFile> files = new ArrayList<>();
+        List<String> curseforge = new ArrayList<>();
         for (JsonNode f : index.path("files")) {
             String path = f.path("file").asText("");
             if (!f.path("metafile").asBoolean(false)) {
@@ -160,16 +163,16 @@ final class Packwiz {
      */
     static void write(Path pack, Manifest manifest, Lock lock, Path out) {
         clear(out);
-        var files = new TreeMap<String, byte[]>();
-        var metafiles = new HashSet<String>();
-        for (var exported : Mrpack.exported(lock).entrySet()) {
+        TreeMap<String,byte[]> files = new TreeMap<>();
+        Set<String> metafiles = new HashSet<>();
+        for (Map.Entry<String, String> exported : Mrpack.exported(lock).entrySet()) {
             String key = exported.getKey(), path = exported.getValue();
             Lock.Entry e = lock.content().get(key);
             String folder = path.substring(0, path.indexOf('/'));
             String meta = folder + "/" + Resolver.ref(key) + ".pw.toml";
             if (files.containsKey(meta)) meta = folder + "/" + Resolver.source(key) + "-" + Resolver.ref(key) + ".pw.toml";
             int colon = e.hash().indexOf(':');
-            var toml = new StringBuilder()
+            StringBuilder toml = new StringBuilder()
                     .append("name = ").append(quote(e.title() != null ? e.title() : Resolver.ref(key)))
                     .append("\nfilename = ").append(quote(path.substring(folder.length() + 1)))
                     .append("\nside = ").append(quote(e.sides().size() > 1 ? "both" : e.sides().get(0)))
@@ -187,7 +190,7 @@ final class Packwiz {
             files.put(meta, toml.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             metafiles.add(meta);
         }
-        var sided = new ArrayList<String>();
+        List<String> sided = new ArrayList<>();
         for (String p : lock.overrideFiles().keySet()) {
             if (p.startsWith("overrides/")) files.put(p.substring("overrides/".length()), Main.read(Overrides.inside(pack, p)));
             else sided.add(p);
@@ -196,13 +199,13 @@ final class Packwiz {
             Main.warn("leaving out " + sided + ": packwiz files have no side; move them to overrides/ to include them");
         }
 
-        var index = new StringBuilder("hash-format = \"sha256\"\n");
+        StringBuilder index = new StringBuilder("hash-format = \"sha256\"\n");
         files.forEach((path, data) -> {
             index.append("\n[[files]]\nfile = ").append(quote(path)).append("\nhash = ").append(quote(hex("sha256", data)));
             index.append(metafiles.contains(path) ? "\nmetafile = true\n" : "\n");
         });
         byte[] indexData = index.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        var packToml = new StringBuilder()
+        StringBuilder packToml = new StringBuilder()
                 .append("name = ").append(quote(manifest.name()))
                 .append("\nversion = ").append(quote(Mrpack.versionId(pack)))
                 .append("\npack-format = \"packwiz:1.1.0\"\n\n[index]\nfile = \"index.toml\"\nhash-format = \"sha256\"")
@@ -214,7 +217,7 @@ final class Packwiz {
         files.put("pack.toml", packToml.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
         try {
-            for (var f : files.entrySet()) {
+            for (Map.Entry<String,byte[]> f : files.entrySet()) {
                 Path target = Overrides.inside(out, f.getKey());
                 Files.createDirectories(target.getParent());
                 Files.write(target, f.getValue());
@@ -232,7 +235,7 @@ final class Packwiz {
         try {
             if (!Files.exists(out)) return;
             if (!Files.exists(out.resolve("pack.toml"))) {
-                try (var list = Files.list(out)) {
+                try (Stream<Path> list = Files.list(out)) {
                     if (list.findAny().isPresent()) {
                         throw new EvokerException(out + " isn't empty and isn't a packwiz pack; export into another folder");
                     }
@@ -252,7 +255,7 @@ final class Packwiz {
 
     /** A TOML basic string. */
     private static String quote(String s) {
-        var out = new StringBuilder("\"");
+        StringBuilder out = new StringBuilder("\"");
         for (char c : s.toCharArray()) {
             switch (c) {
                 case '"':

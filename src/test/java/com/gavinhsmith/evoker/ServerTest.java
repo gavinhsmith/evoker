@@ -33,7 +33,7 @@ class ServerTest {
     @Test
     void vanillaUnknownVersion() {
         api.json("/mojang/mc/game/version_manifest_v2.json", "mojang-manifest.json");
-        var e = assertThrows(EvokerException.class,
+        EvokerException e = assertThrows(EvokerException.class,
                 () -> server.resolve(new Manifest.Game("9.9", "vanilla", null)));
         assertTrue(e.getMessage().contains("unknown Minecraft version"), e.getMessage());
     }
@@ -56,7 +56,7 @@ class ServerTest {
 
     @Test
     void paperUnknownVersion() {
-        var e = assertThrows(EvokerException.class, () -> server.resolve(spec("paper", "latest")));
+        EvokerException e = assertThrows(EvokerException.class, () -> server.resolve(spec("paper", "latest")));
         assertTrue(e.getMessage().contains("paper has no builds"), e.getMessage());
     }
 
@@ -112,7 +112,7 @@ class ServerTest {
 
     @Test
     void spigotUnknownVersion() {
-        var e = assertThrows(EvokerException.class, () -> server.resolve(spec("spigot", "latest")));
+        EvokerException e = assertThrows(EvokerException.class, () -> server.resolve(spec("spigot", "latest")));
         assertTrue(e.getMessage().contains("spigot has no build for 1.21.4"), e.getMessage());
     }
 

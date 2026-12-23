@@ -26,7 +26,7 @@ class LockTest {
 
     @Test
     void roundTrips() {
-        var lock = new Lock(new Lock.Game("1.21.4", "paper", "232"),
+        Lock lock = new Lock(new Lock.Game("1.21.4", "paper", "232"),
                 new Lock.Server("https://x/paper.jar", "sha256:abc"),
                 Map.of("modrinth:sodium", new Lock.Entry("mod", List.of("client"), true, "Sodium", "Fast", "AANobbMI",
                         "Yp8wLY1P", "0.6.0", "https://x/s.jar", "sha512:def", null, List.of("modrinth:other"))));
@@ -37,7 +37,7 @@ class LockTest {
 
     @Test
     void entryHelpers() {
-        var e = new Lock.Entry("mod", List.of("client"), null, "T", "D", "p", "v", "1", "u", null, null, null);
+        Lock.Entry e = new Lock.Entry("mod", List.of("client"), null, "T", "D", "p", "v", "1", "u", null, null, null);
         assertNull(e.withOptional(false).title(), "only optional entries keep their title");
         assertEquals("T", e.withOptional(true).title());
         assertNull(e.withRequiredBy(List.of()).requiredBy());
@@ -46,14 +46,14 @@ class LockTest {
     @Test
     void refusesALockFromANewerEvoker() throws IOException {
         Files.writeString(dir.resolve(Lock.FILE), "{ \"format\": 99 }");
-        var e = assertThrows(EvokerException.class, () -> Lock.read(dir));
+        EvokerException e = assertThrows(EvokerException.class, () -> Lock.read(dir));
         assertTrue(e.getMessage().contains("newer evoker"), e.getMessage());
     }
 
     @Test
     void refusesAnOldLock() throws IOException {
         Files.writeString(dir.resolve(Lock.FILE), "{ \"lockVersion\": 1, \"server\": { \"software\": \"paper\" } }");
-        var e = assertThrows(EvokerException.class, () -> Lock.read(dir));
+        EvokerException e = assertThrows(EvokerException.class, () -> Lock.read(dir));
         assertTrue(e.getMessage().contains("evoker create"), e.getMessage());
     }
 }

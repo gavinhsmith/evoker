@@ -30,11 +30,11 @@ public class FakeServer {
 
     /** A runnable jar with main as entry point, containing the fake classes and the given resources. */
     static byte[] jar(Class<?> main, Map<String, byte[]> resources) {
-        var manifest = new Manifest();
+        Manifest manifest = new Manifest();
         manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
         manifest.getMainAttributes().put(Attributes.Name.MAIN_CLASS, main.getName());
-        var bytes = new ByteArrayOutputStream();
-        try (var jar = new JarOutputStream(bytes, manifest)) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (JarOutputStream jar = new JarOutputStream(bytes, manifest)) {
             for (Class<?> c : new Class<?>[] {FakeServer.class, FakeInstaller.class}) {
                 String entry = c.getName().replace('.', '/') + ".class";
                 try (InputStream in = c.getClassLoader().getResourceAsStream(entry)) {
@@ -43,7 +43,7 @@ public class FakeServer {
                     jar.closeEntry();
                 }
             }
-            for (var r : resources.entrySet()) {
+            for (Map.Entry<String,byte[]> r : resources.entrySet()) {
                 jar.putNextEntry(new JarEntry(r.getKey()));
                 jar.write(r.getValue());
                 jar.closeEntry();

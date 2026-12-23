@@ -2,6 +2,8 @@ package com.gavinhsmith.evoker;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.io.ByteArrayOutputStream;
+import java.io.Console;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,6 +20,8 @@ import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 public final class Main {
     static final String VERSION =
@@ -108,7 +112,7 @@ public final class Main {
         }
         Main main = new Main(dir, apis);
         try {
-            var rest = new ArrayList<String>();
+            List<String> rest = new ArrayList<>();
             Map<String, String> flags = flags(Arrays.asList(args).subList(1, args.length), rest);
             String output = flags.getOrDefault("--output", "text");
             if (!output.equals("text") && !output.equals("json")) throw new EvokerException("--output must be text or json");
@@ -164,7 +168,7 @@ public final class Main {
                     main.install(rest, flags, false);
                     break;
                 case "server": {
-                    var folder = new ServerFolder(dir, main.http);
+                    ServerFolder folder = new ServerFolder(dir, main.http);
                     switch (arg(rest, 0, "server install | start | sync | command")) {
                         case "install":
                             main.install(rest.subList(1, rest.size()), flags, true);
@@ -231,7 +235,7 @@ public final class Main {
 
     /** Splits args into positional (added to positional) and flags: --flag value, --flag=value, or a bare switch. */
     static Map<String, String> flags(List<String> args, List<String> positional) {
-        var flags = new HashMap<String, String>();
+        Map<String, String> flags = new HashMap<>();
         for (int i = 0; i < args.size(); i++) {
             String a = args.get(i);
             if (!a.startsWith("--")) {
@@ -335,7 +339,7 @@ public final class Main {
         }
         if (version.isEmpty()) throw new EvokerException("usage: evoker add <source:name>[@version]");
         String key = Manifest.key(ref);
-        var entry = new Manifest.Content(version, flags.get("--side"), flags.containsKey("--optional"),
+        Manifest.Content entry = new Manifest.Content(version, flags.get("--side"), flags.containsKey("--optional"),
                 flags.get("--type"), null, flags.containsKey("--force"));
         change(content -> content.put(key, entry), key::equals, Set.of(key));
         log("added " + key);
@@ -358,7 +362,7 @@ public final class Main {
         }
         if (url.startsWith("http://")) warn("downloading over plain http; anyone on the network could swap the file");
         String key = "url:" + name;
-        var entry = new Manifest.Content(null, side, flags.containsKey("--optional"), type, url);
+        Manifest.Content entry = new Manifest.Content(null, side, flags.containsKey("--optional"), type, url);
         change(content -> content.put(key, entry), key::equals);
         log("added " + key);
     }
@@ -383,7 +387,7 @@ public final class Main {
     /** Edits evoker.json's content and locks it; adding names the entries being added. */
     private void change(Consumer<Map<String, Manifest.Content>> edit, Predicate<String> refresh, Set<String> adding) {
         Manifest manifest = Manifest.read(dir);
-        var content = new LinkedHashMap<>(manifest.content());
+        Map<String, Manifest.Content> content = new LinkedHashMap<>(manifest.content());
         edit.accept(content);
         Manifest updated = manifest.withContent(content);
         Lock before = Lock.read(dir);
@@ -412,7 +416,7 @@ public final class Main {
         String key = Manifest.key(ref);
         Manifest.Content wanted = manifest.content().get(key);
         if (wanted == null) throw new EvokerException(key + " is not in " + Manifest.FILE);
-        var content = new LinkedHashMap<>(manifest.content());
+        Map<String, Manifest.Content> content = new LinkedHashMap<>(manifest.content());
         if (wanted.pinned()) content.put(key, wanted.withVersion("latest"));
         Lock after = lock(manifest.withContent(content), before, key::equals, false);
         if (wanted.pinned()) content.put(key, wanted.withVersion(after.content().get(key).version()));
@@ -436,7 +440,7 @@ public final class Main {
         boolean move = movePins != null ? movePins
                 : listOnly || pins.isEmpty() || askAboutPins(pins);
 
-        var content = new LinkedHashMap<String, Manifest.Content>();
+        Map<String, Manifest.Content> content = new LinkedHashMap<>();
         manifest.content().forEach((key, c) -> content.put(key, c.pinned() && move ? c.withVersion("latest") : c));
         Manifest.Game game = manifest.game();
         Manifest target = manifest.withGame(new Manifest.Game(version, game.loader(), "latest")).withContent(content);
@@ -448,7 +452,7 @@ public final class Main {
             return;
         }
         // Write the new versions back into the pins that moved, and into a pinned build.
-        var written = new LinkedHashMap<String, Manifest.Content>();
+        Map<String, Manifest.Content> written = new LinkedHashMap<>();
         manifest.content().forEach((key, c) -> {
             Lock.Entry e = after.content().get(key);
             written.put(key, c.pinned() && move && e != null ? c.withVersion(e.version()) : c);
@@ -470,7 +474,7 @@ public final class Main {
 
     /** A yes/no question on the console; no when there is no console to ask in. */
     static boolean ask(String question) {
-        var console = System.console();
+        Console console = System.console();
         if (console == null) return false;
         String answer = console.readLine("%s [y/N] ", question);
         return answer != null && answer.trim().toLowerCase().startsWith("y");
@@ -484,7 +488,7 @@ public final class Main {
         Manifest manifest = Manifest.read(dir);
         Lock lock = lockForExport();
         Path zip = output(file, manifest, ".zip");
-        var entries = new TreeMap<String, byte[]>();
+        TreeMap<String,byte[]> entries = new TreeMap<>();
         for (String name : List.of(Manifest.FILE, Lock.FILE, "icon.png", "icon.jpg")) {
             if (Files.exists(dir.resolve(name))) entries.put(name, read(dir.resolve(name)));
         }
@@ -533,7 +537,7 @@ public final class Main {
         }
         Manifest manifest = Manifest.read(dir);
         Lock lock = lockForExport();
-        var source = Pack.Source.of(url, null);
+        Pack.Source source = Pack.Source.of(url, null);
         Path out = output(file != null ? file : manifest.name().replaceAll("[\\\\/:*?\"<>|]", "-") + "-prism.zip",
                 manifest, ".zip");
         writeZip(out, PrismInstance.export(manifest, lock, source, Pack.icon(http, Pack.Source.of(null, dir.toString())), jar()));
@@ -637,10 +641,10 @@ public final class Main {
 
     /** writeZip's bytes. */
     static byte[] zip(java.util.SortedMap<String, byte[]> entries) {
-        var bytes = new java.io.ByteArrayOutputStream();
-        try (var out = new java.util.zip.ZipOutputStream(bytes)) {
-            for (var e : entries.entrySet()) {
-                var entry = new java.util.zip.ZipEntry(e.getKey());
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream out = new ZipOutputStream(bytes)) {
+            for (Map.Entry<String,byte[]> e : entries.entrySet()) {
+                ZipEntry entry = new ZipEntry(e.getKey());
                 entry.setTimeLocal(java.time.LocalDateTime.of(2000, 1, 1, 0, 0));
                 out.putNextEntry(entry);
                 out.write(e.getValue());
@@ -669,7 +673,7 @@ public final class Main {
         if (pack.endsWith(".mrpack") || Packwiz.is(pack, dir)) {
             throw new EvokerException(pack + " is a modpack, not an evoker pack; make it one with: evoker import " + pack);
         }
-        var source = Pack.Source.of(url ? pack : null, url ? null : dir.resolve(pack).toString());
+        Pack.Source source = Pack.Source.of(url ? pack : null, url ? null : dir.resolve(pack).toString());
         if (server) {
             new ServerFolder(dir, http).install(source, flags.containsKey("--accept-eula"));
         } else {
@@ -796,9 +800,9 @@ public final class Main {
         Map<String, String> slugs = modrinth.slugs(
                 byHash.values().stream().map(v -> v.path("project_id").asText("")).collect(Collectors.toSet()));
 
-        var content = new LinkedHashMap<String, Manifest.Content>();
-        var skipped = new ArrayList<String>();
-        var unsourced = new ArrayList<String>();
+        Map<String, Manifest.Content> content = new LinkedHashMap<>();
+        List<String> skipped = new ArrayList<>();
+        List<String> unsourced = new ArrayList<>();
         for (Mrpack.PackFile f : pack.files()) {
             String folder = f.path().substring(0, Math.max(0, f.path().indexOf('/')));
             String type;
@@ -829,7 +833,7 @@ public final class Main {
             boolean unknown = f.client().equals("unknown") || f.server().equals("unknown");
             String side = !type.equals("mod") || unknown ? null : client && server ? "both" : client ? "client" : "server";
             Boolean optional = client && f.client().equals("optional");
-            var v = byHash.get(f.sha512());
+            JsonNode v = byHash.get(f.sha512());
             if (v == null && f.url() == null) {
                 unsourced.add(f.path());
                 continue;
@@ -916,7 +920,7 @@ public final class Main {
         Manifest.Game want = manifest.game();
         Lock.Game have = before.game();
         boolean serverSide = manifest.sides().contains("server");
-        var keep = new GamePlan(have, before.server());
+        GamePlan keep = new GamePlan(have, before.server());
         boolean sameGame = have != null && have.loader().equals(want.loader()) && have.version().equals(want.version());
         boolean stale = !sameGame || (!want.build().equals("latest") && !want.build().equals(have.build()))
                 || serverSide != (before.server() != null);
@@ -1065,9 +1069,9 @@ public final class Main {
     }
 
     private static List<Change> changes(Lock before, Lock after, Manifest manifest, Set<String> kept) {
-        var keys = new TreeSet<>(before.content().keySet());
+        Set<String> keys = new TreeSet<>(before.content().keySet());
         keys.addAll(after.content().keySet());
-        var changes = new ArrayList<Change>();
+        List<Change> changes = new ArrayList<>();
         for (String key : keys) {
             Lock.Entry x = before.content().get(key), y = after.content().get(key);
             Manifest.Content c = manifest.content().get(key);
@@ -1091,7 +1095,7 @@ public final class Main {
         GameChange game = gameChange(before, after);
         List<Change> changes = changes(before, after, manifest, kept);
         if (output.equals("json")) {
-            var json = new LinkedHashMap<String, Object>();
+            Map<String, Object> json = new LinkedHashMap<>();
             json.put("format", 2);
             json.put("game", game);
             json.put("content", changes);
@@ -1109,7 +1113,7 @@ public final class Main {
     }
 
     private static List<String> changeLines(GameChange game, List<Change> changes) {
-        var lines = new ArrayList<String>();
+        List<String> lines = new ArrayList<>();
         if (game != null) lines.add("game: " + (game.from() == null ? "" : label(game.from()) + " -> ") + label(game.to()));
         for (Change c : changes) {
             String what;
@@ -1239,10 +1243,10 @@ public final class Main {
         Manifest manifest = Manifest.read(dir);
         Lock lock = Lock.read(dir);
         Manifest.Game g = manifest.game();
-        var game = new ListedGame(g.version(), g.loader(), lock.game() == null ? g.build() : lock.game().build(),
+        ListedGame game = new ListedGame(g.version(), g.loader(), lock.game() == null ? g.build() : lock.game().build(),
                 !g.build().equals("latest"));
-        var rows = new ArrayList<Listed>();
-        var keys = new TreeSet<>(manifest.content().keySet());
+        List<Listed> rows = new ArrayList<>();
+        Set<String> keys = new TreeSet<>(manifest.content().keySet());
         keys.addAll(lock.content().keySet());
         for (String key : keys) {
             Manifest.Content wanted = manifest.content().get(key);
@@ -1256,17 +1260,17 @@ public final class Main {
             if (type == null || type.equals(row.type())) rows.add(row);
         }
         if (output.equals("json")) {
-            var json = new LinkedHashMap<String, Object>();
+            Map<String, Object> json = new LinkedHashMap<>();
             json.put("format", 2);
             json.put("game", game);
             json.put("content", rows);
             return Json.string(json);
         }
-        var out = new StringBuilder(manifest.name() + " (" + manifest.side() + "): " + g.loader() + " " + g.version()
+        StringBuilder out = new StringBuilder(manifest.name() + " (" + manifest.side() + "): " + g.loader() + " " + g.version()
                 + (game.build() == null ? "" : " build " + game.build()) + (game.pinned() ? " (pinned)" : "") + "\n");
         int keyWidth = rows.stream().mapToInt(r -> r.key().length()).max().orElse(0);
         int versionWidth = rows.stream().mapToInt(r -> Objects.requireNonNullElse(r.version(), "-").length()).max().orElse(0);
-        var groups = new LinkedHashMap<String, List<Listed>>();
+        Map<String, List<Listed>> groups = new LinkedHashMap<>();
         for (String t : Manifest.TYPES) groups.put(t + "s", new ArrayList<>());
         groups.put("not locked yet", new ArrayList<>());
         for (Listed r : rows) groups.get(r.sides() == null || r.type() == null ? "not locked yet" : r.type() + "s").add(r);

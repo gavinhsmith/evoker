@@ -5,9 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -29,7 +32,7 @@ class DataFixerTest {
 
     @Test
     void aLockFrom060LosesLockVersionAndGetsTheFormatFirst() throws IOException {
-        var fixed = DataFixer.fix(Lock.FILE, Json.MAPPER.readTree(LOCK_060));
+        ObjectNode fixed = DataFixer.fix(Lock.FILE, Json.MAPPER.readTree(LOCK_060));
         assertEquals("format", fixed.fieldNames().next());
         assertEquals(DataFixer.FORMAT, fixed.path("format").asInt());
         assertFalse(fixed.has("lockVersion"));
@@ -38,7 +41,7 @@ class DataFixerTest {
 
     @Test
     void refusesNewerFormatsAndLocksFromBefore04() {
-        var e = assertThrows(EvokerException.class,
+        EvokerException e = assertThrows(EvokerException.class,
                 () -> DataFixer.fix("installed.json", Json.MAPPER.readTree("{ \"format\": 999 }")));
         assertTrue(e.getMessage().contains("newer evoker"), e.getMessage());
         e = assertThrows(EvokerException.class, () -> DataFixer.fix(Lock.FILE, Json.MAPPER.readTree("{ \"lockVersion\": 1 }")));
@@ -73,7 +76,7 @@ class DataFixerTest {
 
         assertTrue(out.contains("migrated evoker.json and evoker.lock to evoker " + DataFixer.SINCE.get(DataFixer.FORMAT)), out);
         assertEquals(DataFixer.FORMAT, Json.MAPPER.readTree(dir.resolve(Manifest.FILE).toFile()).path("format").asInt());
-        var lock = Json.MAPPER.readTree(dir.resolve(Lock.FILE).toFile());
+        JsonNode lock = Json.MAPPER.readTree(dir.resolve(Lock.FILE).toFile());
         assertEquals(DataFixer.FORMAT, lock.path("format").asInt());
         assertFalse(lock.has("lockVersion"));
         out = Output.out(() -> assertEquals(0, Main.run(dir, Apis.DEFAULT, "migrate")));
@@ -88,7 +91,7 @@ class DataFixerTest {
 
     @Test
     void aPackAtAUrlTellsItsAuthor() {
-        try (var api = new FakeApi()) {
+        try (FakeApi api = new FakeApi()) {
             api.bytes("/old/" + Manifest.FILE, MANIFEST_060.getBytes()).bytes("/old/" + Lock.FILE, LOCK_060.getBytes());
             String err = Output.err(() -> Pack.fetch(new Http(), Pack.Source.of(api.base + "/old/", null)));
             assertTrue(err.contains("the pack at " + api.base + "/old/ is in evoker 0.6.0's format"), err);
@@ -98,7 +101,7 @@ class DataFixerTest {
 
     @Test
     void aNewerPackPointsAtTheDownload() {
-        var e = assertThrows(EvokerException.class, () -> Manifest.of(Json.MAPPER.readTree("{ \"format\": 999 }"),
+        EvokerException e = assertThrows(EvokerException.class, () -> Manifest.of(Json.MAPPER.readTree("{ \"format\": 999 }"),
                 "https://example.com/pack/evoker.json"));
         assertTrue(e.getMessage().contains("https://example.com/pack/evoker.json was written by a newer evoker"), e.getMessage());
         assertTrue(e.getMessage().contains(SelfUpdate.DOWNLOAD), e.getMessage());
@@ -142,8 +145,8 @@ class DataFixerTest {
                 Manifest.read(dir).content().get("modrinth:sodium")));
         assertTrue(err.contains("evoker 0.7.0's format"), err);
 
-        var m = Manifest.read(dir);
-        var content = new java.util.LinkedHashMap<>(m.content());
+        Manifest m = Manifest.read(dir);
+        Map<String, Manifest.Content> content = new java.util.LinkedHashMap<>(m.content());
         content.put("modrinth:lambdynamiclights", new Manifest.Content("latest", null, null, null, null, true));
         m.withContent(content).write(dir);
         assertEquals(2, Json.MAPPER.readTree(dir.resolve(Manifest.FILE).toFile()).path("format").asInt(),

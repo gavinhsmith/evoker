@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -45,12 +46,12 @@ class ManifestTest {
 
     @Test
     void roundTripsWithTheShortFormForPlainVersions() throws IOException {
-        var content = new LinkedHashMap<String, Manifest.Content>();
+        Map<String, Manifest.Content> content = new LinkedHashMap<>();
         content.put("modrinth:sodium", Manifest.Content.of("latest"));
         content.put("modrinth:iris", new Manifest.Content("1.8.0", "client", true, null, null));
         content.put("url:x", new Manifest.Content(null, "server", false, "datapack", "https://example.com/x.zip"));
         content.put("hangar:forced", new Manifest.Content("latest", null, null, null, null, true));
-        var m = new Manifest("Pack", "server", new Manifest.Game("1.21.4", "paper", null), content);
+        Manifest m = new Manifest("Pack", "server", new Manifest.Game("1.21.4", "paper", null), content);
         m.write(dir);
 
         assertEquals(m, Manifest.read(dir));
@@ -79,7 +80,7 @@ class ManifestTest {
 
     @Test
     void missingFileSuggestsCreate() {
-        var e = assertThrows(EvokerException.class, () -> Manifest.read(dir));
+        EvokerException e = assertThrows(EvokerException.class, () -> Manifest.read(dir));
         assertTrue(e.getMessage().contains("evoker create"), e.getMessage());
     }
 

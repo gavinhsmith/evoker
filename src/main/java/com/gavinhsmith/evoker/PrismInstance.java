@@ -6,9 +6,11 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.beans.ConstructorProperties;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +21,9 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /** A Prism Launcher instance a pack is installed into: creating it, client content, optional choices. */
 final class PrismInstance {
@@ -199,7 +204,7 @@ final class PrismInstance {
             dir = folders.instances().resolve(folder + " (" + n + ")");
         }
 
-        var instance = new PrismInstance(dir, http);
+        PrismInstance instance = new PrismInstance(dir, http);
         String iconKey = "default";
         Pack.Icon icon = Pack.icon(http, source);
         if (icon != null) {
@@ -251,11 +256,11 @@ final class PrismInstance {
         boolean fresh = installed == null;
         if (fresh) installed = new Pack(pack.manifest().withContent(Map.of()), Lock.empty());
         // Earlier answers stay; optional entries that are new in this version of the pack are asked about.
-        var known = new TreeSet<String>();
+        Set<String> known = new TreeSet<>();
         installed.lock().content().forEach((key, e) -> {
             if (Boolean.TRUE.equals(e.optional())) known.add(key);
         });
-        var chosen = new TreeSet<>(instance.options().chosen());
+        Set<String> chosen = new TreeSet<>(instance.options().chosen());
         // Installed now counts as chosen: an entry that was required and became optional starts out kept.
         chosen.addAll(wanted(installed.lock(), installed.manifest().content().keySet(), chosen));
         if (!fresh) {
@@ -310,13 +315,13 @@ final class PrismInstance {
      * Empty when nothing they play with changed.
      */
     static List<String> updates(Pack installed, Pack pack, Set<String> chosen, Set<String> known) {
-        var offered = new TreeSet<>(chosen);
+        Set<String> offered = new TreeSet<>(chosen);
         pack.lock().content().forEach((key, e) -> {
             if (Boolean.TRUE.equals(e.optional()) && !known.contains(key)) offered.add(key);
         });
         Lock before = only(installed.lock(), wanted(installed.lock(), installed.manifest().content().keySet(), chosen));
         Lock after = only(pack.lock(), wanted(pack.lock(), pack.manifest().content().keySet(), offered));
-        var lines = new ArrayList<>(Main.changeLines(before, after, pack.manifest()));
+        List<String> lines = new ArrayList<>(Main.changeLines(before, after, pack.manifest()));
         Lock.Game a = before.game(), b = after.game();
         if (a != null && b != null && !a.loader().equals(b.loader())) lines.add("loader: " + a.loader() + " -> " + b.loader());
         if (!clientOverrides(before).equals(clientOverrides(after))) lines.add("config files changed");
@@ -325,14 +330,14 @@ final class PrismInstance {
 
     /** The lock's client override files with their hashes. */
     private static Map<String, String> clientOverrides(Lock lock) {
-        var files = new TreeMap<String, String>();
+        TreeMap<String, String> files = new TreeMap<>();
         Overrides.forSide(lock.overrideFiles(), "client").values().forEach(p -> files.put(p, lock.overrideFiles().get(p)));
         return files;
     }
 
     /** The lock with only the entries keys names. */
     private static Lock only(Lock lock, Set<String> keys) {
-        var content = new TreeMap<>(lock.content());
+        TreeMap<String, Lock.Entry> content = new TreeMap<>(lock.content());
         content.keySet().retainAll(keys);
         return new Lock(lock.game(), lock.server(), content, lock.overrides());
     }
@@ -418,7 +423,7 @@ final class PrismInstance {
             throw new EvokerException("export prism puts a copy of evoker.jar in the instance, but evoker isn't running"
                     + " from a jar (" + jar + "); download a release from " + SelfUpdate.DOWNLOAD);
         }
-        var entries = new TreeMap<String, byte[]>();
+        TreeMap<String,byte[]> entries = new TreeMap<>();
         String iconKey = "default";
         if (icon != null) {
             iconKey = "evoker-" + folderName(manifest.name());
@@ -450,7 +455,7 @@ final class PrismInstance {
         Path instances = folders().instances();
         Path byFolder = instances.resolve(folderName(name));
         if (isInstance(byFolder)) return byFolder;
-        try (var dirs = Files.list(instances)) {
+        try (Stream<Path> dirs = Files.list(instances)) {
             for (Path d : dirs.collect(Collectors.toList())) {
                 if (isInstance(d) && name.equals(readIni(d.resolve("instance.cfg")).get("name"))) return d;
             }
@@ -465,9 +470,9 @@ final class PrismInstance {
      * instance.cfg, or a .mrpack. The instance is the folder of the zip's shallowest instance.cfg, as Prism finds it.
      */
     static Path unzip(Path zip) {
-        try (var z = new java.util.zip.ZipFile(zip.toFile())) {
+        try (ZipFile z = new ZipFile(zip.toFile())) {
             String root = null;
-            for (var it = z.entries().asIterator(); it.hasNext(); ) {
+            for (Iterator<? extends ZipEntry> it = z.entries().asIterator(); it.hasNext(); ) {
                 String name = it.next().getName();
                 if (name.equals("modrinth.index.json")) return null;
                 if ((name.equals("instance.cfg") || name.endsWith("/instance.cfg"))
@@ -477,14 +482,14 @@ final class PrismInstance {
             }
             if (root == null) return null;
             Path dir = Pack.Source.tempDir();
-            for (var it = z.entries().asIterator(); it.hasNext(); ) {
-                var e = it.next();
+            for (Iterator<? extends ZipEntry> it = z.entries().asIterator(); it.hasNext(); ) {
+                ZipEntry e = it.next();
                 if (e.isDirectory() || !e.getName().startsWith(root)) continue;
                 String path = e.getName().substring(root.length());
                 if (!imported(path)) continue;
                 Path target = Overrides.inside(dir, path);
                 Files.createDirectories(target.getParent());
-                try (var in = z.getInputStream(e)) {
+                try (InputStream in = z.getInputStream(e)) {
                     Files.copy(in, target);
                 }
             }
@@ -568,13 +573,13 @@ final class PrismInstance {
     static Mrpack read(Path dir, boolean optionsTxt) {
         Map<String, String> cfg = readIni(dir.resolve("instance.cfg"));
         Path game = gameFolder(dir);
-        var files = new ArrayList<Mrpack.PackFile>();
-        var skipped = new ArrayList<String>();
+        List<Mrpack.PackFile> files = new ArrayList<>();
+        List<String> skipped = new ArrayList<>();
         for (String folder : CONTENT_FOLDERS) {
             Map<String, JsonNode> metafiles = metafiles(game.resolve(folder).resolve(".index"));
             if (!Files.isDirectory(game.resolve(folder))) continue;
             List<Path> found;
-            try (var list = Files.list(game.resolve(folder))) {
+            try (Stream<Path> list = Files.list(game.resolve(folder))) {
                 found = list.sorted().collect(Collectors.toList());
             } catch (IOException e) {
                 throw new EvokerException("cannot list " + game.resolve(folder) + ": " + e.getMessage(), e);
@@ -602,9 +607,9 @@ final class PrismInstance {
 
     /** Prism's metafiles in an .index/ folder, by the file name they describe. */
     private static Map<String, JsonNode> metafiles(Path index) {
-        var byName = new LinkedHashMap<String, JsonNode>();
+        Map<String, JsonNode> byName = new LinkedHashMap<>();
         if (!Files.isDirectory(index)) return byName;
-        try (var list = Files.list(index)) {
+        try (Stream<Path> list = Files.list(index)) {
             for (Path f : list.filter(p -> p.toString().endsWith(".pw.toml")).sorted().collect(Collectors.toList())) {
                 try {
                     JsonNode meta = Packwiz.TOML.readTree(Files.readString(f));
@@ -622,7 +627,7 @@ final class PrismInstance {
     /** The game and loader of an instance's mmc-pack.json. */
     private static Manifest.Game importGame(Path dir) {
         Path file = dir.resolve("mmc-pack.json");
-        var versions = new LinkedHashMap<String, String>();
+        Map<String, String> versions = new LinkedHashMap<>();
         try {
             for (JsonNode c : Json.MAPPER.readTree(file.toFile()).path("components")) {
                 versions.put(c.path("uid").asText(""), c.path("version").asText(c.path("cachedVersion").asText(null)));
@@ -648,11 +653,11 @@ final class PrismInstance {
      */
     static Map<String, Path> overrideFiles(Path dir, boolean optionsTxt) {
         Path game = gameFolder(dir);
-        var files = new TreeMap<String, Path>();
+        TreeMap<String, Path> files = new TreeMap<>();
         for (String folder : CONFIG_FOLDERS) {
             Path root = game.resolve(folder);
             if (!Files.isDirectory(root)) continue;
-            try (var walk = Files.walk(root)) {
+            try (Stream<Path> walk = Files.walk(root)) {
                 walk.filter(Files::isRegularFile).forEach(f ->
                         files.put("overrides/" + game.relativize(f).toString().replace('\\', '/'), f));
             } catch (IOException e) {
@@ -690,15 +695,15 @@ final class PrismInstance {
     static PrismInstance find(Http http, String ref) {
         Path path = Main.localPath(Path.of("").toAbsolutePath(), ref);
         if (path != null) {
-            var direct = new PrismInstance(path, http);
+            PrismInstance direct = new PrismInstance(path, http);
             if (direct.source() != null) return direct;
         }
         Path instances = folders().instances();
-        var byFolder = new PrismInstance(instances.resolve(folderName(ref)), http);
+        PrismInstance byFolder = new PrismInstance(instances.resolve(folderName(ref)), http);
         if (byFolder.source() != null) return byFolder;
-        try (var dirs = Files.list(instances)) {
+        try (Stream<Path> dirs = Files.list(instances)) {
             for (Path d : dirs.collect(Collectors.toList())) {
-                var instance = new PrismInstance(d, http);
+                PrismInstance instance = new PrismInstance(d, http);
                 if (instance.source() != null && ref.equals(readIni(d.resolve("instance.cfg")).get("name"))) return instance;
             }
         } catch (IOException e) {
@@ -730,11 +735,11 @@ final class PrismInstance {
 
     /** A new instance's mmc-pack.json: the game and loader; Prism adds the rest. */
     private static Map<String, Object> mmcPack(Lock.Game version) {
-        var components = new ArrayList<Map<String, Object>>();
+        List<Map<String, Object>> components = new ArrayList<>();
         components.add(component("net.minecraft", version.version(), true));
         String loader = loaderUid(version.loader());
         if (loader != null) components.add(component(loader, version.build(), false));
-        var pack = new LinkedHashMap<String, Object>();
+        Map<String, Object> pack = new LinkedHashMap<>();
         pack.put("components", components);
         pack.put("formatVersion", 1);
         return pack;
@@ -774,7 +779,7 @@ final class PrismInstance {
             throw new EvokerException("invalid " + file + ": " + e.getMessage(), e);
         }
         String loader = loaderUid(version.loader());
-        var have = new LinkedHashMap<String, String>();
+        Map<String, String> have = new LinkedHashMap<>();
         pack.path("components").forEach(c -> have.put(c.path("uid").asText(""), c.path("version").asText("")));
         boolean otherLoader = List.of("net.fabricmc.fabric-loader", "org.quiltmc.quilt-loader", "net.neoforged").stream()
                 .anyMatch(uid -> !uid.equals(loader) && have.containsKey(uid));
@@ -817,7 +822,7 @@ final class PrismInstance {
 
     /** The lock with only client-side entries. */
     private static Lock clientSide(Lock lock) {
-        var content = new java.util.TreeMap<String, Lock.Entry>();
+        TreeMap<String, Lock.Entry> content = new TreeMap<>();
         lock.content().forEach((key, e) -> {
             if (e.sides() != null && e.sides().contains("client")) content.put(key, e);
         });
@@ -839,7 +844,7 @@ final class PrismInstance {
     }
 
     private static Map<String, Object> component(String uid, String version, boolean important) {
-        var c = new LinkedHashMap<String, Object>();
+        Map<String, Object> c = new LinkedHashMap<>();
         c.put("uid", uid);
         c.put("version", version);
         if (important) c.put("important", true);
@@ -851,8 +856,8 @@ final class PrismInstance {
      * installed now. Without a console, nothing is asked: new optional entries are left out.
      */
     Set<String> ask(Pack pack, Set<String> previous, Set<String> known) {
-        var optional = new ArrayList<String>();
-        var chosen = new TreeSet<String>();
+        List<String> optional = new ArrayList<>();
+        Set<String> chosen = new TreeSet<>();
         pack.lock().content().forEach((key, e) -> {
             if (!Boolean.TRUE.equals(e.optional()) || !e.sides().contains("client")) return;
             if (known.contains(key)) {
@@ -896,8 +901,8 @@ final class PrismInstance {
     void apply(Pack pack, Set<String> chosen) {
         Lock lock = pack.lock();
         Installed before = read("installed.json", Installed.class);
-        var installer = new Installer(game, http);
-        var files = new TreeSet<String>();
+        Installer installer = new Installer(game, http);
+        Set<String> files = new TreeSet<>();
         for (String key : wanted(lock, pack.manifest().content().keySet(), chosen)) {
             Lock.Entry entry = lock.content().get(key);
             Path path = path(key, entry);
@@ -925,7 +930,7 @@ final class PrismInstance {
 
     /** Client entries to install: evoker.json entries (optional ones if chosen), then what they need. */
     static Set<String> wanted(Lock lock, Set<String> explicit, Set<String> chosen) {
-        var wanted = new TreeSet<String>();
+        Set<String> wanted = new TreeSet<>();
         lock.content().forEach((key, e) -> {
             if (e.sides().contains("client") && explicit.contains(key) && (!Boolean.TRUE.equals(e.optional()) || chosen.contains(key))) {
                 wanted.add(key);
@@ -934,7 +939,7 @@ final class PrismInstance {
         boolean grew = true;
         while (grew) {
             grew = false;
-            for (var e : lock.content().entrySet()) {
+            for (Map.Entry<String, Lock.Entry> e : lock.content().entrySet()) {
                 List<String> by = e.getValue().requiredBy();
                 if (!wanted.contains(e.getKey()) && e.getValue().sides().contains("client") && by != null
                         && by.stream().anyMatch(wanted::contains)) {
@@ -1003,7 +1008,7 @@ final class PrismInstance {
 
     /** key=value pairs of a QSettings INI file, any section; quoted values unquoted. Missing file: empty. */
     static Map<String, String> readIni(Path file) {
-        var values = new LinkedHashMap<String, String>();
+        Map<String, String> values = new LinkedHashMap<>();
         if (!Files.exists(file)) return values;
         try {
             for (String line : Files.readAllLines(file)) {
@@ -1022,7 +1027,7 @@ final class PrismInstance {
      * inside and outside them. Prism writes {@code \"$INST_JAVA\" ...} unquoted, for example.
      */
     static String iniValue(String raw) {
-        var out = new StringBuilder();
+        StringBuilder out = new StringBuilder();
         for (int i = 0; i < raw.length(); i++) {
             char c = raw.charAt(i);
             if (c == '"') continue;
@@ -1044,7 +1049,7 @@ final class PrismInstance {
         } catch (IOException e) {
             throw new EvokerException("cannot read " + file + ": " + e.getMessage(), e);
         }
-        var missing = new LinkedHashMap<>(values);
+        Map<String, String> missing = new LinkedHashMap<>(values);
         for (int i = 0; i < lines.size(); i++) {
             int eq = lines.get(i).indexOf('=');
             if (eq < 0) continue;
@@ -1057,7 +1062,7 @@ final class PrismInstance {
             general = 0;
         }
         int at = general + 1;
-        for (var e : missing.entrySet()) lines.add(at++, e.getKey() + "=" + e.getValue());
+        for (Map.Entry<String, String> e : missing.entrySet()) lines.add(at++, e.getKey() + "=" + e.getValue());
         write(file, (String.join("\n", lines) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 

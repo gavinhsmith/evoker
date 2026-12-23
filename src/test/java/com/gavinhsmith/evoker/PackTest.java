@@ -1,6 +1,9 @@
 package com.gavinhsmith.evoker;
 
+import com.fasterxml.jackson.dataformat.toml.TomlMapper;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import java.util.zip.ZipFile;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -51,7 +54,7 @@ class PackTest {
 
     /** Everything in the pack folder except evoker.json and evoker.lock. */
     private List<String> otherFiles() throws IOException {
-        try (var files = Files.list(dir)) {
+        try (Stream<Path> files = Files.list(dir)) {
             return files.map(f -> f.getFileName().toString())
                     .filter(n -> !n.equals(Manifest.FILE) && !n.equals(Lock.FILE)).collect(Collectors.toList());
         }
@@ -76,7 +79,7 @@ class PackTest {
 
     /** The names in a zip, in order. */
     private static List<String> entries(Path zip) throws IOException {
-        try (var z = new java.util.zip.ZipFile(zip.toFile())) {
+        try (ZipFile z = new ZipFile(zip.toFile())) {
             return z.stream().map(java.util.zip.ZipEntry::getName).collect(Collectors.toList());
         }
     }
@@ -180,7 +183,7 @@ class PackTest {
         String beta = Files.readString(dir.resolve("pw/mods/beta.pw.toml"));
         assertTrue(beta.contains("[update.modrinth]\nmod-id = \"BBBB\""), beta);
 
-        var toml = new com.fasterxml.jackson.dataformat.toml.TomlMapper();
+        TomlMapper toml = new TomlMapper();
         String indexHash = FakeServer.hash("SHA-256", Files.readAllBytes(dir.resolve("pw/index.toml")));
         assertEquals(indexHash, toml.readTree(dir.resolve("pw/pack.toml").toFile()).path("index").path("hash").asText(""));
 
