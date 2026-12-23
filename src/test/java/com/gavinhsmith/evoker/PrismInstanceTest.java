@@ -768,6 +768,7 @@ class PrismInstanceTest {
         assertFalse(Files.exists(game.resolve("mods/modrinth-lithium.jar")), "server-only");
         assertTrue(out.contains("+ modrinth:sodium"), out);
         assertTrue(out.contains("1 optional entries left out"), out);
+        assertTrue(out.contains("3 added") && !out.contains("+ modrinth:iris"), "only what was installed: " + out);
         assertFalse(out.contains("pointed"), "the exported hook stays as it is");
         assertTrue(Files.exists(dir.resolve(".evoker/installed.json")));
 
