@@ -18,19 +18,17 @@ class ManifestTest {
 
     @Test
     void readsEveryField() throws IOException {
-        Files.writeString(dir.resolve(Manifest.FILE), """
-                {
-                  "name": "My Pack",
-                  "side": "both",
-                  "game": { "version": "1.21.1", "loader": "Fabric", "build": "0.16.5" },
-                  "content": {
-                    "sodium": "latest",
-                    "modrinth:distant-horizons": { "version": "latest", "optional": true },
-                    "hangar:ViaVersion": { "version": "5.0.3", "side": "server" },
-                    "url:geyser": { "url": "https://example.com/Geyser.jar", "type": "plugin" }
-                  }
-                }
-                """);
+        Files.writeString(dir.resolve(Manifest.FILE), "{\n"
+                + "  \"name\": \"My Pack\",\n"
+                + "  \"side\": \"both\",\n"
+                + "  \"game\": { \"version\": \"1.21.1\", \"loader\": \"Fabric\", \"build\": \"0.16.5\" },\n"
+                + "  \"content\": {\n"
+                + "    \"sodium\": \"latest\",\n"
+                + "    \"modrinth:distant-horizons\": { \"version\": \"latest\", \"optional\": true },\n"
+                + "    \"hangar:ViaVersion\": { \"version\": \"5.0.3\", \"side\": \"server\" },\n"
+                + "    \"url:geyser\": { \"url\": \"https://example.com/Geyser.jar\", \"type\": \"plugin\" }\n"
+                + "  }\n"
+                + "}\n");
         Manifest m = Manifest.read(dir);
 
         assertEquals("My Pack", m.name());
@@ -90,14 +88,10 @@ class ManifestTest {
         Files.writeString(dir.resolve(Manifest.FILE), "{ \"name\": \"x\", \"side\": \"both\" }");
         assertTrue(assertThrows(EvokerException.class, () -> Manifest.read(dir)).getMessage().contains("\"game\""));
 
-        Files.writeString(dir.resolve(Manifest.FILE), """
-                { "name": "x", "side": "everywhere", "game": { "version": "1.21.4", "loader": "fabric" } }
-                """);
+        Files.writeString(dir.resolve(Manifest.FILE), "{ \"name\": \"x\", \"side\": \"everywhere\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\" } }\n");
         assertTrue(assertThrows(EvokerException.class, () -> Manifest.read(dir)).getMessage().contains("client, server or both"));
 
-        Files.writeString(dir.resolve(Manifest.FILE), """
-                { "name": "x", "side": "both", "game": { "version": "1.21.4", "loader": "forge" } }
-                """);
+        Files.writeString(dir.resolve(Manifest.FILE), "{ \"name\": \"x\", \"side\": \"both\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"forge\" } }\n");
         assertTrue(assertThrows(EvokerException.class, () -> Manifest.read(dir)).getMessage().contains("unknown loader"));
     }
 }

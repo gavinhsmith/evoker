@@ -78,10 +78,8 @@ class ModrinthTest {
     @Test
     void exactVersionId() {
         api.json("/modrinth/v2/project/beta", "modrinth-project-beta.json")
-                .bytes("/modrinth/v2/version/b1", """
-                        {"id": "b1", "project_id": "BBBB", "version_number": "1.0", "date_published": "x",
-                         "loaders": ["fabric"], "files": [{"url": "u", "primary": true, "hashes": {}}]}
-                        """.getBytes());
+                .bytes("/modrinth/v2/version/b1", ("{\"id\": \"b1\", \"project_id\": \"BBBB\", \"version_number\": \"1.0\", \"date_published\": \"x\",\n"
+                        + " \"loaders\": [\"fabric\"], \"files\": [{\"url\": \"u\", \"primary\": true, \"hashes\": {}}]}\n").getBytes());
         assertEquals("1.0", modrinth.resolve("beta", LATEST, "b1", on("fabric")).entry().version());
     }
 
@@ -114,11 +112,9 @@ class ModrinthTest {
     @Test
     void shaders() {
         api.json("/modrinth/v2/project/shiny", "modrinth-project-client.json")
-                .bytes(modrinthVersions("SSSS", "1.21.4"), """
-                        [{"id": "s1", "project_id": "SSSS", "version_number": "1.0", "version_type": "release",
-                          "date_published": "x", "loaders": ["iris", "optifine"],
-                          "files": [{"url": "u", "primary": true, "hashes": {"sha512": "0"}}]}]
-                        """.getBytes());
+                .bytes(modrinthVersions("SSSS", "1.21.4"), ("[{\"id\": \"s1\", \"project_id\": \"SSSS\", \"version_number\": \"1.0\", \"version_type\": \"release\",\n"
+                        + "  \"date_published\": \"x\", \"loaders\": [\"iris\", \"optifine\"],\n"
+                        + "  \"files\": [{\"url\": \"u\", \"primary\": true, \"hashes\": {\"sha512\": \"0\"}}]}]\n").getBytes());
         Lock.Entry e = modrinth.resolve("shiny", LATEST, null, on("fabric")).entry();
         assertEquals("shaderpack", e.type());
         assertEquals(List.of("client"), e.sides());

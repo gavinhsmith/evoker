@@ -165,13 +165,18 @@ final class Http {
 
     /** The MessageDigest algorithm of a lock hash: "sha512:..." → "SHA-512". */
     static String algo(String hash) {
-        return switch (hash.substring(0, hash.indexOf(':'))) {
-            case "sha1" -> "SHA-1";
-            case "sha256" -> "SHA-256";
-            case "sha512" -> "SHA-512";
-            case "md5" -> "MD5";
-            default -> throw new EvokerException("unknown hash " + hash);
-        };
+        switch (hash.substring(0, hash.indexOf(':'))) {
+            case "sha1":
+                return "SHA-1";
+            case "sha256":
+                return "SHA-256";
+            case "sha512":
+                return "SHA-512";
+            case "md5":
+                return "MD5";
+            default:
+                throw new EvokerException("unknown hash " + hash);
+        }
     }
 
     static String enc(String s) {

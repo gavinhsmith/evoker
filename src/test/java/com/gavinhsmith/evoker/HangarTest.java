@@ -57,11 +57,9 @@ class HangarTest {
     @Test
     void pinnedVersionWarnsWhenNotMarkedCompatible() {
         api.json("/hangar/api/v1/projects/ViaVersion", "hangar-project-via.json")
-                .bytes("/hangar/api/v1/projects/ViaVersion/versions/4.0.0", """
-                        {"id": 400, "name": "4.0.0", "createdAt": "2025-01-01T00:00:00Z",
-                         "downloads": {"PAPER": {"downloadUrl": "https://x/via4.jar", "fileInfo": {"sha256Hash": "0"}}},
-                         "platformDependencies": {"PAPER": ["1.20.4"]}}
-                        """.getBytes());
+                .bytes("/hangar/api/v1/projects/ViaVersion/versions/4.0.0", ("{\"id\": 400, \"name\": \"4.0.0\", \"createdAt\": \"2025-01-01T00:00:00Z\",\n"
+                        + " \"downloads\": {\"PAPER\": {\"downloadUrl\": \"https://x/via4.jar\", \"fileInfo\": {\"sha256Hash\": \"0\"}}},\n"
+                        + " \"platformDependencies\": {\"PAPER\": [\"1.20.4\"]}}\n").getBytes());
         String err = Output.err(() -> assertEquals("400", resolve("ViaVersion", "4.0.0", PAPER).entry().versionId()));
         assertTrue(err.contains("not marked compatible with paper 1.21.4"), err);
     }
@@ -86,10 +84,8 @@ class HangarTest {
     void fallsBackToSnapshotsWhenThereIsNoRelease() {
         api.json("/hangar/api/v1/projects/ViaVersion", "hangar-project-via.json")
                 .bytes(RELEASES, "{\"result\": []}".getBytes())
-                .bytes(VERSIONS, """
-                        {"result": [{"id": 501, "name": "5.1.0-SNAPSHOT", "channel": {"name": "Snapshot"},
-                          "downloads": {"PAPER": {"downloadUrl": "https://x/snap.jar"}}}]}
-                        """.getBytes());
+                .bytes(VERSIONS, ("{\"result\": [{\"id\": 501, \"name\": \"5.1.0-SNAPSHOT\", \"channel\": {\"name\": \"Snapshot\"},\n"
+                        + "  \"downloads\": {\"PAPER\": {\"downloadUrl\": \"https://x/snap.jar\"}}}]}\n").getBytes());
         assertEquals("5.1.0-SNAPSHOT", resolve("ViaVersion", "latest", PAPER).entry().version());
     }
 }

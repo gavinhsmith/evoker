@@ -23,55 +23,53 @@ public final class Main {
     static final String VERSION =
             Objects.requireNonNullElse(Main.class.getPackage().getImplementationVersion(), "dev");
 
-    private static final String USAGE = """
-            usage: evoker <command>
-
-            pack commands (in the pack folder; they never install anything):
-              create <name> <loader> [game_version] [--side client|server|both] [--git]
-                                     start a pack (loader: vanilla, fabric, quilt, neoforge, paper, purpur, spigot)
-              add <source:name>[@version] [--type <type>] [--side <side>] [--optional] [--force]
-                                     add content (sodium, modrinth:lithium@0.14.3, hangar:ViaVersion); --force adds
-                                     it even if some of its dependencies can't be resolved
-              add url:<name> <url> --type <type> [--side <side>] [--optional]
-                                     add a file from a URL
-              remove <name>          remove content and whatever only it needed
-              list [--type <type>] [--output=text|json]
-                                     show the game and content: versions, pins, sides, dependencies
-              update [name] [--dry-run [--output=text|json]]
-                                     move "latest" entries (and the build) to their newest versions
-              upgrade [game_version] [--pinned|--keep-pinned] [--dry-run [--output=text|json]]
-                                     move to a game version (default: newest) and everything to its newest version
-              zip [file.zip]         zip the pack to install from disk or publish as a zip URL
-              migrate                update the pack's files from an older evoker's format to this one's
-              serve [--port <port>]  host the pack over plain HTTP (default port 8080) until Ctrl+C
-              export mrpack [file.mrpack] | export packwiz [folder]
-                                     write the pack as a Modrinth modpack or a packwiz pack
-              export prism <pack-url> [file.zip]
-                                     write a Prism Launcher instance that updates from pack-url, with evoker inside
-              import <pack> [--options-txt]
-                                     start a pack from a modpack: .mrpack (file, URL, Modrinth slug), packwiz (pack.toml
-                                     or its folder) or a Prism instance (its folder, a zip of it, or prism:<name>)
-
-            server commands (in the server folder):
-              server install <pack> [--accept-eula]
-                                     install a pack (URL, folder or .zip) as a server in this folder
-              server sync [--dry-run [--output=text|json]]
-                                     fetch the pack again and apply its changes
-              server start           sync (see syncOnStart), then run the server
-              server command         print the command that starts the server (for systemd, Docker, panels)
-
-            client commands:
-              install <pack>         install a pack (URL, folder or .zip) as a new Prism Launcher instance
-                                     (same as client install)
-              client sync <pack>     install the pack's newest version (Prism runs this before every launch)
-              client options <pack>  choose the pack's optional content again
-
-              config [setting] [value] [--user]
-                                     show or change evoker's own settings (this server's, or with --user yours)
-              self-update [--dry-run]
-                                     update evoker itself to the newest release
-              version                print the evoker version
-            """;
+    private static final String USAGE = "usage: evoker <command>\n"
+            + "\n"
+            + "pack commands (in the pack folder; they never install anything):\n"
+            + "  create <name> <loader> [game_version] [--side client|server|both] [--git]\n"
+            + "                         start a pack (loader: vanilla, fabric, quilt, neoforge, paper, purpur, spigot)\n"
+            + "  add <source:name>[@version] [--type <type>] [--side <side>] [--optional] [--force]\n"
+            + "                         add content (sodium, modrinth:lithium@0.14.3, hangar:ViaVersion); --force adds\n"
+            + "                         it even if some of its dependencies can't be resolved\n"
+            + "  add url:<name> <url> --type <type> [--side <side>] [--optional]\n"
+            + "                         add a file from a URL\n"
+            + "  remove <name>          remove content and whatever only it needed\n"
+            + "  list [--type <type>] [--output=text|json]\n"
+            + "                         show the game and content: versions, pins, sides, dependencies\n"
+            + "  update [name] [--dry-run [--output=text|json]]\n"
+            + "                         move \"latest\" entries (and the build) to their newest versions\n"
+            + "  upgrade [game_version] [--pinned|--keep-pinned] [--dry-run [--output=text|json]]\n"
+            + "                         move to a game version (default: newest) and everything to its newest version\n"
+            + "  zip [file.zip]         zip the pack to install from disk or publish as a zip URL\n"
+            + "  migrate                update the pack's files from an older evoker's format to this one's\n"
+            + "  serve [--port <port>]  host the pack over plain HTTP (default port 8080) until Ctrl+C\n"
+            + "  export mrpack [file.mrpack] | export packwiz [folder]\n"
+            + "                         write the pack as a Modrinth modpack or a packwiz pack\n"
+            + "  export prism <pack-url> [file.zip]\n"
+            + "                         write a Prism Launcher instance that updates from pack-url, with evoker inside\n"
+            + "  import <pack> [--options-txt]\n"
+            + "                         start a pack from a modpack: .mrpack (file, URL, Modrinth slug), packwiz (pack.toml\n"
+            + "                         or its folder) or a Prism instance (its folder, a zip of it, or prism:<name>)\n"
+            + "\n"
+            + "server commands (in the server folder):\n"
+            + "  server install <pack> [--accept-eula]\n"
+            + "                         install a pack (URL, folder or .zip) as a server in this folder\n"
+            + "  server sync [--dry-run [--output=text|json]]\n"
+            + "                         fetch the pack again and apply its changes\n"
+            + "  server start           sync (see syncOnStart), then run the server\n"
+            + "  server command         print the command that starts the server (for systemd, Docker, panels)\n"
+            + "\n"
+            + "client commands:\n"
+            + "  install <pack>         install a pack (URL, folder or .zip) as a new Prism Launcher instance\n"
+            + "                         (same as client install)\n"
+            + "  client sync <pack>     install the pack's newest version (Prism runs this before every launch)\n"
+            + "  client options <pack>  choose the pack's optional content again\n"
+            + "\n"
+            + "  config [setting] [value] [--user]\n"
+            + "                         show or change evoker's own settings (this server's, or with --user yours)\n"
+            + "  self-update [--dry-run]\n"
+            + "                         update evoker itself to the newest release\n"
+            + "  version                print the evoker version\n";
 
     /** Plugin servers: their packs default to server-only, and their clients are vanilla. */
     static final List<String> PLUGIN_LOADERS = List.of("paper", "purpur", "spigot");
@@ -119,18 +117,24 @@ public final class Main {
                 throw new EvokerException("--output=json only works with list and --dry-run");
             }
             switch (args[0]) {
-                case "create" -> main.create(rest, flags.get("--side"), flags.containsKey("--git"));
-                case "add" -> main.add(rest, flags);
-                case "remove" -> main.remove(arg(rest, 0, "remove <name>"));
-                case "list" -> {
+                case "create":
+                    main.create(rest, flags.get("--side"), flags.containsKey("--git"));
+                    break;
+                case "add":
+                    main.add(rest, flags);
+                    break;
+                case "remove":
+                    main.remove(arg(rest, 0, "remove <name>"));
+                    break;
+                case "list":
                     if (!rest.isEmpty()) throw new EvokerException("usage: evoker list [--type <type>] [--output=text|json]");
                     System.out.println(main.list(flags.get("--type"), output));
-                }
-                case "update" -> {
+                    break;
+                case "update":
                     if (rest.size() > 1) throw new EvokerException("usage: evoker update [name] [--dry-run]");
                     main.update(rest.isEmpty() ? null : rest.get(0), dryRun, output);
-                }
-                case "upgrade" -> {
+                    break;
+                case "upgrade": {
                     if (flags.containsKey("--pinned") && flags.containsKey("--keep-pinned")) {
                         throw new EvokerException("--pinned and --keep-pinned contradict each other");
                     }
@@ -138,46 +142,81 @@ public final class Main {
                             : flags.containsKey("--keep-pinned") ? Boolean.FALSE : null;
                     if (rest.size() > 1) throw new EvokerException("usage: evoker upgrade [game_version] [--dry-run]");
                     main.upgrade(rest.isEmpty() ? null : rest.get(0), pinned, dryRun, output);
+                    break;
                 }
-                case "zip" -> main.zip(rest.isEmpty() ? null : rest.get(0));
-                case "migrate" -> main.migrate();
-                case "serve" -> main.serve(flags.getOrDefault("--port", "8080"));
-                case "export" -> main.export(rest);
-                case "import" -> main.importPack(arg(rest, 0, "import <file.mrpack | url | modrinth-slug | pack.toml"
+                case "zip":
+                    main.zip(rest.isEmpty() ? null : rest.get(0));
+                    break;
+                case "migrate":
+                    main.migrate();
+                    break;
+                case "serve":
+                    main.serve(flags.getOrDefault("--port", "8080"));
+                    break;
+                case "export":
+                    main.export(rest);
+                    break;
+                case "import":
+                    main.importPack(arg(rest, 0, "import <file.mrpack | url | modrinth-slug | pack.toml"
                         + " | prism-instance | prism:<name>> [--options-txt]"), flags.containsKey("--options-txt"));
-                case "install" -> main.install(rest, flags, false);
-                case "server" -> {
+                    break;
+                case "install":
+                    main.install(rest, flags, false);
+                    break;
+                case "server": {
                     var folder = new ServerFolder(dir, main.http);
                     switch (arg(rest, 0, "server install | start | sync | command")) {
-                        case "install" -> main.install(rest.subList(1, rest.size()), flags, true);
-                        case "start" -> {
+                        case "install":
+                            main.install(rest.subList(1, rest.size()), flags, true);
+                            break;
+                        case "start":
                             return folder.start();
-                        }
-                        case "sync" -> folder.sync(dryRun, output);
-                        case "command" -> System.out.println(folder.command().stream()
+                        case "sync":
+                            folder.sync(dryRun, output);
+                            break;
+                        case "command":
+                            System.out.println(folder.command().stream()
                                 .map(a -> a.matches(".*\\s.*") ? '"' + a + '"' : a).collect(Collectors.joining(" ")));
-                        default -> throw new EvokerException("usage: evoker server install | start | sync | command");
+                            break;
+                        default:
+                            throw new EvokerException("usage: evoker server install | start | sync | command");
                     }
+                    break;
                 }
-                case "client" -> {
+                case "client":
                     switch (arg(rest, 0, "client install | sync | options <pack>")) {
-                        case "install" -> main.install(rest.subList(1, rest.size()), flags, false);
+                        case "install":
+                            main.install(rest.subList(1, rest.size()), flags, false);
+                            break;
                         // "update": the pre-launch command of older instances; sync rewrites it to "client sync".
-                        case "sync", "update" -> {
+                        case "sync":
+                        case "update":
                             return PrismInstance.sync(main.http, apis.github(), arg(rest, 1, "client sync <pack>"));
-                        }
-                        case "options" -> PrismInstance.options(main.http, arg(rest, 1, "client options <pack>"));
-                        default -> throw new EvokerException("usage: evoker client install | sync | options <pack>");
+                        case "options":
+                            PrismInstance.options(main.http, arg(rest, 1, "client options <pack>"));
+                            break;
+                        default:
+                            throw new EvokerException("usage: evoker client install | sync | options <pack>");
                     }
-                }
-                case "config" -> System.out.println(main.config(rest, flags.containsKey("--user")));
-                case "self-update" -> SelfUpdate.run(main.http, apis.github(), jar(), VERSION, dryRun);
-                case "version", "--version" -> System.out.println("evoker " + VERSION);
-                case "help", "-h", "--help" -> System.out.print(USAGE);
-                default -> {
+                    break;
+                case "config":
+                    System.out.println(main.config(rest, flags.containsKey("--user")));
+                    break;
+                case "self-update":
+                    SelfUpdate.run(main.http, apis.github(), jar(), VERSION, dryRun);
+                    break;
+                case "version":
+                case "--version":
+                    System.out.println("evoker " + VERSION);
+                    break;
+                case "help":
+                case "-h":
+                case "--help":
+                    System.out.print(USAGE);
+                    break;
+                default:
                     System.err.print("unknown command: " + args[0] + "\n\n" + USAGE);
                     return 1;
-                }
             }
             return 0;
         } catch (EvokerException e) {
@@ -762,13 +801,24 @@ public final class Main {
         var unsourced = new ArrayList<String>();
         for (Mrpack.PackFile f : pack.files()) {
             String folder = f.path().substring(0, Math.max(0, f.path().indexOf('/')));
-            String type = switch (folder) {
-                case "mods" -> "mod";
-                case "resourcepacks" -> "resourcepack";
-                case "shaderpacks" -> "shaderpack";
-                case "plugins" -> "plugin";
-                default -> null;
-            };
+            String type;
+            switch (folder) {
+                case "mods":
+                    type = "mod";
+                    break;
+                case "resourcepacks":
+                    type = "resourcepack";
+                    break;
+                case "shaderpacks":
+                    type = "shaderpack";
+                    break;
+                case "plugins":
+                    type = "plugin";
+                    break;
+                default:
+                    type = null;
+                    break;
+            }
             boolean client = !f.client().equals("unsupported"), server = !f.server().equals("unsupported");
             if (type == null || (!client && !server)) {
                 skipped.add(f.path());
@@ -1062,12 +1112,21 @@ public final class Main {
         var lines = new ArrayList<String>();
         if (game != null) lines.add("game: " + (game.from() == null ? "" : label(game.from()) + " -> ") + label(game.to()));
         for (Change c : changes) {
-            lines.add(c.key() + switch (c.change()) {
-                case "added" -> ": added" + (c.to() == null ? "" : " " + c.to());
-                case "removed" -> ": removed";
-                case "kept" -> ": kept " + c.from() + " (pinned)";
-                default -> c.from() == null ? ": file changed" : ": " + c.from() + " -> " + c.to();
-            });
+            String what;
+            switch (c.change()) {
+                case "added":
+                    what = "added" + (c.to() == null ? "" : " " + c.to());
+                    break;
+                case "removed":
+                    what = "removed";
+                    break;
+                case "kept":
+                    what = "kept " + c.from() + " (pinned)";
+                    break;
+                default:
+                    what = c.from() == null ? "file changed" : c.from() + " -> " + c.to();
+            }
+            lines.add(c.key() + ": " + what);
         }
         return lines;
     }

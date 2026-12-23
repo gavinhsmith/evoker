@@ -36,9 +36,7 @@ class ImportTest {
     void apis() {
         api.json("/fabric/v2/versions/installer", "fabric-installers.json")
                 // the pack's hashes: only alpha is known to Modrinth
-                .bytes("/modrinth/v2/version_files", """
-                        {"A512": {"id": "a2", "project_id": "AAAA", "version_number": "2.0"}}
-                        """.getBytes())
+                .bytes("/modrinth/v2/version_files", "{\"A512\": {\"id\": \"a2\", \"project_id\": \"AAAA\", \"version_number\": \"2.0\"}}\n".getBytes())
                 .bytes("/modrinth/v2/projects?ids=" + URLEncoder.encode("[\"AAAA\"]", StandardCharsets.UTF_8),
                         "[{\"id\": \"AAAA\", \"slug\": \"alpha\"}]".getBytes())
                 // what the lock then resolves: alpha 2.0 (requires beta)
@@ -53,7 +51,7 @@ class ImportTest {
     }
 
     private Path pack() throws IOException {
-        return MrpackTest.pack(dir.resolve("test.mrpack"), MrpackTest.INDEX.formatted(api.base),
+        return MrpackTest.pack(dir.resolve("test.mrpack"), String.format(MrpackTest.INDEX, api.base),
                 Map.of("overrides/config/alpha.toml", "configured"));
     }
 
@@ -91,10 +89,9 @@ class ImportTest {
     void importsAModrinthModpackBySlug() throws IOException {
         byte[] zip = Files.readAllBytes(pack());
         Files.delete(dir.resolve("test.mrpack"));
-        api.bytes("/modrinth/v2/project/testpack/version", """
-                        [{"version_number": "1.2.0", "version_type": "release",
-                          "files": [{"url": "%s/files/test.mrpack", "primary": true}]}]
-                        """.formatted(api.base).getBytes())
+        api.bytes("/modrinth/v2/project/testpack/version",
+                String.format("[{\"version_number\": \"1.2.0\", \"version_type\": \"release\",\n"
+                + "  \"files\": [{\"url\": \"%s/files/test.mrpack\", \"primary\": true}]}]\n", api.base).getBytes())
                 .bytes("/files/test.mrpack", zip);
 
         Output.err(() -> assertEquals(0, run("import", "testpack")));
@@ -110,85 +107,75 @@ class ImportTest {
     private Map<String, String> packwiz() {
         String config = "renderDistance = 12\n";
         return Map.of(
-                "pack.toml", """
-                        name = "Wiz Pack"
-                        version = "2.0.0"
-                        pack-format = "packwiz:1.1.0"
-
-                        [index]
-                        file = "index.toml"
-                        hash-format = "sha256"
-                        hash = "ignored"
-
-                        [versions]
-                        minecraft = "1.21.4"
-                        fabric = "0.19.5"
-                        """,
-                "index.toml", """
-                        hash-format = "sha256"
-
-                        [[files]]
-                        file = "config/my mod.toml"
-                        hash = "%s"
-
-                        [[files]]
-                        file = "mods/alpha.pw.toml"
-                        hash = "x"
-                        metafile = true
-
-                        [[files]]
-                        file = "mods/zoom.pw.toml"
-                        hash = "x"
-                        metafile = true
-
-                        [[files]]
-                        file = "mods/cursed.pw.toml"
-                        hash = "x"
-                        metafile = true
-                        """.formatted(FakeServer.hash("SHA-256", config.getBytes())),
+                "pack.toml", "name = \"Wiz Pack\"\n"
+                        + "version = \"2.0.0\"\n"
+                        + "pack-format = \"packwiz:1.1.0\"\n"
+                        + "\n"
+                        + "[index]\n"
+                        + "file = \"index.toml\"\n"
+                        + "hash-format = \"sha256\"\n"
+                        + "hash = \"ignored\"\n"
+                        + "\n"
+                        + "[versions]\n"
+                        + "minecraft = \"1.21.4\"\n"
+                        + "fabric = \"0.19.5\"\n",
+                "index.toml", String.format("hash-format = \"sha256\"\n"
+                        + "\n"
+                        + "[[files]]\n"
+                        + "file = \"config/my mod.toml\"\n"
+                        + "hash = \"%s\"\n"
+                        + "\n"
+                        + "[[files]]\n"
+                        + "file = \"mods/alpha.pw.toml\"\n"
+                        + "hash = \"x\"\n"
+                        + "metafile = true\n"
+                        + "\n"
+                        + "[[files]]\n"
+                        + "file = \"mods/zoom.pw.toml\"\n"
+                        + "hash = \"x\"\n"
+                        + "metafile = true\n"
+                        + "\n"
+                        + "[[files]]\n"
+                        + "file = \"mods/cursed.pw.toml\"\n"
+                        + "hash = \"x\"\n"
+                        + "metafile = true\n", FakeServer.hash("SHA-256", config.getBytes())),
                 "config/my mod.toml", config,
-                "mods/alpha.pw.toml", """
-                        name = "Alpha"
-                        filename = "alpha-2.jar"
-                        side = "both"
-
-                        [download]
-                        url = "%s/files/alpha-2.jar"
-                        hash-format = "sha512"
-                        hash = "A512"
-
-                        [update.modrinth]
-                        mod-id = "AAAA"
-                        version = "a2"
-                        """.formatted(api.base),
-                "mods/zoom.pw.toml", """
-                        name = "Zoom"
-                        filename = "zoom.jar"
-                        side = "client"
-
-                        [download]
-                        url = "%s/files/client.jar"
-                        hash-format = "sha1"
-                        hash = "abc"
-
-                        [option]
-                        optional = true
-                        description = "Zoom in"
-                        """.formatted(api.base),
-                "mods/cursed.pw.toml", """
-                        name = "Cursed"
-                        filename = "cursed.jar"
-                        side = "both"
-
-                        [download]
-                        hash-format = "sha1"
-                        hash = "abc"
-                        mode = "metadata:curseforge"
-
-                        [update.curseforge]
-                        file-id = 1
-                        project-id = 2
-                        """);
+                "mods/alpha.pw.toml", String.format("name = \"Alpha\"\n"
+                        + "filename = \"alpha-2.jar\"\n"
+                        + "side = \"both\"\n"
+                        + "\n"
+                        + "[download]\n"
+                        + "url = \"%s/files/alpha-2.jar\"\n"
+                        + "hash-format = \"sha512\"\n"
+                        + "hash = \"A512\"\n"
+                        + "\n"
+                        + "[update.modrinth]\n"
+                        + "mod-id = \"AAAA\"\n"
+                        + "version = \"a2\"\n", api.base),
+                "mods/zoom.pw.toml", String.format("name = \"Zoom\"\n"
+                        + "filename = \"zoom.jar\"\n"
+                        + "side = \"client\"\n"
+                        + "\n"
+                        + "[download]\n"
+                        + "url = \"%s/files/client.jar\"\n"
+                        + "hash-format = \"sha1\"\n"
+                        + "hash = \"abc\"\n"
+                        + "\n"
+                        + "[option]\n"
+                        + "optional = true\n"
+                        + "description = \"Zoom in\"\n", api.base),
+                "mods/cursed.pw.toml", "name = \"Cursed\"\n"
+                        + "filename = \"cursed.jar\"\n"
+                        + "side = \"both\"\n"
+                        + "\n"
+                        + "[download]\n"
+                        + "hash-format = \"sha1\"\n"
+                        + "hash = \"abc\"\n"
+                        + "mode = \"metadata:curseforge\"\n"
+                        + "\n"
+                        + "[update.curseforge]\n"
+                        + "file-id = 1\n"
+                        + "project-id = 2\n");
     }
 
     private void checkWizPack(String err) throws IOException {
@@ -237,35 +224,30 @@ class ImportTest {
      */
     private Path prismInstance(Path at, String extraCfg) throws IOException {
         byte[] alpha = "alpha jar".getBytes();
-        api.bytes("/modrinth/v2/version_files", """
-                {"%s": {"id": "a2", "project_id": "AAAA", "version_number": "2.0"}}
-                """.formatted(FakeServer.hash("SHA-512", alpha)).getBytes());
+        api.bytes("/modrinth/v2/version_files",
+                String.format("{\"%s\": {\"id\": \"a2\", \"project_id\": \"AAAA\", \"version_number\": \"2.0\"}}\n", FakeServer.hash("SHA-512", alpha)).getBytes());
         Path game = at.resolve("minecraft");
         Files.createDirectories(game.resolve("mods/.index"));
         Files.writeString(at.resolve("instance.cfg"), "[General]\nInstanceType=OneSix\nname=\"Prism Pack\"\n" + extraCfg);
-        Files.writeString(at.resolve("mmc-pack.json"), """
-                {"components": [
-                  {"uid": "org.lwjgl3", "version": "3.3.3", "dependencyOnly": true},
-                  {"uid": "net.minecraft", "version": "1.21.4", "important": true},
-                  {"uid": "net.fabricmc.intermediary", "version": "1.21.4", "dependencyOnly": true},
-                  {"uid": "net.fabricmc.fabric-loader", "version": "0.19.5"}
-                ], "formatVersion": 1}
-                """);
+        Files.writeString(at.resolve("mmc-pack.json"), "{\"components\": [\n"
+                + "  {\"uid\": \"org.lwjgl3\", \"version\": \"3.3.3\", \"dependencyOnly\": true},\n"
+                + "  {\"uid\": \"net.minecraft\", \"version\": \"1.21.4\", \"important\": true},\n"
+                + "  {\"uid\": \"net.fabricmc.intermediary\", \"version\": \"1.21.4\", \"dependencyOnly\": true},\n"
+                + "  {\"uid\": \"net.fabricmc.fabric-loader\", \"version\": \"0.19.5\"}\n"
+                + "], \"formatVersion\": 1}\n");
         Files.write(game.resolve("mods/alpha-2.0.jar.disabled"), alpha);
         Files.writeString(game.resolve("mods/zoom-1.0.jar"), "zoom jar");
-        Files.writeString(game.resolve("mods/.index/zoom.pw.toml"), """
-                name = "Zoom"
-                filename = "zoom-1.0.jar"
-                side = "client"
-
-                [download]
-                url = "%s/files/client.jar"
-                hash-format = "sha1"
-                hash = "abc"
-
-                [option]
-                optional = true
-                """.formatted(api.base));
+        Files.writeString(game.resolve("mods/.index/zoom.pw.toml"), String.format("name = \"Zoom\"\n"
+                + "filename = \"zoom-1.0.jar\"\n"
+                + "side = \"client\"\n"
+                + "\n"
+                + "[download]\n"
+                + "url = \"%s/files/client.jar\"\n"
+                + "hash-format = \"sha1\"\n"
+                + "hash = \"abc\"\n"
+                + "\n"
+                + "[option]\n"
+                + "optional = true\n", api.base));
         Files.writeString(game.resolve("mods/mystery.jar"), "who knows");
         Files.createDirectories(game.resolve("resourcepacks/My Folder Pack"));
         Files.writeString(game.resolve("resourcepacks/My Folder Pack/pack.mcmeta"), "{}");
@@ -346,9 +328,8 @@ class ImportTest {
 
     @Test
     void aModrinthModpackVersionsMrpack() {
-        api.bytes("/modrinth/v2/version/v12", """
-                {"version_number": "1.2.0", "files": [{"url": "%s/files/fancy.mrpack"}]}
-                """.formatted(api.base).getBytes());
+        api.bytes("/modrinth/v2/version/v12",
+                String.format("{\"version_number\": \"1.2.0\", \"files\": [{\"url\": \"%s/files/fancy.mrpack\"}]}\n", api.base).getBytes());
         var modrinth = new Modrinth(new Http(), api.base + "/modrinth");
         assertEquals(api.base + "/files/fancy.mrpack", modrinth.packVersionUrl("v12", "Fancy Pack"));
         var e = org.junit.jupiter.api.Assertions.assertThrows(EvokerException.class,
@@ -365,9 +346,7 @@ class ImportTest {
         assertTrue(err.contains("is the evoker pack at https://example.com/pack/"), err);
 
         Files.delete(inst.resolve(".evoker/source.json"));
-        Files.writeString(inst.resolve("mmc-pack.json"), """
-                {"components": [{"uid": "net.minecraft", "version": "1.20.1"}, {"uid": "net.minecraftforge", "version": "47.2.0"}]}
-                """);
+        Files.writeString(inst.resolve("mmc-pack.json"), "{\"components\": [{\"uid\": \"net.minecraft\", \"version\": \"1.20.1\"}, {\"uid\": \"net.minecraftforge\", \"version\": \"47.2.0\"}]}\n");
         err = Output.err(() -> assertEquals(1, run("import", "inst")));
         assertTrue(err.contains("Forge instances aren't supported"), err);
     }

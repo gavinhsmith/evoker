@@ -32,11 +32,9 @@ class UpdateTest {
         var json = new StringBuilder("[");
         for (int i = versions.length - 1; i >= 0; i--) {
             String v = versions[i];
-            String version = """
-                    {"id": "b%s", "project_id": "BBBB", "version_number": "%s", "version_type": "release",
-                     "date_published": "2026-01-0%dT00:00:00Z", "loaders": ["fabric"],
-                     "files": [{"url": "%s/files/beta-%s.jar", "primary": true, "hashes": {"sha512": "b%s"}}]}
-                    """.formatted(v, v, i + 1, api.base, v, v);
+            String version = String.format("{\"id\": \"b%s\", \"project_id\": \"BBBB\", \"version_number\": \"%s\", \"version_type\": \"release\",\n"
+                    + " \"date_published\": \"2026-01-0%dT00:00:00Z\", \"loaders\": [\"fabric\"],\n"
+                    + " \"files\": [{\"url\": \"%s/files/beta-%s.jar\", \"primary\": true, \"hashes\": {\"sha512\": \"b%s\"}}]}\n", v, v, i + 1, api.base, v, v);
             api.bytes("/modrinth/v2/version/b" + v, version.getBytes());
             json.append(version).append(i > 0 ? "," : "");
         }

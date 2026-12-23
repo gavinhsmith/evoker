@@ -33,8 +33,10 @@ final class PackServer {
             throw new EvokerException("cannot serve on port " + port + ": " + e.getMessage(), e);
         }
         server.createContext("/", exchange -> {
-            try (exchange) {
+            try {
                 respond(pack, jar, exchange);
+            } finally {
+                exchange.close();
             }
         });
         server.start();

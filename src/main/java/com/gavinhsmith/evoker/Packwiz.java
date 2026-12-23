@@ -255,15 +255,25 @@ final class Packwiz {
         var out = new StringBuilder("\"");
         for (char c : s.toCharArray()) {
             switch (c) {
-                case '"' -> out.append("\\\"");
-                case '\\' -> out.append("\\\\");
-                case '\n' -> out.append("\\n");
-                case '\r' -> out.append("\\r");
-                case '\t' -> out.append("\\t");
-                default -> {
+                case '"':
+                    out.append("\\\"");
+                    break;
+                case '\\':
+                    out.append("\\\\");
+                    break;
+                case '\n':
+                    out.append("\\n");
+                    break;
+                case '\r':
+                    out.append("\\r");
+                    break;
+                case '\t':
+                    out.append("\\t");
+                    break;
+                default:
                     if (c < 0x20) out.append(String.format("\\u%04x", (int) c));
                     else out.append(c);
-                }
+                    break;
             }
         }
         return out.append('"').toString();
@@ -294,13 +304,24 @@ final class Packwiz {
 
     /** The hex digest for a packwiz hash format, or null for one evoker can't check (murmur2). */
     private static String hex(String algo, byte[] data) {
-        String name = switch (algo) {
-            case "sha1" -> "SHA-1";
-            case "sha256" -> "SHA-256";
-            case "sha512" -> "SHA-512";
-            case "md5" -> "MD5";
-            default -> null;
-        };
+        String name;
+        switch (algo) {
+            case "sha1":
+                name = "SHA-1";
+                break;
+            case "sha256":
+                name = "SHA-256";
+                break;
+            case "sha512":
+                name = "SHA-512";
+                break;
+            case "md5":
+                name = "MD5";
+                break;
+            default:
+                name = null;
+                break;
+        }
         if (name == null) return null;
         try {
             return Http.hex(MessageDigest.getInstance(name).digest(data));

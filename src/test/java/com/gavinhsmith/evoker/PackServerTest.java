@@ -31,9 +31,7 @@ class PackServerTest {
         pack = root.resolve("pack");
         Files.createDirectories(pack.resolve("overrides/config"));
         Files.writeString(pack.resolve("overrides/config/a.toml"), "a");
-        Files.writeString(pack.resolve(Manifest.FILE), """
-                { "name": "Served", "side": "both", "game": { "version": "1.21.4", "loader": "fabric" } }
-                """);
+        Files.writeString(pack.resolve(Manifest.FILE), "{ \"name\": \"Served\", \"side\": \"both\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\" } }\n");
         Files.writeString(pack.resolve(Lock.FILE), "{ \"lockVersion\": 2, \"game\": { \"version\": \"1.21.4\", "
                 + "\"loader\": \"fabric\", \"build\": \"0.19.5\" }, \"overrides\": "
                 + Json.string(Overrides.scan(pack)) + " }");

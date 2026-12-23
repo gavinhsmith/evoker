@@ -83,11 +83,16 @@ final class Manifest extends Value {
 
     /** Where a type of content runs, or null for mods (which say so themselves). */
     static List<String> defaultSides(String type) {
-        return switch (type) {
-            case "plugin", "datapack" -> List.of("server");
-            case "resourcepack", "shaderpack" -> List.of("client");
-            default -> null;
-        };
+        switch (type) {
+            case "plugin":
+            case "datapack":
+                return List.of("server");
+            case "resourcepack":
+            case "shaderpack":
+                return List.of("client");
+            default:
+                return null;
+        }
     }
 
     static String checkSide(String side, String what) {

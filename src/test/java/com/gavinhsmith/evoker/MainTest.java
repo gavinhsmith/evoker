@@ -58,35 +58,31 @@ class MainTest {
     }
 
     private void listPack() throws IOException {
-        Files.writeString(dir.resolve(Manifest.FILE), """
-                {
-                  "name": "My Pack",
-                  "side": "both",
-                  "game": { "version": "1.21.4", "loader": "fabric" },
-                  "content": {
-                    "sodium": "latest",
-                    "lithium": "0.14.3",
-                    "distant-horizons": { "version": "latest", "optional": true },
-                    "ferrite-core": "latest",
-                    "url:terralith": { "url": "https://example.com/terralith.zip", "type": "datapack" }
-                  }
-                }
-                """);
-        Files.writeString(dir.resolve(Lock.FILE), """
-                {
-                  "lockVersion": 2,
-                  "game": { "version": "1.21.4", "loader": "fabric", "build": "0.19.5" },
-                  "content": {
-                    "modrinth:sodium": { "type": "mod", "sides": ["client"], "projectId": "AANobbMI", "version": "0.6.5" },
-                    "modrinth:lithium": { "type": "mod", "sides": ["server"], "projectId": "gvQqBUqZ", "version": "0.14.3" },
-                    "modrinth:distant-horizons": { "type": "mod", "sides": ["client"], "optional": true,
-                                                   "projectId": "uCdwusMi", "version": "2.3.0" },
-                    "modrinth:fabric-api": { "type": "mod", "sides": ["client", "server"], "projectId": "P7dR8mSH",
-                                             "version": "0.110.0", "requiredBy": ["modrinth:sodium"] },
-                    "url:terralith": { "type": "datapack", "sides": ["server"], "projectId": "terralith" }
-                  }
-                }
-                """);
+        Files.writeString(dir.resolve(Manifest.FILE), "{\n"
+                + "  \"name\": \"My Pack\",\n"
+                + "  \"side\": \"both\",\n"
+                + "  \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\" },\n"
+                + "  \"content\": {\n"
+                + "    \"sodium\": \"latest\",\n"
+                + "    \"lithium\": \"0.14.3\",\n"
+                + "    \"distant-horizons\": { \"version\": \"latest\", \"optional\": true },\n"
+                + "    \"ferrite-core\": \"latest\",\n"
+                + "    \"url:terralith\": { \"url\": \"https://example.com/terralith.zip\", \"type\": \"datapack\" }\n"
+                + "  }\n"
+                + "}\n");
+        Files.writeString(dir.resolve(Lock.FILE), "{\n"
+                + "  \"lockVersion\": 2,\n"
+                + "  \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\", \"build\": \"0.19.5\" },\n"
+                + "  \"content\": {\n"
+                + "    \"modrinth:sodium\": { \"type\": \"mod\", \"sides\": [\"client\"], \"projectId\": \"AANobbMI\", \"version\": \"0.6.5\" },\n"
+                + "    \"modrinth:lithium\": { \"type\": \"mod\", \"sides\": [\"server\"], \"projectId\": \"gvQqBUqZ\", \"version\": \"0.14.3\" },\n"
+                + "    \"modrinth:distant-horizons\": { \"type\": \"mod\", \"sides\": [\"client\"], \"optional\": true,\n"
+                + "                                   \"projectId\": \"uCdwusMi\", \"version\": \"2.3.0\" },\n"
+                + "    \"modrinth:fabric-api\": { \"type\": \"mod\", \"sides\": [\"client\", \"server\"], \"projectId\": \"P7dR8mSH\",\n"
+                + "                             \"version\": \"0.110.0\", \"requiredBy\": [\"modrinth:sodium\"] },\n"
+                + "    \"url:terralith\": { \"type\": \"datapack\", \"sides\": [\"server\"], \"projectId\": \"terralith\" }\n"
+                + "  }\n"
+                + "}\n");
     }
 
     @Test
@@ -94,21 +90,19 @@ class MainTest {
         listPack();
         String out = Output.out(() -> assertEquals(0, run("list")));
 
-        assertEquals("""
-                My Pack (both): fabric 1.21.4 build 0.19.5
-
-                mods
-                  modrinth:distant-horizons  2.3.0    client  latest, optional
-                  modrinth:fabric-api        0.110.0  both    dependency of modrinth:sodium
-                  modrinth:lithium           0.14.3   server  pinned
-                  modrinth:sodium            0.6.5    client  latest
-
-                datapacks
-                  url:terralith              -        server  url
-
-                not locked yet
-                  modrinth:ferrite-core      latest   -       run evoker update
-                """, out.replace("\r\n", "\n"));
+        assertEquals("My Pack (both): fabric 1.21.4 build 0.19.5\n"
+                + "\n"
+                + "mods\n"
+                + "  modrinth:distant-horizons  2.3.0    client  latest, optional\n"
+                + "  modrinth:fabric-api        0.110.0  both    dependency of modrinth:sodium\n"
+                + "  modrinth:lithium           0.14.3   server  pinned\n"
+                + "  modrinth:sodium            0.6.5    client  latest\n"
+                + "\n"
+                + "datapacks\n"
+                + "  url:terralith              -        server  url\n"
+                + "\n"
+                + "not locked yet\n"
+                + "  modrinth:ferrite-core      latest   -       run evoker update\n", out.replace("\r\n", "\n"));
 
         String mods = Output.out(() -> assertEquals(0, run("list", "--type", "datapacks")));
         assertFalse(mods.contains("sodium"), mods);

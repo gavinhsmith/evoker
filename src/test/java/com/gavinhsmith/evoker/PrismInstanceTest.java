@@ -332,15 +332,13 @@ class PrismInstanceTest {
         installFabricPack();
         Path mmc = instance("My Pack").resolve("mmc-pack.json");
         // What Prism makes of it on the first launch: dependencies and cached fields added, plus a player's own component.
-        Files.writeString(mmc, """
-                {"components": [
-                  {"uid": "org.lwjgl3", "version": "3.3.3", "dependencyOnly": true},
-                  {"uid": "net.minecraft", "version": "1.21.4", "important": true, "cachedVersion": "1.21.4"},
-                  {"uid": "net.fabricmc.intermediary", "version": "1.21.4", "dependencyOnly": true},
-                  {"uid": "net.fabricmc.fabric-loader", "version": "0.19.5"},
-                  {"uid": "custom.agent", "version": "1"}
-                ], "formatVersion": 1}
-                """);
+        Files.writeString(mmc, "{\"components\": [\n"
+                + "  {\"uid\": \"org.lwjgl3\", \"version\": \"3.3.3\", \"dependencyOnly\": true},\n"
+                + "  {\"uid\": \"net.minecraft\", \"version\": \"1.21.4\", \"important\": true, \"cachedVersion\": \"1.21.4\"},\n"
+                + "  {\"uid\": \"net.fabricmc.intermediary\", \"version\": \"1.21.4\", \"dependencyOnly\": true},\n"
+                + "  {\"uid\": \"net.fabricmc.fabric-loader\", \"version\": \"0.19.5\"},\n"
+                + "  {\"uid\": \"custom.agent\", \"version\": \"1\"}\n"
+                + "], \"formatVersion\": 1}\n");
         new Lock(new Lock.Game("1.21.5", "fabric", "0.20.0"), null, content).write(pack());
 
         String out = Output.out(() -> assertEquals(1, update()));
@@ -701,12 +699,10 @@ class PrismInstanceTest {
         assertEquals(new PrismInstance.Folders(data.resolve("instances"), data.resolve("icons")), PrismInstance.folders(data));
 
         Path elsewhere = prism.resolve("elsewhere").toAbsolutePath();
-        Files.writeString(data.resolve("prismlauncher.cfg"), """
-                [General]
-                IconsDir=my icons
-                InstanceDir=%s
-                Quoted="D:\\\\Games\\\\Prism \\"x\\", 2"
-                """.formatted(elsewhere.toString().replace('\\', '/')));
+        Files.writeString(data.resolve("prismlauncher.cfg"), String.format("[General]\n"
+                + "IconsDir=my icons\n"
+                + "InstanceDir=%s\n"
+                + "Quoted=\"D:\\\\Games\\\\Prism \\\"x\\\", 2\"\n", elsewhere.toString().replace('\\', '/')));
         var folders = PrismInstance.folders(data);
         assertEquals(data.resolve("my icons"), folders.icons());
         assertEquals(elsewhere, folders.instances(), "absolute paths stay absolute");

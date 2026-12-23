@@ -20,22 +20,20 @@ class MrpackTest {
     @TempDir
     Path dir;
 
-    static final String INDEX = """
-            {
-              "formatVersion": 1, "game": "minecraft", "versionId": "1.2.0", "name": "Test Pack",
-              "files": [
-                {"path": "mods/alpha.jar", "hashes": {"sha512": "A512"}, "downloads": ["%1$s/files/alpha-2.jar"],
-                 "env": {"client": "required", "server": "required"}},
-                {"path": "mods/External Mod.jar", "hashes": {"sha512": "X512"}, "downloads": ["%1$s/files/external.jar"],
-                 "env": {"client": "required", "server": "optional"}},
-                {"path": "mods/shiny-client.jar", "hashes": {"sha512": "C512"}, "downloads": ["%1$s/files/client.jar"],
-                 "env": {"client": "optional", "server": "unsupported"}},
-                {"path": "shaderpacks/pretty.zip", "hashes": {"sha512": "S512"}, "downloads": ["%1$s/files/shader.zip"]},
-                {"path": "config/alpha.toml", "hashes": {"sha512": "T512"}, "downloads": ["%1$s/files/alpha.toml"]}
-              ],
-              "dependencies": {"minecraft": "1.21.4", "fabric-loader": "0.19.5"}
-            }
-            """;
+    static final String INDEX = "{\n"
+            + "  \"formatVersion\": 1, \"game\": \"minecraft\", \"versionId\": \"1.2.0\", \"name\": \"Test Pack\",\n"
+            + "  \"files\": [\n"
+            + "    {\"path\": \"mods/alpha.jar\", \"hashes\": {\"sha512\": \"A512\"}, \"downloads\": [\"%1$s/files/alpha-2.jar\"],\n"
+            + "     \"env\": {\"client\": \"required\", \"server\": \"required\"}},\n"
+            + "    {\"path\": \"mods/External Mod.jar\", \"hashes\": {\"sha512\": \"X512\"}, \"downloads\": [\"%1$s/files/external.jar\"],\n"
+            + "     \"env\": {\"client\": \"required\", \"server\": \"optional\"}},\n"
+            + "    {\"path\": \"mods/shiny-client.jar\", \"hashes\": {\"sha512\": \"C512\"}, \"downloads\": [\"%1$s/files/client.jar\"],\n"
+            + "     \"env\": {\"client\": \"optional\", \"server\": \"unsupported\"}},\n"
+            + "    {\"path\": \"shaderpacks/pretty.zip\", \"hashes\": {\"sha512\": \"S512\"}, \"downloads\": [\"%1$s/files/shader.zip\"]},\n"
+            + "    {\"path\": \"config/alpha.toml\", \"hashes\": {\"sha512\": \"T512\"}, \"downloads\": [\"%1$s/files/alpha.toml\"]}\n"
+            + "  ],\n"
+            + "  \"dependencies\": {\"minecraft\": \"1.21.4\", \"fabric-loader\": \"0.19.5\"}\n"
+            + "}\n";
 
     /** Writes a .mrpack with the given index and extra entries. */
     static Path pack(Path file, String index, Map<String, String> entries) throws IOException {
@@ -54,7 +52,7 @@ class MrpackTest {
 
     @Test
     void readsTheGameAndEveryFileWithItsEnv() throws IOException {
-        Mrpack p = Mrpack.read(pack(dir.resolve("p.mrpack"), INDEX.formatted("https://x"), Map.of(
+        Mrpack p = Mrpack.read(pack(dir.resolve("p.mrpack"), String.format(INDEX, "https://x"), Map.of(
                 "overrides/config/a.toml", "a", "client-overrides/options.txt", "b", "README.md", "c")));
 
         assertEquals("Test Pack", p.name());

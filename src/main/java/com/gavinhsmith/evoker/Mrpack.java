@@ -248,12 +248,16 @@ final class Mrpack extends Value {
 
     /** mrpack / packwiz names for a loader's version; null for vanilla. */
     static String loaderKey(String loader, boolean packwiz) {
-        return switch (loader) {
-            case "fabric" -> packwiz ? "fabric" : "fabric-loader";
-            case "quilt" -> packwiz ? "quilt" : "quilt-loader";
-            case "neoforge" -> "neoforge";
-            default -> null;
-        };
+        switch (loader) {
+            case "fabric":
+                return packwiz ? "fabric" : "fabric-loader";
+            case "quilt":
+                return packwiz ? "quilt" : "quilt-loader";
+            case "neoforge":
+                return "neoforge";
+            default:
+                return null;
+        }
     }
 
     /** The lock's entries a game folder holds (mods, resource packs, shaders): key → path. Warns about the rest. */

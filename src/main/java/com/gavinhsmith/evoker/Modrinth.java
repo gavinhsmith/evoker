@@ -199,15 +199,22 @@ final class Modrinth implements Source {
 
     /** Modrinth loaders whose mods or plugins run with this loader. */
     static List<String> loaders(String loader) {
-        return switch (loader) {
-            case "fabric" -> List.of("fabric");
-            case "quilt" -> List.of("quilt", "fabric");
-            case "neoforge" -> List.of("neoforge");
-            case "spigot" -> List.of("spigot", "bukkit");
-            case "paper" -> List.of("paper", "spigot", "bukkit");
-            case "purpur" -> List.of("purpur", "paper", "spigot", "bukkit");
-            default -> List.of();
-        };
+        switch (loader) {
+            case "fabric":
+                return List.of("fabric");
+            case "quilt":
+                return List.of("quilt", "fabric");
+            case "neoforge":
+                return List.of("neoforge");
+            case "spigot":
+                return List.of("spigot", "bukkit");
+            case "paper":
+                return List.of("paper", "spigot", "bukkit");
+            case "purpur":
+                return List.of("purpur", "paper", "spigot", "bukkit");
+            default:
+                return List.of();
+        }
     }
 
     private static boolean modded(String loader) {

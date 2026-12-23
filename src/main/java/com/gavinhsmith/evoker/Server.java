@@ -59,16 +59,24 @@ final class Server {
 
     /** The exact build (null for vanilla) and the server download for a game version and loader. */
     Resolved resolve(Manifest.Game game) {
-        return switch (game.loader()) {
-            case "vanilla" -> vanilla(game.version());
-            case "paper" -> paper(game.version(), game.build());
-            case "purpur" -> purpur(game.version(), game.build());
-            case "fabric" -> fabric(game.version(), game.build());
-            case "quilt" -> quilt(game.version(), game.build());
-            case "neoforge" -> neoforge(game.version(), game.build());
-            case "spigot" -> spigot(game.version(), game.build());
-            default -> throw new EvokerException("unknown loader: " + game.loader());
-        };
+        switch (game.loader()) {
+            case "vanilla":
+                return vanilla(game.version());
+            case "paper":
+                return paper(game.version(), game.build());
+            case "purpur":
+                return purpur(game.version(), game.build());
+            case "fabric":
+                return fabric(game.version(), game.build());
+            case "quilt":
+                return quilt(game.version(), game.build());
+            case "neoforge":
+                return neoforge(game.version(), game.build());
+            case "spigot":
+                return spigot(game.version(), game.build());
+            default:
+                throw new EvokerException("unknown loader: " + game.loader());
+        }
     }
 
     /**
@@ -76,13 +84,18 @@ final class Server {
      * Fabric's launcher and the Quilt installer put vanilla into server.jar themselves.
      */
     static String jarName(String software) {
-        return switch (software) {
-            case "fabric" -> "fabric-server-launch.jar";
-            case "quilt" -> "quilt-installer.jar";
-            case "neoforge" -> "neoforge-installer.jar";
-            case "spigot" -> "BuildTools.jar";
-            default -> "server.jar";
-        };
+        switch (software) {
+            case "fabric":
+                return "fabric-server-launch.jar";
+            case "quilt":
+                return "quilt-installer.jar";
+            case "neoforge":
+                return "neoforge-installer.jar";
+            case "spigot":
+                return "BuildTools.jar";
+            default:
+                return "server.jar";
+        }
     }
 
     static final String STAMP = ".evoker/installer.stamp";
@@ -97,17 +110,24 @@ final class Server {
     static void runInstaller(Path dir, String software, String version, String build, String installerHash,
                              String java) {
         Path cwd = dir;
-        List<String> args = switch (software) {
-            case "quilt" -> List.of("install", "server", version, build, "--download-server", "--install-dir=.");
-            case "neoforge" -> List.of("--installServer", ".");
-            case "spigot" -> {
+        List<String> args;
+        switch (software) {
+            case "quilt":
+                args = List.of("install", "server", version, build, "--download-server", "--install-dir=.");
+                break;
+            case "neoforge":
+                args = List.of("--installServer", ".");
+                break;
+            case "spigot":
                 // BuildTools clones and compiles in its own folder, then writes server.jar into the server folder.
                 cwd = dir.resolve(BUILDTOOLS_DIR);
-                yield List.of("--rev", build, "--compile", "spigot", "--output-dir",
+                args = List.of("--rev", build, "--compile", "spigot", "--output-dir",
                         dir.toAbsolutePath().toString(), "--final-name", "server.jar", "--nogui");
-            }
-            default -> null;
-        };
+                break;
+            default:
+                args = null;
+                break;
+        }
         if (args == null) return;
         String stamp = software + " " + version + " " + build + " " + installerHash;
         Path stampFile = dir.resolve(STAMP);
@@ -147,15 +167,22 @@ final class Server {
         command.add(java);
         command.addAll(jvmArgs);
         switch (software) {
-            case "quilt" -> command.addAll(List.of("-jar", "quilt-server-launch.jar"));
-            case "neoforge" -> {
+            case "quilt":
+                command.addAll(List.of("-jar", "quilt-server-launch.jar"));
+                break;
+            case "neoforge": {
                 // What NeoForge's own run.sh / run.bat do.
                 if (Files.exists(dir.resolve("user_jvm_args.txt"))) command.add("@user_jvm_args.txt");
                 String args = System.getProperty("os.name").startsWith("Windows") ? "win_args.txt" : "unix_args.txt";
                 command.add("@libraries/net/neoforged/neoforge/" + build + "/" + args);
+                break;
             }
-            case "spigot" -> command.addAll(List.of("-jar", "server.jar"));
-            default -> command.addAll(List.of("-jar", jarName(software)));
+            case "spigot":
+                command.addAll(List.of("-jar", "server.jar"));
+                break;
+            default:
+                command.addAll(List.of("-jar", jarName(software)));
+                break;
         }
         command.add("nogui");
         return command;

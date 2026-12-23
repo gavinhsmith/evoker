@@ -16,12 +16,8 @@ class DataFixerTest {
     @TempDir
     Path dir;
 
-    static final String MANIFEST_060 = """
-            { "name": "P", "side": "both", "game": { "version": "1.21.4", "loader": "fabric", "build": "latest" }, "content": {} }
-            """;
-    static final String LOCK_060 = """
-            { "lockVersion": 2, "game": { "version": "1.21.4", "loader": "fabric", "build": "0.19.5" }, "content": {} }
-            """;
+    static final String MANIFEST_060 = "{ \"name\": \"P\", \"side\": \"both\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\", \"build\": \"latest\" }, \"content\": {} }\n";
+    static final String LOCK_060 = "{ \"lockVersion\": 2, \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\", \"build\": \"0.19.5\" }, \"content\": {} }\n";
 
     /** A pack folder as evoker 0.6.0 wrote it. */
     private Path pack060(Path folder) throws IOException {
@@ -140,10 +136,8 @@ class DataFixerTest {
 
     @Test
     void aFormat1PackReadsAndForceSurvivesARewrite() throws IOException {
-        Files.writeString(dir.resolve(Manifest.FILE), """
-                { "format": 1, "name": "Old", "side": "both", "game": { "version": "1.21.4", "loader": "fabric" },
-                  "content": { "modrinth:sodium": "latest" } }
-                """);
+        Files.writeString(dir.resolve(Manifest.FILE), "{ \"format\": 1, \"name\": \"Old\", \"side\": \"both\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\" },\n"
+                + "  \"content\": { \"modrinth:sodium\": \"latest\" } }\n");
         String err = Output.err(() -> assertEquals(Manifest.Content.of("latest"),
                 Manifest.read(dir).content().get("modrinth:sodium")));
         assertTrue(err.contains("evoker 0.7.0's format"), err);

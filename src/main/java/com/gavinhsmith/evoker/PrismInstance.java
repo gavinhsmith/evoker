@@ -262,15 +262,15 @@ final class PrismInstance {
             List<String> changes = updates(installed, pack, chosen, known);
             if (!changes.isEmpty()) {
                 switch (askToUpdate.apply(pack.manifest().name(), changes)) {
-                    case UPDATE -> { }
-                    case PLAY -> {
+                    case UPDATE:
+                        break;
+                    case PLAY:
                         Main.log("playing the installed version; the update is offered again on the next launch");
                         pack = installed;
-                    }
-                    case EXIT -> {
+                        break;
+                    case EXIT:
                         Main.log("launch cancelled; the update is offered again on the next launch");
                         return 1;
-                    }
                 }
             }
         }
@@ -343,12 +343,15 @@ final class PrismInstance {
      */
     static Answer askToUpdate(String pack, List<String> changes) {
         if (!Dialogs.available()) return Answer.UPDATE;
-        return switch (Dialogs.update(pack, changes, "Servers may require the newest version to join.",
+        switch (Dialogs.update(pack, changes, "Servers may require the newest version to join.",
                 "Update", "Play current version", "Exit")) {
-            case 0 -> Answer.UPDATE;
-            case 1 -> Answer.PLAY;
-            default -> Answer.EXIT;
-        };
+            case 0:
+                return Answer.UPDATE;
+            case 1:
+                return Answer.PLAY;
+            default:
+                return Answer.EXIT;
+        }
     }
 
     /** Stops this launch with message (also in a window under Prism): returns the exit code that does it. */
@@ -823,12 +826,16 @@ final class PrismInstance {
 
     /** Prism's component for a loader; plugin-server packs and vanilla have none (a vanilla client). */
     static String loaderUid(String loader) {
-        return switch (loader) {
-            case "fabric" -> "net.fabricmc.fabric-loader";
-            case "quilt" -> "org.quiltmc.quilt-loader";
-            case "neoforge" -> "net.neoforged";
-            default -> null;
-        };
+        switch (loader) {
+            case "fabric":
+                return "net.fabricmc.fabric-loader";
+            case "quilt":
+                return "org.quiltmc.quilt-loader";
+            case "neoforge":
+                return "net.neoforged";
+            default:
+                return null;
+        }
     }
 
     private static Map<String, Object> component(String uid, String version, boolean important) {
@@ -948,12 +955,16 @@ final class PrismInstance {
     /** A content entry's path in a game folder, {@code <folder>/<source>-<projectId>.<ext>}; null for server-only types. */
     static String gamePath(String key, Lock.Entry entry) {
         String name = Resolver.source(key) + "-" + entry.projectId();
-        return switch (entry.type()) {
-            case "mod" -> "mods/" + name + ".jar";
-            case "resourcepack" -> "resourcepacks/" + name + ".zip";
-            case "shaderpack" -> "shaderpacks/" + name + ".zip";
-            default -> null;
-        };
+        switch (entry.type()) {
+            case "mod":
+                return "mods/" + name + ".jar";
+            case "resourcepack":
+                return "resourcepacks/" + name + ".zip";
+            case "shaderpack":
+                return "shaderpacks/" + name + ".zip";
+            default:
+                return null;
+        }
     }
 
     Pack.Source source() {
@@ -1017,12 +1028,7 @@ final class PrismInstance {
             if (c == '"') continue;
             if (c == '\\' && i + 1 < raw.length()) {
                 char next = raw.charAt(++i);
-                out.append(switch (next) {
-                    case 'n' -> '\n';
-                    case 't' -> '\t';
-                    case 'r' -> '\r';
-                    default -> next;
-                });
+                out.append(next == 'n' ? '\n' : next == 't' ? '\t' : next == 'r' ? '\r' : next);
             } else {
                 out.append(c);
             }

@@ -52,12 +52,16 @@ final class Installer {
      */
     Path path(String key, Lock.Entry entry, String levelName) {
         String name = Resolver.source(key) + "-" + entry.projectId();
-        return switch (entry.type()) {
-            case "mod" -> dir.resolve("mods").resolve(name + ".jar");
-            case "plugin" -> dir.resolve("plugins").resolve(name + ".jar");
-            case "datapack" -> dir.resolve(levelName).resolve("datapacks").resolve(name + ".zip");
-            default -> null;
-        };
+        switch (entry.type()) {
+            case "mod":
+                return dir.resolve("mods").resolve(name + ".jar");
+            case "plugin":
+                return dir.resolve("plugins").resolve(name + ".jar");
+            case "datapack":
+                return dir.resolve(levelName).resolve("datapacks").resolve(name + ".zip");
+            default:
+                return null;
+        }
     }
 
     /** The world folder, from server.properties (Minecraft's default is "world"). */
@@ -111,12 +115,10 @@ final class Installer {
     void acceptEula() {
         Path file = dir.resolve("eula.txt");
         try {
-            Files.writeString(file, """
-                    # Accepted with evoker server install (https://aka.ms/MinecraftEULA)
-                    # evoker only writes this file. You, the server owner, remain responsible for following the
-                    # Minecraft EULA and the Minecraft Usage Guidelines (https://www.minecraft.net/en-us/usage-guidelines).
-                    eula=true
-                    """);
+            Files.writeString(file, "# Accepted with evoker server install (https://aka.ms/MinecraftEULA)\n"
+                    + "# evoker only writes this file. You, the server owner, remain responsible for following the\n"
+                    + "# Minecraft EULA and the Minecraft Usage Guidelines (https://www.minecraft.net/en-us/usage-guidelines).\n"
+                    + "eula=true\n");
         } catch (IOException e) {
             throw new EvokerException("cannot write " + file + ": " + e.getMessage(), e);
         }
