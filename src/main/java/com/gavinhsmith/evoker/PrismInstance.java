@@ -296,6 +296,7 @@ final class PrismInstance {
         // player said no to, which is there because another needs it.
         wanted(installed.lock(), installed.manifest().content().keySet(), chosen).stream()
                 .filter(key -> !known.contains(key)).forEach(chosen::add);
+        Lock before = only(installed.lock(), wanted(installed.lock(), installed.manifest().content().keySet(), chosen));
         Set<String> asked = null;
         if (!fresh && checked) {
             String name = pack.manifest().name();
@@ -322,8 +323,8 @@ final class PrismInstance {
         // Not when playing the installed version: a zip that counts as installed isn't looked at again.
         if (pack != installed) Pack.saveZip(http, instance.source(), instance.state);
         instance.seen(message);
-        Main.printChanges(clientSide(installed.lock()), clientSide(pack.lock()), pack.manifest().withContent(mapOf()),
-                setOf(), "text");
+        Main.printChanges(before, only(pack.lock(), wanted(pack.lock(), pack.manifest().content().keySet(), asked)),
+                pack.manifest(), setOf(), "text");
 
         Lock.Game game = pack.lock().game();
         if (instance.components(game)) {
@@ -950,14 +951,6 @@ final class PrismInstance {
         }
     }
 
-    /** The lock with only client-side entries. */
-    private static Lock clientSide(Lock lock) {
-        TreeMap<String, Lock.Entry> content = new TreeMap<>();
-        lock.content().forEach((key, e) -> {
-            if (e.sides() != null && e.sides().contains("client")) content.put(key, e);
-        });
-        return new Lock(lock.game(), lock.server(), content);
-    }
 
     /** Prism's component for a loader; plugin-server packs and vanilla have none (a vanilla client). */
     static String loaderUid(String loader) {
