@@ -769,6 +769,28 @@ class PrismInstanceTest {
     }
 
     @Test
+    void aZippedPacksUpdateIsOfferedAgainAfterPlayingTheInstalledVersion() throws IOException {
+        fabricPack();
+        String url = zipPack();
+        Output.out(() -> assertEquals(0, run("install", url)));
+        entry("modrinth:entity-culling", "mod", "client", null);
+        writePack("My Pack", "both");
+        zipPack();
+        List<String> asked = new java.util.ArrayList<>();
+
+        for (PrismInstance.Answer answer : listOf(PrismInstance.Answer.PLAY, PrismInstance.Answer.UPDATE)) {
+            Output.out(() -> assertEquals(0, sync(instance("My Pack"), (name, changes) -> {
+                asked.addAll(changes);
+                return answer;
+            })));
+        }
+
+        assertEquals(listOf("modrinth:entity-culling: added 1.0", "modrinth:entity-culling: added 1.0"), asked);
+        assertTrue(Files.exists(instance("My Pack").resolve("minecraft/mods/modrinth-entity-culling.jar")));
+        assertEquals(0, sync(instance("My Pack"), PrismInstanceTest::neverAsked));
+    }
+
+    @Test
     void aNewGameVersionIsListedInTheUpdate() throws IOException {
         installFabricPack();
         new Lock(new Lock.Game("1.21.5", "fabric", "0.20.0"), null, content).write(pack());

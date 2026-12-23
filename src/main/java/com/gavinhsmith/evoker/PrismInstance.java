@@ -222,6 +222,7 @@ final class PrismInstance {
         instance.create(name, pack.lock().game(), iconKey);
         DataFixer.write(instance.state.resolve("source.json"), source);
         instance.apply(pack, instance.ask(pack, setOf(), setOf()));
+        Pack.saveZip(http, source, instance.state);
         Main.log("installed " + name + " as a Prism instance (" + dir + "); open Prism Launcher and launch it");
     }
 
@@ -297,6 +298,8 @@ final class PrismInstance {
         }
         Set<String> asked = instance.ask(pack, chosen, known);
         instance.apply(pack, asked);
+        // Not when playing the installed version: a zip that counts as installed isn't looked at again.
+        if (pack != installed) Pack.saveZip(http, instance.source(), instance.state);
         Main.printChanges(clientSide(installed.lock()), clientSide(pack.lock()), pack.manifest().withContent(mapOf()),
                 setOf(), "text");
 
@@ -978,7 +981,6 @@ final class PrismInstance {
         DataFixer.write(state.resolve("options.json"), new Options(Compat.copyOf(chosen)));
         pack.manifest().write(state);
         lock.write(state);
-        Pack.saveZip(http, source(), state);
     }
 
     /** Client entries to install: evoker.json entries (optional ones if chosen), then what they need. */
