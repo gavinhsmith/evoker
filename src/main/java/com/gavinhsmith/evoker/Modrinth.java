@@ -24,7 +24,7 @@ final class Modrinth implements Source {
     /** Looked up in this run: projects by id and slug, versions by id. */
     private final Map<String, JsonNode> projects = new HashMap<>();
     private final Map<String, JsonNode> versions = new HashMap<>();
-    /** The newest version of a locked mod or plugin, by project id, where that is a release. */
+    /** The newest version of a project with mods or plugins for the loader, by project id, where that is a release. */
     private final Map<String, JsonNode> newest = new HashMap<>();
 
     Modrinth(Http http, String base) {
@@ -34,6 +34,9 @@ final class Modrinth implements Source {
 
     /** Modrinth takes a few hundred ids at once; this many keep the URL below 8 KB. */
     private static final int BATCH = 100;
+
+    /** From how many new entries on two batches beat asking for each one's version list. */
+    private static final int FEW = 3;
 
     /** Fetches the projects, and the versions known by id, in batches. A batch that fails leaves it to resolve. */
     @Override
@@ -67,22 +70,37 @@ final class Modrinth implements Source {
     }
 
     /**
-     * The newest versions of the locked mods and plugins that are to be updated, by the hashes of their files. Modrinth
-     * answers with the newest of any kind, so only a release is sure to be what choose would pick; the rest (betas,
-     * and data packs, which a mod is preferred to) are left to choose.
+     * The newest versions of mods and plugins, by the hash of a file of theirs: the locked one, or for new entries one of
+     * any version (which takes a request more, so only for several). Modrinth answers with the newest of any kind, so
+     * only a release is sure to be what choose would pick; the rest (betas, and projects without a mod or plugin for the
+     * loader) are left to choose.
      */
     private void fetchNewest(List<Lookup> lookups, Manifest.Game game) {
         List<String> loaders = loaders(game.loader());
-        Map<String, Lookup> byHash = new TreeMap<>();
+        if (loaders.isEmpty()) return;
+        String type = modded(game.loader()) ? "mod" : "plugin";
+        Map<String, String> projectByHash = new TreeMap<>();
+        Set<String> anyVersion = new TreeSet<>();
         for (Lookup l : lookups) {
             Lock.Entry have = l.locked();
-            if (l.exactVersionId() != null || l.wanted().pinned() || have == null || have.hash() == null) continue;
-            if (!have.type().equals(modded(game.loader()) ? "mod" : "plugin") || !have.hash().startsWith("sha512:")
-                    || l.wanted().type() != null && !l.wanted().type().equals(have.type())) continue;
-            byHash.put(have.hash().substring("sha512:".length()), l);
+            if (l.exactVersionId() != null || l.wanted().pinned()
+                    || l.wanted().type() != null && !l.wanted().type().equals(type)) continue;
+            if (have == null) {
+                JsonNode ids = projects.getOrDefault(l.ref(), Json.MAPPER.createObjectNode()).path("versions");
+                if (!ids.isEmpty()) anyVersion.add(ids.get(ids.size() - 1).asText(""));
+            } else if (have.type().equals(type) && have.hash() != null && have.hash().startsWith("sha512:")) {
+                projectByHash.put(have.hash().substring("sha512:".length()), have.projectId());
+            }
         }
-        if (loaders.isEmpty()) return;
-        List<String> hashes = new ArrayList<>(byHash.keySet());
+        if (anyVersion.size() >= FEW) {
+            fetchVersions(anyVersion);
+            for (String id : anyVersion) {
+                JsonNode v = versions.getOrDefault(id, Json.MAPPER.createObjectNode());
+                String sha512 = v.path("files").path(0).path("hashes").path("sha512").asText("");
+                if (!sha512.isEmpty()) projectByHash.put(sha512, v.path("project_id").asText(""));
+            }
+        }
+        List<String> hashes = new ArrayList<>(projectByHash.keySet());
         for (int i = 0; i < hashes.size(); i += BATCH) {
             Map<String, Object> query = new LinkedHashMap<>();
             query.put("hashes", hashes.subList(i, Math.min(i + BATCH, hashes.size())));
@@ -90,11 +108,10 @@ final class Modrinth implements Source {
             query.put("loaders", loaders);
             query.put("game_versions", listOf(game.version()));
             http.postJson(api + "/version_files/update", query).properties().forEach(e -> {
-                Lookup l = byHash.get(e.getKey());
                 JsonNode v = e.getValue();
-                if (l != null && v.path("project_id").asText("").equals(l.locked().projectId())
-                        && v.path("version_type").asText("").equals("release") && lists(v, game.version())
-                        && type(v, game.loader(), l.locked().type()) != null) newest.put(l.locked().projectId(), v);
+                String project = v.path("project_id").asText("");
+                if (project.equals(projectByHash.get(e.getKey())) && v.path("version_type").asText("").equals("release")
+                        && lists(v, game.version()) && type(v, game.loader(), type) != null) newest.put(project, v);
             });
         }
     }

@@ -47,7 +47,7 @@ class ModrinthRequestsTest {
 
     /** Publishes these versions of mod i, newest last. */
     private void mod(int i, String... versions) {
-        String project = "{\"id\": \"P" + i + "\", \"slug\": \"mod" + i + "\"}";
+        String project = "{\"id\": \"P" + i + "\", \"slug\": \"mod" + i + "\", \"versions\": [\"V" + i + "-" + versions[0] + "\"]}";
         api.bytes("/modrinth/v2/project/mod" + i, project.getBytes()).bytes("/modrinth/v2/project/P" + i, project.getBytes());
         List<String> all = new ArrayList<>();
         for (String v : versions) {
@@ -95,6 +95,12 @@ class ModrinthRequestsTest {
         run(15, "update");
         Lock lock = Lock.read(dir);
         for (int i = 0; i < MODS; i++) assertEquals("2.0", lock.content().get("modrinth:mod" + i).version(), "mod" + i);
+    }
+
+    @Test
+    void lockingItForTheFirstTime() throws IOException {
+        Files.delete(dir.resolve(Lock.FILE));
+        updatingIt();
     }
 
     @Test
