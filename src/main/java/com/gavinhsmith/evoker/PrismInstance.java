@@ -582,6 +582,7 @@ final class PrismInstance {
         List<String> skipped = new ArrayList<>();
         for (String folder : CONTENT_FOLDERS) {
             Map<String, JsonNode> metafiles = metafiles(game.resolve(folder).resolve(".index"));
+            metafiles.putAll(metafiles(game.resolve(folder))); // where Prism puts those of shaders
             if (!Files.isDirectory(game.resolve(folder))) continue;
             List<Path> found;
             try (Stream<Path> list = Files.list(game.resolve(folder))) {
@@ -591,7 +592,7 @@ final class PrismInstance {
             }
             for (Path f : found) {
                 String name = f.getFileName().toString();
-                if (name.startsWith(".")) continue;
+                if (name.startsWith(".") || name.endsWith(".pw.toml")) continue;
                 // Prism disables a mod by renaming it; it's still part of the instance.
                 String enabled = name.endsWith(".disabled") ? name.substring(0, name.length() - ".disabled".length()) : name;
                 if (!Files.isRegularFile(f) || !enabled.endsWith(folder.equals("mods") ? ".jar" : ".zip")) {

@@ -36,6 +36,13 @@ final class Resolver {
         return resolve(manifest, locked, refresh, setOf());
     }
 
+    private final Set<String> incomplete = new TreeSet<>();
+
+    /** The forced entries that the last resolve left a dependency out for. */
+    Set<String> incomplete() {
+        return incomplete;
+    }
+
     /** An entry still to resolve; parent is the entry that needs it, or null for the pack's own. */
     private static final class Job extends Value {
         private final String key;
@@ -90,6 +97,7 @@ final class Resolver {
      */
     Map<String, Lock.Entry> resolve(Manifest manifest, Map<String, Lock.Entry> locked, Predicate<String> refresh,
                                     Set<String> adding) {
+        incomplete.clear();
         Map<String, String> lockedByProject = new HashMap<>();
         locked.forEach((key, e) -> lockedByProject.put(source(key) + ":" + e.projectId(), key));
 
@@ -143,9 +151,10 @@ final class Resolver {
                 } catch (EvokerException e) {
                     // Nothing compatible (or upstream trouble): keep what is installed and let the user decide.
                     if (lockedKey == null && job.parent() != null && forced.containsKey(job.parent())) {
+                        incomplete.add(forced.get(job.parent()));
                         if (adding.contains(forced.get(job.parent()))) {
                             Main.warn(job.parent() + " needs " + job.source() + ":" + job.ref() + ", which can't be resolved ("
-                                    + e.getMessage() + "); left out (--force)");
+                                    + e.getMessage() + "); left out");
                         }
                         continue;
                     }

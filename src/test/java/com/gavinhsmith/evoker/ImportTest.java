@@ -291,6 +291,50 @@ class ImportTest {
     }
 
     @Test
+    void aDependencyThatCannotBeResolvedIsLeftOut() throws IOException {
+        prismInstance(dir.resolve("inst"), "");
+        api.bytes(FakeApi.modrinthVersions("BBBB", "1.21.4"), "[]".getBytes()); // like Kotlin for Forge, on Fabric
+
+        String err = Output.err(() -> assertEquals(0, run("import", "inst")));
+
+        assertTrue(err.contains("modrinth:alpha needs modrinth:BBBB, which can't be resolved"), err);
+        Map<String, Manifest.Content> content = Manifest.read(dir).content();
+        assertEquals(new Manifest.Content("2.0", null, null, "mod", null, true), content.get("modrinth:alpha"),
+                "forced, so that later updates accept it too");
+        assertEquals(null, content.get("url:zoom-1.0").force());
+        assertEquals(content.keySet(), Lock.read(dir).content().keySet());
+        assertEquals(0, run("update"));
+    }
+
+    @Test
+    void readsTheMetafilesPrismKeepsNextToShaders() throws IOException {
+        Path shaders = prismInstance(dir.resolve("inst"), "").resolve("minecraft/shaderpacks");
+        Files.createDirectories(shaders);
+        Compat.writeString(shaders.resolve("Pretty 1.zip"), "shader");
+        Compat.writeString(shaders.resolve("pretty.pw.toml"), "filename = 'Pretty 1.zip'\nside = 'client'\n"
+                + "[download]\nurl = '" + api.base + "/files/shader.zip'\n");
+
+        String err = Output.err(() -> assertEquals(0, run("import", "inst")));
+
+        assertEquals(api.base + "/files/shader.zip", Manifest.read(dir).content().get("url:Pretty-1").url());
+        assertTrue(!err.contains("pw.toml"), err);
+    }
+
+    @Test
+    void aFailedImportLeavesNothingBehind() throws IOException {
+        prismInstance(dir.resolve("inst"), "");
+        api.bytes(FakeApi.modrinthVersions("AAAA", "1.21.4"), "[]".getBytes())
+                .bytes("/modrinth/v2/project/AAAA/version", "[]".getBytes());
+
+        String err = Output.err(() -> assertEquals(1, run("import", "inst")));
+
+        assertTrue(err.contains("error: modrinth:alpha has no version 2.0"), err);
+        try (Stream<Path> files = Files.list(dir)) {
+            assertEquals(listOf(dir.resolve("inst")), files.collect(Collectors.toList()));
+        }
+    }
+
+    @Test
     void importsAZippedPrismInstanceWithItsOptionsTxt() throws IOException {
         Path inst = prismInstance(dir.resolve("export").resolve("Prism Pack"), "");
         Files.write(dir.resolve("Prism Pack.zip"), PrismInstanceTest.zip(inst, "Prism Pack/"));
