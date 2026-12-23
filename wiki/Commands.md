@@ -68,7 +68,7 @@ See [Servers](Servers).
 |---|---|
 | `install <pack>` | Creates a Prism Launcher instance for the pack, which updates before every launch. Its [first launch](Clients#the-first-launch) asks about optional entries and downloads the content. `client install <pack>` is the same. |
 | `client sync <pack>` | Checks for a newer version of the pack and installs it. This is what Prism runs before every launch; there, it asks first (see [Updates on launch](Clients#updates-on-launch)). |
-| `client options <pack>` | Asks about the optional entries and groups again and installs or removes them to match. |
+| `client options <pack>` | Asks about the optional entries and groups again and installs or removes them to match. Pressing Enter keeps what you have. |
 
 `<pack>` is the pack's name or its instance folder. See [Clients](Clients).
 

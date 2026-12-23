@@ -554,11 +554,22 @@ public final class Main {
 
     /** A yes/no question on the console; no when there is no console to ask in. */
     static boolean ask(String question) {
+        return ask(question, false);
+    }
+
+    /** ask, where just pressing Enter means otherwise. */
+    static boolean ask(String question, boolean otherwise) {
         Console console = Terminal.console();
         if (console == null) return false;
         Terminal.clear();
-        String answer = console.readLine("%s [y/N] ", question);
-        return answer != null && answer.trim().toLowerCase().startsWith("y");
+        String answer = console.readLine("%s [%s] ", question, otherwise ? "Y/n" : "y/N");
+        return yes(answer, otherwise);
+    }
+
+    /** What an answer means; null (the input ended) and anything unclear change nothing. */
+    static boolean yes(String answer, boolean otherwise) {
+        String a = answer == null ? "" : answer.trim().toLowerCase(java.util.Locale.ROOT);
+        return a.startsWith("y") || otherwise && !a.startsWith("n");
     }
 
     /**
