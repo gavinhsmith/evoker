@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,7 +26,7 @@ class SelfUpdateTest {
     @BeforeEach
     void install() throws IOException {
         jar = dir.resolve("evoker.jar");
-        Files.writeString(jar, "old evoker");
+        Compat.writeString(jar, "old evoker");
         api.bytes("/dl/evoker.jar", newJar);
     }
 
@@ -48,8 +50,8 @@ class SelfUpdateTest {
         String out = Output.out(() -> run("0.9.2", false));
 
         assertTrue(out.contains("updated evoker 0.9.2 -> 0.10.0"), out);
-        assertEquals("new evoker", Files.readString(jar));
-        try (var files = Files.list(dir)) {
+        assertEquals("new evoker", Compat.readString(jar));
+        try (Stream<Path> files = Files.list(dir)) {
             assertEquals(1, files.count(), "no temp file left behind");
         }
     }
@@ -65,18 +67,18 @@ class SelfUpdateTest {
         out = Output.out(() -> run("0.8.0", false));
         assertTrue(out.contains("is up to date"), out);
 
-        assertEquals("old evoker", Files.readString(jar));
+        assertEquals("old evoker", Compat.readString(jar));
     }
 
     @Test
     void aJarThatDoesNotMatchGitHubsHashIsNotInstalled() throws IOException {
-        release("v0.7.0", "sha256:" + "0".repeat(64));
+        release("v0.7.0", "sha256:" + String.join("", Collections.nCopies(64, "0")));
 
-        var e = assertThrows(EvokerException.class, () -> Output.out(() -> run("0.6.0", false)));
+        EvokerException e = assertThrows(EvokerException.class, () -> Output.out(() -> run("0.6.0", false)));
 
         assertTrue(e.getMessage().contains("doesn't match the sha256"), e.getMessage());
-        assertEquals("old evoker", Files.readString(jar));
-        try (var files = Files.list(dir)) {
+        assertEquals("old evoker", Compat.readString(jar));
+        try (Stream<Path> files = Files.list(dir)) {
             assertEquals(1, files.count(), "the download is deleted");
         }
     }
@@ -84,7 +86,7 @@ class SelfUpdateTest {
     @Test
     void developmentBuildsAndNonJarsAreRefused() {
         release("v0.7.0", "x");
-        var e = assertThrows(EvokerException.class, () -> run("0.0.0-SNAPSHOT", false));
+        EvokerException e = assertThrows(EvokerException.class, () -> run("0.0.0-SNAPSHOT", false));
         assertTrue(e.getMessage().contains("development build"), e.getMessage());
         assertTrue(e.getMessage().contains(SelfUpdate.DOWNLOAD), e.getMessage());
         e = assertThrows(EvokerException.class, () -> SelfUpdate.run(new Http(), api.base + "/github", dir, "0.6.0", false));

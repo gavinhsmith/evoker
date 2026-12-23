@@ -1,21 +1,24 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * How evoker itself behaves: one server's settings (.evoker/config.json) or the user's. Never a pack, a server's
  * own configuration or a game's settings.
  */
 final class Config {
-    static final Map<String, JsonNode> SERVER = defaults("java", "java", "jvmArgs", List.of(), "syncOnStart", true);
+    static final Map<String, JsonNode> SERVER = defaults("java", "java", "jvmArgs", listOf(), "syncOnStart", true);
     /** An empty instanceDir means Prism's usual folder. */
     static final Map<String, JsonNode> USER = defaults("instanceDir", "");
 
@@ -41,15 +44,15 @@ final class Config {
     /** Where user settings live; the evoker.configDir system property overrides it (tests). */
     static Path userDir() {
         String override = System.getProperty("evoker.configDir");
-        if (override != null) return Path.of(override);
+        if (override != null) return Paths.get(override);
         String home = System.getProperty("user.home"), os = System.getProperty("os.name");
         if (os.startsWith("Windows")) {
             String appData = System.getenv("APPDATA");
-            return (appData != null ? Path.of(appData) : Path.of(home, "AppData", "Roaming")).resolve("evoker");
+            return (appData != null ? Paths.get(appData) : Paths.get(home, "AppData", "Roaming")).resolve("evoker");
         }
-        if (os.startsWith("Mac")) return Path.of(home, "Library", "Application Support", "evoker");
+        if (os.startsWith("Mac")) return Paths.get(home, "Library", "Application Support", "evoker");
         String xdg = System.getenv("XDG_CONFIG_HOME");
-        return (xdg != null && !xdg.isEmpty() ? Path.of(xdg) : Path.of(home, ".config")).resolve("evoker");
+        return (xdg != null && !xdg.isEmpty() ? Paths.get(xdg) : Paths.get(home, ".config")).resolve("evoker");
     }
 
     JsonNode get(String key) {
@@ -59,12 +62,12 @@ final class Config {
     }
 
     String string(String key) {
-        return get(key).asString();
+        return get(key).asText("");
     }
 
     List<String> strings(String key) {
-        var list = new ArrayList<String>();
-        get(key).forEach(n -> list.add(n.asString()));
+        List<String> list = new ArrayList<>();
+        get(key).forEach(n -> list.add(n.asText("")));
         return list;
     }
 
@@ -76,16 +79,16 @@ final class Config {
     void set(String key, String text) {
         check(key);
         JsonNode kind = defaults.get(key), value;
-        if (kind.isString()) {
+        if (kind.isTextual()) {
             value = Json.MAPPER.valueToTree(text);
         } else {
             try {
                 value = Json.MAPPER.readTree(text);
-            } catch (JacksonException e) {
+            } catch (IOException e) {
                 value = Json.MAPPER.valueToTree(text);
             }
             boolean fits = kind.isBoolean() ? value.isBoolean()
-                    : value.isArray() && value.valueStream().allMatch(JsonNode::isString);
+                    : value.isArray() && value.valueStream().allMatch(JsonNode::isTextual);
             if (!fits) {
                 throw new EvokerException(key + " takes " + (kind.isBoolean() ? "true or false" : "a list like [\"-Xmx4G\"]")
                         + ", not " + text);
@@ -103,9 +106,9 @@ final class Config {
 
     /** Every setting, one "key = value" per line. */
     String show() {
-        var out = new StringBuilder();
+        StringBuilder out = new StringBuilder();
         defaults.keySet().forEach(key -> out.append(key).append(" = ").append(get(key)).append('\n'));
-        return out.toString().stripTrailing();
+        return Compat.stripTrailing(out.toString());
     }
 
     private void check(String key) {
@@ -118,14 +121,14 @@ final class Config {
     private ObjectNode stored() {
         if (!Files.exists(file)) return Json.MAPPER.createObjectNode();
         try {
-            return (ObjectNode) Json.MAPPER.readTree(file);
-        } catch (JacksonException | ClassCastException e) {
+            return (ObjectNode) Json.MAPPER.readTree(file.toFile());
+        } catch (IOException | ClassCastException e) {
             throw new EvokerException("invalid " + file + ": " + e.getMessage(), e);
         }
     }
 
     private static Map<String, JsonNode> defaults(Object... keyValues) {
-        var map = new LinkedHashMap<String, JsonNode>();
+        Map<String, JsonNode> map = new LinkedHashMap<>();
         for (int i = 0; i < keyValues.length; i += 2) map.put((String) keyValues[i], Json.MAPPER.valueToTree(keyValues[i + 1]));
         return map;
     }

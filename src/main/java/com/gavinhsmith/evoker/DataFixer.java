@@ -1,5 +1,10 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -7,9 +12,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BiConsumer;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Brings evoker's files from older formats to the current one. Every file evoker writes for itself carries the same
@@ -21,14 +23,14 @@ import tools.jackson.databind.node.ObjectNode;
  */
 final class DataFixer {
     /** The files that carry a format: a pack's (also kept in .evoker/), and the state in .evoker/ and config.json. */
-    static final List<String> FILES = List.of(Manifest.FILE, Lock.FILE, "source.json", "installed.json", "options.json",
+    static final List<String> FILES = listOf(Manifest.FILE, Lock.FILE, "source.json", "installed.json", "options.json",
             Pack.ZIP_STATE, PrismInstance.SELF_UPDATE, "config.json");
 
     /**
      * FIXERS.get(n) takes a file (its name, its JSON) from format n to n + 1, in place. Add one, and bump nothing
      * else: FORMAT is their count.
      */
-    private static final List<BiConsumer<String, ObjectNode>> FIXERS = List.of(
+    private static final List<BiConsumer<String, ObjectNode>> FIXERS = listOf(
             // 0.6.0 → 1: the shared format number replaces evoker.lock's lockVersion.
             (name, json) -> {
                 if (!name.equals(Lock.FILE)) return;
@@ -44,7 +46,7 @@ final class DataFixer {
     static final int FORMAT = FIXERS.size();
 
     /** The evoker version that introduced each format: SINCE.get(n) for format n. Add one with every fixer. */
-    static final List<String> SINCE = List.of("0.6.0", "0.7.0", "0.8.0");
+    static final List<String> SINCE = listOf("0.6.0", "0.7.0", "0.8.0");
 
     /** A file from a newer evoker than this one: updating evoker is the fix. */
     static final class NewerFormat extends EvokerException {
@@ -65,7 +67,8 @@ final class DataFixer {
 
     /** fix, naming the file as where (a path or URL) in errors. */
     private static ObjectNode fix(String name, JsonNode json, String where) {
-        if (!(json instanceof ObjectNode object)) throw new EvokerException("invalid " + where + ": not a JSON object");
+        if (!(json instanceof ObjectNode)) throw new EvokerException("invalid " + where + ": not a JSON object");
+        ObjectNode object = (ObjectNode) json;
         int format = object.path("format").asInt(0);
         if (format > FORMAT) {
             throw new NewerFormat(where + " was written by a newer evoker (format " + format + "; evoker " + Main.VERSION
@@ -105,15 +108,15 @@ final class DataFixer {
 
     /** Rewrites, in the current format, every evoker file in folder that is in an older one; returns their names. */
     static List<String> upgrade(Path folder) {
-        var upgraded = new ArrayList<String>();
+        List<String> upgraded = new ArrayList<>();
         for (String name : FILES) {
             Path file = folder.resolve(name);
             if (!Files.isRegularFile(file)) continue;
             JsonNode json;
             try {
-                json = Json.MAPPER.readTree(file);
-            } catch (JacksonException e) {
-                throw new EvokerException("invalid " + file + ": " + e.getOriginalMessage(), e);
+                json = Json.MAPPER.readTree(file.toFile());
+            } catch (IOException e) {
+                throw new EvokerException("invalid " + file + ": " + Json.message(e), e);
             }
             if (json.path("format").asInt(0) != FORMAT) {
                 Json.write(file, fix(name, json, file.toString()));

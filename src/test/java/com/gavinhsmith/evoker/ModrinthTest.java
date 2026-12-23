@@ -1,11 +1,11 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
 import static com.gavinhsmith.evoker.FakeApi.modrinthVersions;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -40,7 +40,7 @@ class ModrinthTest {
         Source.Resolution r = modrinth.resolve("alpha", LATEST, null, on("fabric"));
 
         assertEquals("alpha", r.slug());
-        assertEquals(new Lock.Entry("mod", List.of("client", "server"), null, null, null, "AAAA", "a2", "2.0",
+        assertEquals(new Lock.Entry("mod", listOf("client", "server"), null, null, null, "AAAA", "a2", "2.0",
                 api.base + "/files/alpha-2.jar", "sha512:S", null, null), r.entry());
     }
 
@@ -48,8 +48,8 @@ class ModrinthTest {
     void keepsRequiredAndIncompatibleDependenciesOnly() {
         alpha();
         String err = Output.err(() -> {
-            var r = modrinth.resolve("alpha", LATEST, null, on("fabric"));
-            assertEquals(List.of(new Source.Dependency("BBBB", null, false), new Source.Dependency("DDDD", null, true)),
+            Source.Resolution r = modrinth.resolve("alpha", LATEST, null, on("fabric"));
+            assertEquals(listOf(new Source.Dependency("BBBB", null, false), new Source.Dependency("DDDD", null, true)),
                     r.dependencies());
         });
         assertTrue(err.contains("external.jar"), err);
@@ -78,10 +78,8 @@ class ModrinthTest {
     @Test
     void exactVersionId() {
         api.json("/modrinth/v2/project/beta", "modrinth-project-beta.json")
-                .bytes("/modrinth/v2/version/b1", """
-                        {"id": "b1", "project_id": "BBBB", "version_number": "1.0", "date_published": "x",
-                         "loaders": ["fabric"], "files": [{"url": "u", "primary": true, "hashes": {}}]}
-                        """.getBytes());
+                .bytes("/modrinth/v2/version/b1", ("{\"id\": \"b1\", \"project_id\": \"BBBB\", \"version_number\": \"1.0\", \"date_published\": \"x\",\n"
+                        + " \"loaders\": [\"fabric\"], \"files\": [{\"url\": \"u\", \"primary\": true, \"hashes\": {}}]}\n").getBytes());
         assertEquals("1.0", modrinth.resolve("beta", LATEST, "b1", on("fabric")).entry().version());
     }
 
@@ -90,7 +88,7 @@ class ModrinthTest {
         mixed();
         Lock.Entry e = modrinth.resolve("shiny", LATEST, null, on("purpur")).entry();
         assertEquals("plugin", e.type());
-        assertEquals(List.of("server"), e.sides(), "plugins run on the server, whatever the project says");
+        assertEquals(listOf("server"), e.sides(), "plugins run on the server, whatever the project says");
     }
 
     @Test
@@ -99,7 +97,7 @@ class ModrinthTest {
         Lock.Entry e = modrinth.resolve("shiny", LATEST, null, on("fabric")).entry();
         assertEquals("resourcepack", e.type());
         assertEquals("packsha1", e.sha1());
-        assertEquals(List.of("client"), e.sides());
+        assertEquals(listOf("client"), e.sides());
     }
 
     @Test
@@ -114,38 +112,45 @@ class ModrinthTest {
     @Test
     void shaders() {
         api.json("/modrinth/v2/project/shiny", "modrinth-project-client.json")
-                .bytes(modrinthVersions("SSSS", "1.21.4"), """
-                        [{"id": "s1", "project_id": "SSSS", "version_number": "1.0", "version_type": "release",
-                          "date_published": "x", "loaders": ["iris", "optifine"],
-                          "files": [{"url": "u", "primary": true, "hashes": {"sha512": "0"}}]}]
-                        """.getBytes());
+                .bytes(modrinthVersions("SSSS", "1.21.4"), ("[{\"id\": \"s1\", \"project_id\": \"SSSS\", \"version_number\": \"1.0\", \"version_type\": \"release\",\n"
+                        + "  \"date_published\": \"x\", \"loaders\": [\"iris\", \"optifine\"],\n"
+                        + "  \"files\": [{\"url\": \"u\", \"primary\": true, \"hashes\": {\"sha512\": \"0\"}}]}]\n").getBytes());
         Lock.Entry e = modrinth.resolve("shiny", LATEST, null, on("fabric")).entry();
         assertEquals("shaderpack", e.type());
-        assertEquals(List.of("client"), e.sides());
+        assertEquals(listOf("client"), e.sides());
     }
 
     @Test
     void modSides() {
-        assertEquals(List.of("client", "server"), Modrinth.sides("mod", "required", "required"));
-        assertEquals(List.of("client", "server"), Modrinth.sides("mod", "optional", "unknown"));
-        assertEquals(List.of("client", "server"), Modrinth.sides("mod", "required", "optional"));
-        assertEquals(List.of("client", "server"), Modrinth.sides("mod", "optional", "required"), "Create: needed on clients too");
-        assertEquals(List.of("client"), Modrinth.sides("mod", "optional", "unsupported"));
-        assertEquals(List.of("server"), Modrinth.sides("mod", "unsupported", "required"));
-        assertEquals(List.of("server"), Modrinth.sides("datapack", "required", "required"));
+        assertEquals(listOf("client", "server"), Modrinth.sides("mod", "required", "required"));
+        assertEquals(listOf("client", "server"), Modrinth.sides("mod", "optional", "unknown"));
+        assertEquals(listOf("client", "server"), Modrinth.sides("mod", "required", "optional"));
+        assertEquals(listOf("client", "server"), Modrinth.sides("mod", "optional", "required"), "Create: needed on clients too");
+        assertEquals(listOf("client"), Modrinth.sides("mod", "optional", "unsupported"));
+        assertEquals(listOf("server"), Modrinth.sides("mod", "unsupported", "required"));
+        assertEquals(listOf("server"), Modrinth.sides("datapack", "required", "required"));
     }
 
     @Test
     void noCompatibleVersion() {
         api.json("/modrinth/v2/project/beta", "modrinth-project-beta.json")
                 .bytes(modrinthVersions("BBBB", "1.21.4"), "[]".getBytes());
-        var e = assertThrows(EvokerException.class, () -> modrinth.resolve("beta", LATEST, null, on("paper")));
+        EvokerException e = assertThrows(EvokerException.class, () -> modrinth.resolve("beta", LATEST, null, on("paper")));
         assertTrue(e.getMessage().contains("has no version for paper 1.21.4"), e.getMessage());
     }
 
     @Test
     void unknownProject() {
-        var e = assertThrows(EvokerException.class, () -> modrinth.resolve("nope", LATEST, null, on("fabric")));
+        EvokerException e = assertThrows(EvokerException.class, () -> modrinth.resolve("nope", LATEST, null, on("fabric")));
         assertTrue(e.getMessage().contains("no Modrinth project"), e.getMessage());
+    }
+
+    @Test
+    void whatABatchDoesNotAnswerIsAskedForOnItsOwn() {
+        alpha();
+        api.bytes("/modrinth/v2/projects?ids=" + Http.enc("[\"alpha\",\"nope\"]"), "not JSON".getBytes());
+        modrinth.prepare(listOf(new Source.Lookup("alpha", LATEST, null, null), new Source.Lookup("nope", LATEST, null, null)),
+                on("fabric"));
+        assertEquals("a2", modrinth.resolve("alpha", LATEST, null, on("fabric")).entry().versionId());
     }
 }

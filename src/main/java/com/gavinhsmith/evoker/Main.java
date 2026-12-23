@@ -1,12 +1,23 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.setOf;
+import static com.gavinhsmith.evoker.Compat.mapOf;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.JsonNode;
+import java.io.ByteArrayOutputStream;
+import java.io.Console;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Calendar;
+import java.util.GregorianCalendar;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,66 +28,65 @@ import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import tools.jackson.databind.JsonNode;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 public final class Main {
     static final String VERSION =
-            Objects.requireNonNullElse(Main.class.getPackage().getImplementationVersion(), "dev");
+            Compat.orElse(Main.class.getPackage().getImplementationVersion(), "dev");
 
-    private static final String USAGE = """
-            usage: evoker <command>
-
-            pack commands (in the pack folder; they never install anything):
-              create <name> <loader> [game_version] [--side client|server|both] [--git]
-                                     start a pack (loader: vanilla, fabric, quilt, neoforge, paper, purpur, spigot)
-              add <source:name>[@version] [--type <type>] [--side <side>] [--optional] [--force]
-                                     add content (sodium, modrinth:lithium@0.14.3, hangar:ViaVersion); --force adds
-                                     it even if some of its dependencies can't be resolved
-              add url:<name> <url> --type <type> [--side <side>] [--optional]
-                                     add a file from a URL
-              remove <name>          remove content and whatever only it needed
-              list [--type <type>] [--output=text|json]
-                                     show the game and content: versions, pins, sides, dependencies
-              update [name] [--dry-run [--output=text|json]]
-                                     move "latest" entries (and the build) to their newest versions
-              upgrade [game_version] [--pinned|--keep-pinned] [--dry-run [--output=text|json]]
-                                     move to a game version (default: newest) and everything to its newest version
-              zip [file.zip]         zip the pack to install from disk or publish as a zip URL
-              migrate                update the pack's files from an older evoker's format to this one's
-              serve [--port <port>]  host the pack over plain HTTP (default port 8080) until Ctrl+C
-              export mrpack [file.mrpack] | export packwiz [folder]
-                                     write the pack as a Modrinth modpack or a packwiz pack
-              export prism <pack-url> [file.zip]
-                                     write a Prism Launcher instance that updates from pack-url, with evoker inside
-              import <pack> [--options-txt]
-                                     start a pack from a modpack: .mrpack (file, URL, Modrinth slug), packwiz (pack.toml
-                                     or its folder) or a Prism instance (its folder, a zip of it, or prism:<name>)
-
-            server commands (in the server folder):
-              server install <pack> [--accept-eula]
-                                     install a pack (URL, folder or .zip) as a server in this folder
-              server sync [--dry-run [--output=text|json]]
-                                     fetch the pack again and apply its changes
-              server start           sync (see syncOnStart), then run the server
-              server command         print the command that starts the server (for systemd, Docker, panels)
-
-            client commands:
-              install <pack>         install a pack (URL, folder or .zip) as a new Prism Launcher instance
-                                     (same as client install)
-              client sync <pack>     install the pack's newest version (Prism runs this before every launch)
-              client options <pack>  choose the pack's optional content again
-
-              config [setting] [value] [--user]
-                                     show or change evoker's own settings (this server's, or with --user yours)
-              self-update [--dry-run]
-                                     update evoker itself to the newest release
-              version                print the evoker version
-            """;
+    private static final String USAGE = "usage: evoker <command>\n"
+            + "\n"
+            + "pack commands (in the pack folder; they never install anything):\n"
+            + "  create <name> <loader> [game_version] [--side client|server|both] [--git]\n"
+            + "                         start a pack (loader: vanilla, fabric, quilt, neoforge, paper, purpur, spigot)\n"
+            + "  add <source:name>[@version]... [--type <type>] [--side <side>] [--optional] [--force]\n"
+            + "                         add content (sodium modrinth:lithium@0.14.3 hangar:ViaVersion); --force adds\n"
+            + "                         it even if some of its dependencies can't be resolved\n"
+            + "  add url:<name> <url> --type <type> [--side <side>] [--optional]\n"
+            + "                         add a file from a URL\n"
+            + "  remove <name>          remove content and whatever only it needed\n"
+            + "  list [--type <type>] [--output=text|json]\n"
+            + "                         show the game and content: versions, pins, sides, dependencies\n"
+            + "  update [name] [--dry-run [--output=text|json]]\n"
+            + "                         move \"latest\" entries (and the build) to their newest versions\n"
+            + "  upgrade [game_version] [--pinned|--keep-pinned] [--dry-run [--output=text|json]]\n"
+            + "                         move to a game version (default: newest) and everything to its newest version\n"
+            + "  zip [file.zip]         zip the pack to install from disk or publish as a zip URL\n"
+            + "  migrate                update the pack's files from an older evoker's format to this one's\n"
+            + "  serve [--port <port>]  host the pack over plain HTTP (default port 8080) until Ctrl+C\n"
+            + "  export mrpack [file.mrpack] | export packwiz [folder]\n"
+            + "                         write the pack as a Modrinth modpack or a packwiz pack\n"
+            + "  export prism <pack-url> [file.zip]\n"
+            + "                         write a Prism Launcher instance that updates from pack-url, with evoker inside\n"
+            + "  import <pack> [--options-txt]\n"
+            + "                         start a pack from a modpack: .mrpack (file, URL, Modrinth slug), packwiz (pack.toml\n"
+            + "                         or its folder) or a Prism instance (its folder, a zip of it, or prism:<name>)\n"
+            + "\n"
+            + "server commands (in the server folder):\n"
+            + "  server install <pack> [--accept-eula]\n"
+            + "                         install a pack (URL, folder or .zip) as a server in this folder\n"
+            + "  server sync [--dry-run [--output=text|json]]\n"
+            + "                         fetch the pack again and apply its changes\n"
+            + "  server start           sync (see syncOnStart), then run the server\n"
+            + "  server command         print the command that starts the server (for systemd, Docker, panels)\n"
+            + "\n"
+            + "client commands:\n"
+            + "  install <pack>         install a pack (URL, folder or .zip) as a new Prism Launcher instance\n"
+            + "                         (same as client install)\n"
+            + "  client sync <pack>     install the pack's newest version (Prism runs this before every launch)\n"
+            + "  client options <pack>  choose the pack's optional content again\n"
+            + "\n"
+            + "  config [setting] [value] [--user]\n"
+            + "                         show or change evoker's own settings (this server's, or with --user yours)\n"
+            + "  self-update [--dry-run]\n"
+            + "                         update evoker itself to the newest release\n"
+            + "  version                print the evoker version\n";
 
     /** Plugin servers: their packs default to server-only, and their clients are vanilla. */
-    static final List<String> PLUGIN_LOADERS = List.of("paper", "purpur", "spigot");
+    static final List<String> PLUGIN_LOADERS = listOf("paper", "purpur", "spigot");
 
-    private static final Path TEMP = Path.of(System.getProperty("java.io.tmpdir"));
+    private static final Path TEMP = Paths.get(System.getProperty("java.io.tmpdir"));
 
     private final Path dir;
     private final Http http = new Http();
@@ -86,11 +96,12 @@ public final class Main {
 
     Main(Path dir, Apis apis) {
         this.dir = dir;
-        this.server = new Server(http, apis);
-        this.modrinth = new Modrinth(http, apis.modrinth());
-        this.resolver = new Resolver(Map.of(
+        Http lookups = Http.patient();
+        this.server = new Server(lookups, apis);
+        this.modrinth = new Modrinth(lookups, apis.modrinth());
+        this.resolver = new Resolver(mapOf(
                 "modrinth", modrinth,
-                "hangar", new Hangar(http, apis.hangar()),
+                "hangar", new Hangar(lookups, apis.hangar()),
                 "url", new UrlSource()));
     }
 
@@ -99,7 +110,7 @@ public final class Main {
         // to Windows' [::1] only, while Java on Windows (an instance's evoker) connects to localhost as 127.0.0.1.
         // It must be set before any networking starts, so here.
         if (args.length > 0 && args[0].equals("serve")) System.setProperty("java.net.preferIPv4Stack", "true");
-        System.exit(run(Path.of("").toAbsolutePath(), Apis.DEFAULT, args));
+        System.exit(run(Paths.get("").toAbsolutePath(), Apis.DEFAULT, args));
     }
 
     /** Runs one command in dir and returns the exit code. */
@@ -110,7 +121,7 @@ public final class Main {
         }
         Main main = new Main(dir, apis);
         try {
-            var rest = new ArrayList<String>();
+            List<String> rest = new ArrayList<>();
             Map<String, String> flags = flags(Arrays.asList(args).subList(1, args.length), rest);
             String output = flags.getOrDefault("--output", "text");
             if (!output.equals("text") && !output.equals("json")) throw new EvokerException("--output must be text or json");
@@ -119,18 +130,24 @@ public final class Main {
                 throw new EvokerException("--output=json only works with list and --dry-run");
             }
             switch (args[0]) {
-                case "create" -> main.create(rest, flags.get("--side"), flags.containsKey("--git"));
-                case "add" -> main.add(rest, flags);
-                case "remove" -> main.remove(arg(rest, 0, "remove <name>"));
-                case "list" -> {
+                case "create":
+                    main.create(rest, flags.get("--side"), flags.containsKey("--git"));
+                    break;
+                case "add":
+                    main.add(rest, flags);
+                    break;
+                case "remove":
+                    main.remove(arg(rest, 0, "remove <name>"));
+                    break;
+                case "list":
                     if (!rest.isEmpty()) throw new EvokerException("usage: evoker list [--type <type>] [--output=text|json]");
                     System.out.println(main.list(flags.get("--type"), output));
-                }
-                case "update" -> {
+                    break;
+                case "update":
                     if (rest.size() > 1) throw new EvokerException("usage: evoker update [name] [--dry-run]");
                     main.update(rest.isEmpty() ? null : rest.get(0), dryRun, output);
-                }
-                case "upgrade" -> {
+                    break;
+                case "upgrade": {
                     if (flags.containsKey("--pinned") && flags.containsKey("--keep-pinned")) {
                         throw new EvokerException("--pinned and --keep-pinned contradict each other");
                     }
@@ -138,46 +155,81 @@ public final class Main {
                             : flags.containsKey("--keep-pinned") ? Boolean.FALSE : null;
                     if (rest.size() > 1) throw new EvokerException("usage: evoker upgrade [game_version] [--dry-run]");
                     main.upgrade(rest.isEmpty() ? null : rest.get(0), pinned, dryRun, output);
+                    break;
                 }
-                case "zip" -> main.zip(rest.isEmpty() ? null : rest.get(0));
-                case "migrate" -> main.migrate();
-                case "serve" -> main.serve(flags.getOrDefault("--port", "8080"));
-                case "export" -> main.export(rest);
-                case "import" -> main.importPack(arg(rest, 0, "import <file.mrpack | url | modrinth-slug | pack.toml"
+                case "zip":
+                    main.zip(rest.isEmpty() ? null : rest.get(0));
+                    break;
+                case "migrate":
+                    main.migrate();
+                    break;
+                case "serve":
+                    main.serve(flags.getOrDefault("--port", "8080"));
+                    break;
+                case "export":
+                    main.export(rest);
+                    break;
+                case "import":
+                    main.importPack(arg(rest, 0, "import <file.mrpack | url | modrinth-slug | pack.toml"
                         + " | prism-instance | prism:<name>> [--options-txt]"), flags.containsKey("--options-txt"));
-                case "install" -> main.install(rest, flags, false);
-                case "server" -> {
-                    var folder = new ServerFolder(dir, main.http);
+                    break;
+                case "install":
+                    main.install(rest, flags, false);
+                    break;
+                case "server": {
+                    ServerFolder folder = new ServerFolder(dir, main.http);
                     switch (arg(rest, 0, "server install | start | sync | command")) {
-                        case "install" -> main.install(rest.subList(1, rest.size()), flags, true);
-                        case "start" -> {
+                        case "install":
+                            main.install(rest.subList(1, rest.size()), flags, true);
+                            break;
+                        case "start":
                             return folder.start();
-                        }
-                        case "sync" -> folder.sync(dryRun, output);
-                        case "command" -> System.out.println(folder.command().stream()
+                        case "sync":
+                            folder.sync(dryRun, output);
+                            break;
+                        case "command":
+                            System.out.println(folder.command().stream()
                                 .map(a -> a.matches(".*\\s.*") ? '"' + a + '"' : a).collect(Collectors.joining(" ")));
-                        default -> throw new EvokerException("usage: evoker server install | start | sync | command");
+                            break;
+                        default:
+                            throw new EvokerException("usage: evoker server install | start | sync | command");
                     }
+                    break;
                 }
-                case "client" -> {
+                case "client":
                     switch (arg(rest, 0, "client install | sync | options <pack>")) {
-                        case "install" -> main.install(rest.subList(1, rest.size()), flags, false);
+                        case "install":
+                            main.install(rest.subList(1, rest.size()), flags, false);
+                            break;
                         // "update": the pre-launch command of older instances; sync rewrites it to "client sync".
-                        case "sync", "update" -> {
+                        case "sync":
+                        case "update":
                             return PrismInstance.sync(main.http, apis.github(), arg(rest, 1, "client sync <pack>"));
-                        }
-                        case "options" -> PrismInstance.options(main.http, arg(rest, 1, "client options <pack>"));
-                        default -> throw new EvokerException("usage: evoker client install | sync | options <pack>");
+                        case "options":
+                            PrismInstance.options(main.http, arg(rest, 1, "client options <pack>"));
+                            break;
+                        default:
+                            throw new EvokerException("usage: evoker client install | sync | options <pack>");
                     }
-                }
-                case "config" -> System.out.println(main.config(rest, flags.containsKey("--user")));
-                case "self-update" -> SelfUpdate.run(main.http, apis.github(), jar(), VERSION, dryRun);
-                case "version", "--version" -> System.out.println("evoker " + VERSION);
-                case "help", "-h", "--help" -> System.out.print(USAGE);
-                default -> {
+                    break;
+                case "config":
+                    System.out.println(main.config(rest, flags.containsKey("--user")));
+                    break;
+                case "self-update":
+                    SelfUpdate.run(main.http, apis.github(), jar(), VERSION, dryRun);
+                    break;
+                case "version":
+                case "--version":
+                    System.out.println("evoker " + VERSION);
+                    break;
+                case "help":
+                case "-h":
+                case "--help":
+                    System.out.print(USAGE);
+                    break;
+                default:
                     System.err.print("unknown command: " + args[0] + "\n\n" + USAGE);
                     return 1;
-                }
             }
             return 0;
         } catch (EvokerException e) {
@@ -186,13 +238,13 @@ public final class Main {
         }
     }
 
-    private static final Set<String> VALUE_FLAGS = Set.of("--type", "--side", "--output", "--port");
-    private static final Set<String> SWITCHES = Set.of("--git", "--optional", "--pinned", "--keep-pinned",
+    private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port");
+    private static final Set<String> SWITCHES = setOf("--git", "--optional", "--pinned", "--keep-pinned",
             "--accept-eula", "--user", "--dry-run", "--options-txt", "--force");
 
     /** Splits args into positional (added to positional) and flags: --flag value, --flag=value, or a bare switch. */
     static Map<String, String> flags(List<String> args, List<String> positional) {
-        var flags = new HashMap<String, String>();
+        Map<String, String> flags = new HashMap<>();
         for (int i = 0; i < args.size(); i++) {
             String a = args.get(i);
             if (!a.startsWith("--")) {
@@ -225,7 +277,7 @@ public final class Main {
     /** The running evoker.jar (the classes folder when run from a build). */
     static Path jar() {
         try {
-            return Path.of(Main.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toAbsolutePath();
+            return Paths.get(Main.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toAbsolutePath();
         } catch (java.net.URISyntaxException e) {
             throw new IllegalStateException(e);
         }
@@ -277,9 +329,12 @@ public final class Main {
         }
     }
 
-    /** add <source:name>[@version] [--type] [--side] [--optional], or add url:<name> <url> --type <type> */
+    /**
+     * add <source:name>[@version]... [--type] [--side] [--optional], or add url:<name> <url> --type <type>. Several
+     * entries are resolved together (fewer requests), get the same flags, and are added all or none.
+     */
     void add(List<String> positional, Map<String, String> flags) {
-        String ref = arg(positional, 0, "add <source:name>[@version]");
+        String ref = arg(positional, 0, "add <source:name>[@version]...");
         if (ref.startsWith("url:")) {
             url(ref.substring(4), positional, flags);
             return;
@@ -287,19 +342,21 @@ public final class Main {
         if (ref.startsWith("https://") || ref.startsWith("http://")) {
             throw new EvokerException("for a file from a URL, use: evoker add url:<name> <url> --type <type>");
         }
-        if (positional.size() > 1) throw new EvokerException("usage: evoker add <source:name>[@version]");
-        String version = "latest";
-        int at = ref.indexOf('@');
-        if (at > 0) {
-            version = ref.substring(at + 1);
-            ref = ref.substring(0, at);
+        Map<String, Manifest.Content> entries = new LinkedHashMap<>();
+        for (String r : positional) {
+            if (r.startsWith("url:") || r.startsWith("https://") || r.startsWith("http://")) {
+                throw new EvokerException("add files from a URL one at a time: evoker add url:<name> <url> --type <type>");
+            }
+            int at = r.indexOf('@');
+            String version = at > 0 ? r.substring(at + 1) : "latest";
+            if (version.isEmpty()) throw new EvokerException("usage: evoker add <source:name>[@version]...");
+            String key = Manifest.key(at > 0 ? r.substring(0, at) : r);
+            Manifest.Content entry = new Manifest.Content(version, flags.get("--side"), flags.containsKey("--optional"),
+                    flags.get("--type"), null, flags.containsKey("--force"));
+            if (entries.put(key, entry) != null) throw new EvokerException(key + " is there twice");
         }
-        if (version.isEmpty()) throw new EvokerException("usage: evoker add <source:name>[@version]");
-        String key = Manifest.key(ref);
-        var entry = new Manifest.Content(version, flags.get("--side"), flags.containsKey("--optional"),
-                flags.get("--type"), null, flags.containsKey("--force"));
-        change(content -> content.put(key, entry), key::equals, Set.of(key));
-        log("added " + key);
+        change(content -> content.putAll(entries), entries::containsKey, entries.keySet());
+        entries.keySet().forEach(key -> log("added " + key));
     }
 
     /** add url:<name> <url> --type <type> [--side] [--optional] */
@@ -319,7 +376,7 @@ public final class Main {
         }
         if (url.startsWith("http://")) warn("downloading over plain http; anyone on the network could swap the file");
         String key = "url:" + name;
-        var entry = new Manifest.Content(null, side, flags.containsKey("--optional"), type, url);
+        Manifest.Content entry = new Manifest.Content(null, side, flags.containsKey("--optional"), type, url);
         change(content -> content.put(key, entry), key::equals);
         log("added " + key);
     }
@@ -338,13 +395,13 @@ public final class Main {
 
     /** Edits evoker.json's content, resolves, and writes both files (nothing, if resolving fails). */
     private void change(Consumer<Map<String, Manifest.Content>> edit, Predicate<String> refresh) {
-        change(edit, refresh, Set.of());
+        change(edit, refresh, setOf());
     }
 
     /** Edits evoker.json's content and locks it; adding names the entries being added. */
     private void change(Consumer<Map<String, Manifest.Content>> edit, Predicate<String> refresh, Set<String> adding) {
         Manifest manifest = Manifest.read(dir);
-        var content = new LinkedHashMap<>(manifest.content());
+        Map<String, Manifest.Content> content = new LinkedHashMap<>(manifest.content());
         edit.accept(content);
         Manifest updated = manifest.withContent(content);
         Lock before = Lock.read(dir);
@@ -366,20 +423,20 @@ public final class Main {
         if (ref == null) {
             Lock after = lock(manifest, before, key -> true, true);
             if (!dryRun) save(manifest, after, manifest, before);
-            printChanges(before, after, manifest, Set.of(), output);
+            printChanges(before, after, manifest, setOf(), output);
             if (dryRun && output.equals("text")) log("nothing was changed (--dry-run)");
             return;
         }
         String key = Manifest.key(ref);
         Manifest.Content wanted = manifest.content().get(key);
         if (wanted == null) throw new EvokerException(key + " is not in " + Manifest.FILE);
-        var content = new LinkedHashMap<>(manifest.content());
+        Map<String, Manifest.Content> content = new LinkedHashMap<>(manifest.content());
         if (wanted.pinned()) content.put(key, wanted.withVersion("latest"));
         Lock after = lock(manifest.withContent(content), before, key::equals, false);
         if (wanted.pinned()) content.put(key, wanted.withVersion(after.content().get(key).version()));
         Manifest updated = manifest.withContent(content);
         if (!dryRun) save(updated, after, manifest, before);
-        printChanges(before, after, updated, Set.of(), output);
+        printChanges(before, after, updated, setOf(), output);
         if (dryRun && output.equals("text")) log("nothing was changed (--dry-run)");
     }
 
@@ -393,23 +450,23 @@ public final class Main {
         Lock before = Lock.read(dir);
         if (version == null) version = server.latestRelease();
         List<String> pins = manifest.content().entrySet().stream().filter(e -> e.getValue().pinned())
-                .map(Map.Entry::getKey).toList();
+                .map(Map.Entry::getKey).collect(Collectors.toList());
         boolean move = movePins != null ? movePins
                 : listOnly || pins.isEmpty() || askAboutPins(pins);
 
-        var content = new LinkedHashMap<String, Manifest.Content>();
+        Map<String, Manifest.Content> content = new LinkedHashMap<>();
         manifest.content().forEach((key, c) -> content.put(key, c.pinned() && move ? c.withVersion("latest") : c));
         Manifest.Game game = manifest.game();
         Manifest target = manifest.withGame(new Manifest.Game(version, game.loader(), "latest")).withContent(content);
         Lock after = lock(target, before, key -> true, true);
-        Set<String> kept = move ? Set.of() : Set.copyOf(pins);
+        Set<String> kept = move ? setOf() : new HashSet<>(pins);
         if (listOnly) {
             printChanges(before, after, manifest, kept, output);
             if (output.equals("text")) log("nothing was changed (--dry-run)");
             return;
         }
         // Write the new versions back into the pins that moved, and into a pinned build.
-        var written = new LinkedHashMap<String, Manifest.Content>();
+        Map<String, Manifest.Content> written = new LinkedHashMap<>();
         manifest.content().forEach((key, c) -> {
             Lock.Entry e = after.content().get(key);
             written.put(key, c.pinned() && move && e != null ? c.withVersion(e.version()) : c);
@@ -431,7 +488,7 @@ public final class Main {
 
     /** A yes/no question on the console; no when there is no console to ask in. */
     static boolean ask(String question) {
-        var console = System.console();
+        Console console = System.console();
         if (console == null) return false;
         String answer = console.readLine("%s [y/N] ", question);
         return answer != null && answer.trim().toLowerCase().startsWith("y");
@@ -445,8 +502,8 @@ public final class Main {
         Manifest manifest = Manifest.read(dir);
         Lock lock = lockForExport();
         Path zip = output(file, manifest, ".zip");
-        var entries = new TreeMap<String, byte[]>();
-        for (String name : List.of(Manifest.FILE, Lock.FILE, "icon.png", "icon.jpg")) {
+        TreeMap<String, byte[]> entries = new TreeMap<>();
+        for (String name : listOf(Manifest.FILE, Lock.FILE, "icon.png", "icon.jpg")) {
             if (Files.exists(dir.resolve(name))) entries.put(name, read(dir.resolve(name)));
         }
         lock.overrideFiles().keySet().forEach(path -> entries.put(path, read(Overrides.inside(dir, path))));
@@ -494,7 +551,7 @@ public final class Main {
         }
         Manifest manifest = Manifest.read(dir);
         Lock lock = lockForExport();
-        var source = Pack.Source.of(url, null);
+        Pack.Source source = Pack.Source.of(url, null);
         Path out = output(file != null ? file : manifest.name().replaceAll("[\\\\/:*?\"<>|]", "-") + "-prism.zip",
                 manifest, ".zip");
         writeZip(out, PrismInstance.export(manifest, lock, source, Pack.icon(http, Pack.Source.of(null, dir.toString())), jar()));
@@ -598,11 +655,11 @@ public final class Main {
 
     /** writeZip's bytes. */
     static byte[] zip(java.util.SortedMap<String, byte[]> entries) {
-        var bytes = new java.io.ByteArrayOutputStream();
-        try (var out = new java.util.zip.ZipOutputStream(bytes)) {
-            for (var e : entries.entrySet()) {
-                var entry = new java.util.zip.ZipEntry(e.getKey());
-                entry.setTimeLocal(java.time.LocalDateTime.of(2000, 1, 1, 0, 0));
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream out = new ZipOutputStream(bytes)) {
+            for (Map.Entry<String, byte[]> e : entries.entrySet()) {
+                ZipEntry entry = new ZipEntry(e.getKey());
+                entry.setTime(new GregorianCalendar(2000, Calendar.JANUARY, 1).getTimeInMillis()); // zips hold local time
                 out.putNextEntry(entry);
                 out.write(e.getValue());
             }
@@ -630,7 +687,7 @@ public final class Main {
         if (pack.endsWith(".mrpack") || Packwiz.is(pack, dir)) {
             throw new EvokerException(pack + " is a modpack, not an evoker pack; make it one with: evoker import " + pack);
         }
-        var source = Pack.Source.of(url ? pack : null, url ? null : dir.resolve(pack).toString());
+        Pack.Source source = Pack.Source.of(url ? pack : null, url ? null : dir.resolve(pack).toString());
         if (server) {
             new ServerFolder(dir, http).install(source, flags.containsKey("--accept-eula"));
         } else {
@@ -753,22 +810,33 @@ public final class Main {
     /** A modpack (a .mrpack, or a packwiz pack read into the same shape) as a new pack; copyOverrides writes its configs. */
     private void importPack(Mrpack pack, Runnable copyOverrides) {
         Map<String, JsonNode> byHash = modrinth.versionsByHash(
-                pack.files().stream().map(Mrpack.PackFile::sha512).filter(Objects::nonNull).toList());
+                pack.files().stream().map(Mrpack.PackFile::sha512).filter(Objects::nonNull).collect(Collectors.toList()));
         Map<String, String> slugs = modrinth.slugs(
-                byHash.values().stream().map(v -> v.path("project_id").asString()).collect(Collectors.toSet()));
+                byHash.values().stream().map(v -> v.path("project_id").asText("")).collect(Collectors.toSet()));
 
-        var content = new LinkedHashMap<String, Manifest.Content>();
-        var skipped = new ArrayList<String>();
-        var unsourced = new ArrayList<String>();
+        Map<String, Manifest.Content> content = new LinkedHashMap<>();
+        List<String> skipped = new ArrayList<>();
+        List<String> unsourced = new ArrayList<>();
         for (Mrpack.PackFile f : pack.files()) {
             String folder = f.path().substring(0, Math.max(0, f.path().indexOf('/')));
-            String type = switch (folder) {
-                case "mods" -> "mod";
-                case "resourcepacks" -> "resourcepack";
-                case "shaderpacks" -> "shaderpack";
-                case "plugins" -> "plugin";
-                default -> null;
-            };
+            String type;
+            switch (folder) {
+                case "mods":
+                    type = "mod";
+                    break;
+                case "resourcepacks":
+                    type = "resourcepack";
+                    break;
+                case "shaderpacks":
+                    type = "shaderpack";
+                    break;
+                case "plugins":
+                    type = "plugin";
+                    break;
+                default:
+                    type = null;
+                    break;
+            }
             boolean client = !f.client().equals("unsupported"), server = !f.server().equals("unsupported");
             if (type == null || (!client && !server)) {
                 skipped.add(f.path());
@@ -779,14 +847,14 @@ public final class Main {
             boolean unknown = f.client().equals("unknown") || f.server().equals("unknown");
             String side = !type.equals("mod") || unknown ? null : client && server ? "both" : client ? "client" : "server";
             Boolean optional = client && f.client().equals("optional");
-            var v = byHash.get(f.sha512());
+            JsonNode v = byHash.get(f.sha512());
             if (v == null && f.url() == null) {
                 unsourced.add(f.path());
                 continue;
             }
             if (v != null) {
-                content.put("modrinth:" + slugs.get(v.path("project_id").asString()),
-                        new Manifest.Content(v.path("version_number").asString(), side, optional, type, null));
+                content.put("modrinth:" + slugs.get(v.path("project_id").asText("")),
+                        new Manifest.Content(v.path("version_number").asText(""), side, optional, type, null, true));
             } else {
                 content.put("url:" + fileName(f.path()), new Manifest.Content(null,
                         side == null && type.equals("mod") ? "both" : side, optional, type, f.url()));
@@ -797,11 +865,15 @@ public final class Main {
             warn("skipping " + unsourced.size() + " files that aren't on Modrinth and have no download URL: " + unsourced
                     + "; add them with evoker add url:<name> <url> --type <type>");
         }
-        copyOverrides.run();
-
-        String name = pack.name().isBlank() ? "Imported pack" : pack.name();
+        String name = pack.name().trim().isEmpty() ? "Imported pack" : pack.name();
+        // The modpack works as it is, so a dependency that can't be resolved doesn't stop the import (a mod for several
+        // loaders may "require" one that is only for another). Only entries that lack one stay forced.
+        Lock lock = lock(new Manifest(name, "both", pack.game(), content), Lock.empty(), key -> false, false, content.keySet());
+        content.replaceAll((key, c) -> resolver.incomplete().contains(key) ? c
+                : new Manifest.Content(c.version(), c.side(), c.optional(), c.type(), c.url()));
         Manifest manifest = new Manifest(name, "both", pack.game(), content);
-        Lock lock = lock(manifest, Lock.empty(), key -> false, false);
+        copyOverrides.run(); // only now, so that a failed import leaves nothing behind
+        lock = new Lock(lock.game(), lock.server(), lock.content(), Overrides.scan(dir));
         manifest.write(dir);
         lock.write(dir);
         long fromModrinth = content.keySet().stream().filter(k -> k.startsWith("modrinth:")).count();
@@ -824,7 +896,7 @@ public final class Main {
      * (content keys) and refreshBuild ask for; a different game version or loader refreshes everything.
      */
     Lock lock(Manifest manifest, Lock before, Predicate<String> refresh, boolean refreshBuild) {
-        return lock(manifest, before, refresh, refreshBuild, Set.of());
+        return lock(manifest, before, refresh, refreshBuild, setOf());
     }
 
     /** lock, where adding names the entries being added (see Resolver.resolve). */
@@ -839,13 +911,34 @@ public final class Main {
         return new Lock(game.game(), game.server(), content, Overrides.scan(dir));
     }
 
-    private record GamePlan(Lock.Game game, Lock.Server server) {}
+    private static final class GamePlan extends Value {
+        private final Lock.Game game;
+        private final Lock.Server server;
+
+        GamePlan(Lock.Game game, Lock.Server server) {
+            this.game = game;
+            this.server = server;
+        }
+
+        Lock.Game game() {
+            return game;
+        }
+
+        Lock.Server server() {
+            return server;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {game, server};
+        }
+    }
 
     private GamePlan planGame(Manifest manifest, Lock before, boolean refresh) {
         Manifest.Game want = manifest.game();
         Lock.Game have = before.game();
         boolean serverSide = manifest.sides().contains("server");
-        var keep = new GamePlan(have, before.server());
+        GamePlan keep = new GamePlan(have, before.server());
         boolean sameGame = have != null && have.loader().equals(want.loader()) && have.version().equals(want.version());
         boolean stale = !sameGame || (!want.build().equals("latest") && !want.build().equals(have.build()))
                 || serverSide != (before.server() != null);
@@ -853,6 +946,8 @@ public final class Main {
         Server.Resolved resolved;
         try {
             resolved = server.resolve(want);
+        } catch (RateLimitedException e) {
+            throw e;
         } catch (EvokerException e) {
             // Same game: keep what is locked and let the user decide. A new game version needs a loader build.
             if (!sameGame) throw e;
@@ -894,15 +989,96 @@ public final class Main {
     }
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    record GameVersion(String version, String build) {}
+    static final class GameVersion extends Value {
+        private final String version;
+        private final String build;
+
+        GameVersion(String version, String build) {
+            this.version = version;
+            this.build = build;
+        }
+
+        String version() {
+            return version;
+        }
+
+        String build() {
+            return build;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {version, build};
+        }
+    }
 
     /** from is null when nothing was locked. */
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    record GameChange(GameVersion from, GameVersion to) {}
+    static final class GameChange extends Value {
+        private final GameVersion from;
+        private final GameVersion to;
+
+        GameChange(GameVersion from, GameVersion to) {
+            this.from = from;
+            this.to = to;
+        }
+
+        GameVersion from() {
+            return from;
+        }
+
+        GameVersion to() {
+            return to;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {from, to};
+        }
+    }
 
     /** change is added, removed, updated or kept (a pin upgrade left alone); from / to are versions. */
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    record Change(String key, String change, String from, String to, Boolean pinned) {}
+    static final class Change extends Value {
+        private final String key;
+        private final String change;
+        private final String from;
+        private final String to;
+        private final Boolean pinned;
+
+        Change(String key, String change, String from, String to, Boolean pinned) {
+            this.key = key;
+            this.change = change;
+            this.from = from;
+            this.to = to;
+            this.pinned = pinned;
+        }
+
+        String key() {
+            return key;
+        }
+
+        String change() {
+            return change;
+        }
+
+        String from() {
+            return from;
+        }
+
+        String to() {
+            return to;
+        }
+
+        Boolean pinned() {
+            return pinned;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {key, change, from, to, pinned};
+        }
+    }
 
     /** null when the game version and build didn't change. */
     private static GameChange gameChange(Lock before, Lock after) {
@@ -913,9 +1089,9 @@ public final class Main {
     }
 
     private static List<Change> changes(Lock before, Lock after, Manifest manifest, Set<String> kept) {
-        var keys = new TreeSet<>(before.content().keySet());
+        Set<String> keys = new TreeSet<>(before.content().keySet());
         keys.addAll(after.content().keySet());
-        var changes = new ArrayList<Change>();
+        List<Change> changes = new ArrayList<>();
         for (String key : keys) {
             Lock.Entry x = before.content().get(key), y = after.content().get(key);
             Manifest.Content c = manifest.content().get(key);
@@ -939,11 +1115,11 @@ public final class Main {
         GameChange game = gameChange(before, after);
         List<Change> changes = changes(before, after, manifest, kept);
         if (output.equals("json")) {
-            var json = new LinkedHashMap<String, Object>();
+            Map<String, Object> json = new LinkedHashMap<>();
             json.put("format", 2);
             json.put("game", game);
             json.put("content", changes);
-            System.out.println(Json.MAPPER.writeValueAsString(json));
+            System.out.println(Json.string(json));
             return;
         }
         changeLines(game, changes).forEach(Main::log);
@@ -953,19 +1129,28 @@ public final class Main {
 
     /** The game change and content changes between two locks, one line each, as printChanges shows them. */
     static List<String> changeLines(Lock before, Lock after, Manifest manifest) {
-        return changeLines(gameChange(before, after), changes(before, after, manifest, Set.of()));
+        return changeLines(gameChange(before, after), changes(before, after, manifest, setOf()));
     }
 
     private static List<String> changeLines(GameChange game, List<Change> changes) {
-        var lines = new ArrayList<String>();
+        List<String> lines = new ArrayList<>();
         if (game != null) lines.add("game: " + (game.from() == null ? "" : label(game.from()) + " -> ") + label(game.to()));
         for (Change c : changes) {
-            lines.add(c.key() + switch (c.change()) {
-                case "added" -> ": added" + (c.to() == null ? "" : " " + c.to());
-                case "removed" -> ": removed";
-                case "kept" -> ": kept " + c.from() + " (pinned)";
-                default -> c.from() == null ? ": file changed" : ": " + c.from() + " -> " + c.to();
-            });
+            String what;
+            switch (c.change()) {
+                case "added":
+                    what = "added" + (c.to() == null ? "" : " " + c.to());
+                    break;
+                case "removed":
+                    what = "removed";
+                    break;
+                case "kept":
+                    what = "kept " + c.from() + " (pinned)";
+                    break;
+                default:
+                    what = c.from() == null ? "file changed" : c.from() + " -> " + c.to();
+            }
+            lines.add(c.key() + ": " + what);
         }
         return lines;
     }
@@ -976,11 +1161,101 @@ public final class Main {
 
     /** One row of evoker list; also its JSON shape. pinned is null for dependencies and URL entries. */
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    record Listed(String key, String type, String projectId, String version, Boolean pinned, List<String> sides,
-                  boolean optional, List<String> requiredBy) {}
+    static final class Listed extends Value {
+        private final String key;
+        private final String type;
+        private final String projectId;
+        private final String version;
+        private final Boolean pinned;
+        private final List<String> sides;
+        private final boolean optional;
+        private final List<String> requiredBy;
+
+        Listed(String key, String type, String projectId, String version, Boolean pinned, List<String> sides,
+                boolean optional, List<String> requiredBy) {
+            this.key = key;
+            this.type = type;
+            this.projectId = projectId;
+            this.version = version;
+            this.pinned = pinned;
+            this.sides = sides;
+            this.optional = optional;
+            this.requiredBy = requiredBy;
+        }
+
+        String key() {
+            return key;
+        }
+
+        String type() {
+            return type;
+        }
+
+        String projectId() {
+            return projectId;
+        }
+
+        String version() {
+            return version;
+        }
+
+        Boolean pinned() {
+            return pinned;
+        }
+
+        List<String> sides() {
+            return sides;
+        }
+
+        boolean optional() {
+            return optional;
+        }
+
+        List<String> requiredBy() {
+            return requiredBy;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {key, type, projectId, version, pinned, sides, optional, requiredBy};
+        }
+    }
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    record ListedGame(String version, String loader, String build, boolean pinned) {}
+    static final class ListedGame extends Value {
+        private final String version;
+        private final String loader;
+        private final String build;
+        private final boolean pinned;
+
+        ListedGame(String version, String loader, String build, boolean pinned) {
+            this.version = version;
+            this.loader = loader;
+            this.build = build;
+            this.pinned = pinned;
+        }
+
+        String version() {
+            return version;
+        }
+
+        String loader() {
+            return loader;
+        }
+
+        String build() {
+            return build;
+        }
+
+        boolean pinned() {
+            return pinned;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {version, loader, build, pinned};
+        }
+    }
 
     /** list [type] [--output=text|json]: what evoker.json asks for and evoker.lock has, offline. */
     String list(String type, String output) {
@@ -988,34 +1263,34 @@ public final class Main {
         Manifest manifest = Manifest.read(dir);
         Lock lock = Lock.read(dir);
         Manifest.Game g = manifest.game();
-        var game = new ListedGame(g.version(), g.loader(), lock.game() == null ? g.build() : lock.game().build(),
+        ListedGame game = new ListedGame(g.version(), g.loader(), lock.game() == null ? g.build() : lock.game().build(),
                 !g.build().equals("latest"));
-        var rows = new ArrayList<Listed>();
-        var keys = new TreeSet<>(manifest.content().keySet());
+        List<Listed> rows = new ArrayList<>();
+        Set<String> keys = new TreeSet<>(manifest.content().keySet());
         keys.addAll(lock.content().keySet());
         for (String key : keys) {
             Manifest.Content wanted = manifest.content().get(key);
             Lock.Entry entry = lock.content().get(key);
             Boolean pinned = wanted == null || wanted.url() != null ? null : wanted.pinned();
             Listed row = entry == null
-                    ? new Listed(key, wanted.type(), null, wanted.version(), pinned, null, wanted.isOptional(), List.of())
+                    ? new Listed(key, wanted.type(), null, wanted.version(), pinned, null, wanted.isOptional(), listOf())
                     : new Listed(key, entry.type(), entry.projectId(), entry.version(), pinned, entry.sides(),
                             Boolean.TRUE.equals(entry.optional()),
-                            entry.requiredBy() == null ? List.of() : entry.requiredBy());
+                            entry.requiredBy() == null ? listOf() : entry.requiredBy());
             if (type == null || type.equals(row.type())) rows.add(row);
         }
         if (output.equals("json")) {
-            var json = new LinkedHashMap<String, Object>();
+            Map<String, Object> json = new LinkedHashMap<>();
             json.put("format", 2);
             json.put("game", game);
             json.put("content", rows);
-            return Json.MAPPER.writeValueAsString(json);
+            return Json.string(json);
         }
-        var out = new StringBuilder(manifest.name() + " (" + manifest.side() + "): " + g.loader() + " " + g.version()
+        StringBuilder out = new StringBuilder(manifest.name() + " (" + manifest.side() + "): " + g.loader() + " " + g.version()
                 + (game.build() == null ? "" : " build " + game.build()) + (game.pinned() ? " (pinned)" : "") + "\n");
         int keyWidth = rows.stream().mapToInt(r -> r.key().length()).max().orElse(0);
-        int versionWidth = rows.stream().mapToInt(r -> Objects.requireNonNullElse(r.version(), "-").length()).max().orElse(0);
-        var groups = new LinkedHashMap<String, List<Listed>>();
+        int versionWidth = rows.stream().mapToInt(r -> Compat.orElse(r.version(), "-").length()).max().orElse(0);
+        Map<String, List<Listed>> groups = new LinkedHashMap<>();
         for (String t : Manifest.TYPES) groups.put(t + "s", new ArrayList<>());
         groups.put("not locked yet", new ArrayList<>());
         for (Listed r : rows) groups.get(r.sides() == null || r.type() == null ? "not locked yet" : r.type() + "s").add(r);
@@ -1029,10 +1304,10 @@ public final class Main {
                         : !r.requiredBy().isEmpty() ? "dependency of " + String.join(", ", r.requiredBy())
                         : "url";
                 out.append(String.format("  %-" + keyWidth + "s  %-" + versionWidth + "s  %-6s  %s%s%n",
-                        r.key(), Objects.requireNonNullElse(r.version(), "-"), sides, status,
+                        r.key(), Compat.orElse(r.version(), "-"), sides, status,
                         r.optional() ? ", optional" : ""));
             }
         });
-        return out.toString().stripTrailing();
+        return Compat.stripTrailing(out.toString());
     }
 }

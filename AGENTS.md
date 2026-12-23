@@ -4,7 +4,7 @@ Instructions for coding agents working on evoker.
 
 ## What this is
 
-evoker is a Java 21 CLI package manager for Minecraft. A pack is `evoker.json` (author-written: name, side, game version, loader, content) plus `evoker.lock` (tool-written: exact versions, URLs, hashes, sides). Pack commands only edit those two files; servers and Prism clients install from a published pack. File formats, commands and behavior are documented in [`wiki/`](wiki/). Treat it as the spec, and update it when behavior changes.
+evoker is a Java 8 CLI package manager for Minecraft. A pack is `evoker.json` (author-written: name, side, game version, loader, content) plus `evoker.lock` (tool-written: exact versions, URLs, hashes, sides). Pack commands only edit those two files; servers and Prism clients install from a published pack. File formats, commands and behavior are documented in [`wiki/`](wiki/). Treat it as the spec, and update it when behavior changes.
 
 ## Build and test
 
@@ -14,7 +14,8 @@ evoker is a Java 21 CLI package manager for Minecraft. A pack is `evoker.json` (
 ```
 
 - Output: `target/evoker.jar` (shaded, runnable with `java -jar`).
-- `JAVA_HOME` must point at a JDK 21 folder, not its `bin`.
+- `JAVA_HOME` must point at a JDK folder (8 or newer), not its `bin`. `sdk env` picks the one in `.sdkmanrc`, Temurin 8.
+- The code has to compile and run on Java 8: no records, `var`, text blocks or newer library calls. A newer JDK checks that too (`maven.compiler.release`).
 - In Git Bash on Windows, if `./mvnw` fails downloading Maven, an old `wget` is on PATH; use `mvnw.cmd` or remove it from PATH.
 
 ## Code layout
@@ -23,7 +24,7 @@ evoker is a Java 21 CLI package manager for Minecraft. A pack is `evoker.json` (
 
 - `Main`: CLI entry; a `switch` on the command, no CLI library. Also the pack commands and `lock()`: resolving a pack into its lock (online only for what the lock doesn't already satisfy)
 - `Manifest`, `Lock`: `evoker.json` / `evoker.lock` records and JSON IO (`Json` holds the one mapper)
-- `Source` + `Modrinth`, `Hangar`, `UrlSource`: content providers; `Mrpack` / `Packwiz`: .mrpack files and packwiz packs, read for `import` and written for `export` (Prism instances are read for `import` in `PrismInstance`)
+- `Source` + `Modrinth`, `Hangar`, `UrlSource`: content providers (`Source.prepare` hears what is coming, so `Modrinth` can look it up in batches: keep the request counts in `ModrinthRequestsTest` low); `Mrpack` / `Packwiz`: .mrpack files and packwiz packs, read for `import` and written for `export` (Prism instances are read for `import` in `PrismInstance`)
 - `Server`: per-loader build resolution, installers (quilt, neoforge, spigot) and launch command
 - `Resolver`: recursive dependency resolution, conflicts, pruning, keep-locked-on-failure, and each entry's sides
 - `PackServer`: `evoker serve`, a plain-HTTP server (JDK `com.sun.net.httpserver`) for one pack folder, plus its `export prism` zip
@@ -37,7 +38,9 @@ evoker is a Java 21 CLI package manager for Minecraft. A pack is `evoker.json` (
 - `DataFixer`: the shared `format` number of evoker's own files, the fixers from 0.6.0's formats onward, warning about old packs (`evoker migrate`), and upgrading evoker's own state
 - `Config`: `evoker config`, evoker's own settings (a server's `.evoker/config.json`, or the user's)
 - `install.sh` / `install.ps1` (repo root): one-command installers; CI runs both against the built jar
-- `Http`: JSON GETs and hashed downloads; `Apis`: every upstream base URL; `EvokerException`: user-facing errors
+- `Value`: base of the immutable data classes (records, for Java 8); ones read from JSON name their constructor's properties with `@ConstructorProperties`
+- `Compat`: what newer standard libraries have and Java 8's lacks (`listOf`, `mapOf`, `readString`, ...)
+- `Http`: JSON GETs and hashed downloads, following redirects; `Http.patient()`, for looking up content, waits when rate limited; `Apis`: every upstream base URL; `EvokerException`: user-facing errors
 
 Tests live in `src/test/java/com/gavinhsmith/evoker/`. `FakeApi` serves fixtures over a local HTTP server; `FakeServer` / `FakeInstaller` are built into jars at test time so the real process launching is exercised.
 
@@ -46,7 +49,7 @@ Tests live in `src/test/java/com/gavinhsmith/evoker/`. `FakeApi` serves fixtures
 - Changing the shape of any file evoker writes (`evoker.json`, `evoker.lock`, `.evoker/*.json`, `config.json`) means adding a fixer to `DataFixer.FIXERS` (with a test that the old shape reads), the version to `DataFixer.SINCE`, and a row in `wiki/Formats.md`. Never break an old file silently.
 
 - Pack commands never install anything; they resolve into `evoker.lock` (hashes come from upstream, or a one-off temp download).
-- If something can't be resolved but is locked, keep the locked version and warn (`update` / `upgrade` never fail on content; `upgrade` does fail without a loader build).
+- If something can't be resolved but is locked, keep the locked version and warn (`update` / `upgrade` never fail on content; `upgrade` does fail without a loader build). Except a rate limit that outlasts the waiting (`RateLimitedException`): that stops the command, since nothing was really checked.
 - Resolving goes online only when `evoker.json` asks for something the lock doesn't satisfy.
 - A file whose download no longer matches its locked hash is never installed (warning); `update` is how a URL entry accepts a new file.
 - Never block `server start`: an unreachable pack or a failed download keeps what is installed, with a warning.
@@ -54,7 +57,7 @@ Tests live in `src/test/java/com/gavinhsmith/evoker/`. `FakeApi` serves fixtures
 
 ## Rules
 
-- Standard library first (`java.net.http`, `MessageDigest`, `Properties`, `ProcessBuilder`). Jackson (databind and its TOML module, for packwiz) is the only runtime dependency; ask before adding another.
+- Standard library first (`HttpURLConnection`, `MessageDigest`, `Properties`, `ProcessBuilder`). Jackson (databind and its TOML module, for packwiz) is the only runtime dependency, on 2.x because 3.x needs Java 17; ask before adding another.
 - No abstractions without a second implementation. Prefer deleting code to adding it.
 - API clients take their base URL as a constructor argument so tests can point them at a local `com.sun.net.httpserver.HttpServer`.
 - New logic needs a unit test. A new API client needs JSON fixtures in `src/test/resources/fixtures/` and an integration test. Tests that touch the real network are tagged `@Tag("live")`.

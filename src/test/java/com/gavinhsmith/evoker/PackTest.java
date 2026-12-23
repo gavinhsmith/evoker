@@ -1,5 +1,12 @@
 package com.gavinhsmith.evoker;
 
+import com.fasterxml.jackson.dataformat.toml.TomlMapper;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import java.util.zip.ZipFile;
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.setOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -50,9 +57,9 @@ class PackTest {
 
     /** Everything in the pack folder except evoker.json and evoker.lock. */
     private List<String> otherFiles() throws IOException {
-        try (var files = Files.list(dir)) {
+        try (Stream<Path> files = Files.list(dir)) {
             return files.map(f -> f.getFileName().toString())
-                    .filter(n -> !n.equals(Manifest.FILE) && !n.equals(Lock.FILE)).toList();
+                    .filter(n -> !n.equals(Manifest.FILE) && !n.equals(Lock.FILE)).collect(Collectors.toList());
         }
     }
 
@@ -70,13 +77,13 @@ class PackTest {
         assertEquals(new Lock.Game("1.21.4", "fabric", "0.19.5"), lock.game());
         assertEquals(new Lock.Server(api.base + "/fabric/v2/versions/loader/1.21.4/0.19.5/1.1.2/server/jar", null),
                 lock.server());
-        assertEquals(List.of(), otherFiles());
+        assertEquals(listOf(), otherFiles());
     }
 
     /** The names in a zip, in order. */
     private static List<String> entries(Path zip) throws IOException {
-        try (var z = new java.util.zip.ZipFile(zip.toFile())) {
-            return z.stream().map(java.util.zip.ZipEntry::getName).toList();
+        try (ZipFile z = new ZipFile(zip.toFile())) {
+            return z.stream().map(java.util.zip.ZipEntry::getName).collect(Collectors.toList());
         }
     }
 
@@ -85,16 +92,16 @@ class PackTest {
         fabric();
         assertEquals(0, run("create", "My Pack", "fabric", "1.21.4"));
         Files.createDirectories(dir.resolve("overrides/config"));
-        Files.writeString(dir.resolve("overrides/config/a.toml"), "a");
+        Compat.writeString(dir.resolve("overrides/config/a.toml"), "a");
         Files.write(dir.resolve("icon.png"), new byte[] {1});
         Files.createDirectories(dir.resolve(".git/objects"));
-        Files.writeString(dir.resolve(".git/HEAD"), "ref");
-        Files.writeString(dir.resolve("README.md"), "readme");
+        Compat.writeString(dir.resolve(".git/HEAD"), "ref");
+        Compat.writeString(dir.resolve("README.md"), "readme");
 
         String out = Output.out(() -> assertEquals(0, run("zip")));
 
         Path zip = dir.resolve("My Pack.zip");
-        List<String> pack = List.of("evoker.json", "evoker.lock", "icon.png", "overrides/config/a.toml");
+        List<String> pack = listOf("evoker.json", "evoker.lock", "icon.png", "overrides/config/a.toml");
         assertEquals(pack, entries(zip));
         assertTrue(out.contains("recorded the changed override files"), out);
         assertTrue(Lock.read(dir).overrideFiles().containsKey("overrides/config/a.toml"), "edited without an update");
@@ -127,9 +134,9 @@ class PackTest {
         assertEquals(0, run("add", "url:shiny", api.base + "/dl/shader.zip", "--type", "shaderpack", "--optional"));
         assertEquals(0, run("add", "url:dp", api.base + "/dl/dp.zip", "--type", "datapack"));
         Files.createDirectories(dir.resolve("overrides/config"));
-        Files.writeString(dir.resolve("overrides/config/a.toml"), "a");
+        Compat.writeString(dir.resolve("overrides/config/a.toml"), "a");
         Files.createDirectories(dir.resolve("client-overrides"));
-        Files.writeString(dir.resolve("client-overrides/options.txt"), "o");
+        Compat.writeString(dir.resolve("client-overrides/options.txt"), "o");
     }
 
     @Test
@@ -140,12 +147,12 @@ class PackTest {
 
         assertTrue(err.contains("leaving out [url:dp]"), err);
         Path mrpack = dir.resolve("My Pack.mrpack");
-        assertEquals(List.of("client-overrides/options.txt", "modrinth.index.json", "overrides/config/a.toml"),
+        assertEquals(listOf("client-overrides/options.txt", "modrinth.index.json", "overrides/config/a.toml"),
                 entries(mrpack));
         Mrpack read = Mrpack.read(mrpack);
         assertEquals("My Pack", read.name());
         assertEquals(new Manifest.Game("1.21.4", "fabric", "0.19.5"), read.game());
-        assertEquals(List.of(
+        assertEquals(listOf(
                 new Mrpack.PackFile("mods/modrinth-BBBB.jar", FakeServer.hash("SHA-512", beta), api.base + "/files/beta-1.jar",
                         "required", "required"),
                 new Mrpack.PackFile("shaderpacks/url-shiny.zip", FakeServer.hash("SHA-512", "shader".getBytes()),
@@ -168,22 +175,22 @@ class PackTest {
         Packwiz packwiz = Packwiz.of(null, "pw", dir);
         Mrpack read = packwiz.read();
         assertEquals(new Manifest.Game("1.21.4", "fabric", "0.19.5"), read.game());
-        assertEquals(List.of(
+        assertEquals(listOf(
                 new Mrpack.PackFile("mods/modrinth-BBBB.jar", FakeServer.hash("SHA-512", beta), api.base + "/files/beta-1.jar",
                         "unknown", "unknown"),
                 new Mrpack.PackFile("shaderpacks/url-shiny.zip", null, api.base + "/dl/shader.zip", "optional", "unsupported")),
                 read.files());
         assertEquals(1, read.overrides());
         packwiz.copyOverrides(dir.resolve("copy"));
-        assertEquals("a", Files.readString(dir.resolve("copy/overrides/config/a.toml")), "index.toml hashes check out");
-        String beta = Files.readString(dir.resolve("pw/mods/beta.pw.toml"));
+        assertEquals("a", Compat.readString(dir.resolve("copy/overrides/config/a.toml")), "index.toml hashes check out");
+        String beta = Compat.readString(dir.resolve("pw/mods/beta.pw.toml"));
         assertTrue(beta.contains("[update.modrinth]\nmod-id = \"BBBB\""), beta);
 
-        var toml = new tools.jackson.dataformat.toml.TomlMapper();
+        TomlMapper toml = new TomlMapper();
         String indexHash = FakeServer.hash("SHA-256", Files.readAllBytes(dir.resolve("pw/index.toml")));
-        assertEquals(indexHash, toml.readTree(dir.resolve("pw/pack.toml").toFile()).path("index").path("hash").asString());
+        assertEquals(indexHash, toml.readTree(dir.resolve("pw/pack.toml").toFile()).path("index").path("hash").asText(""));
 
-        Files.writeString(dir.resolve("pw/README.md"), "readme");
+        Compat.writeString(dir.resolve("pw/README.md"), "readme");
         assertEquals(0, run("remove", "url:shiny"));
         Output.err(() -> assertEquals(0, run("export", "packwiz", "pw")));
         assertTrue(Files.exists(dir.resolve("pw/README.md")), "only the earlier export is replaced");
@@ -208,7 +215,7 @@ class PackTest {
         String err = Output.err(() -> assertEquals(1, run("install", "pack.mrpack")));
         assertTrue(err.contains("evoker import pack.mrpack"), err);
         Files.createDirectories(dir.resolve("sub"));
-        Files.writeString(dir.resolve("sub/evoker.json"), "{}");
+        Compat.writeString(dir.resolve("sub/evoker.json"), "{}");
         err = Output.err(() -> assertEquals(1, run("import", "sub")));
         assertTrue(err.contains("evoker install sub"), err);
     }
@@ -218,7 +225,7 @@ class PackTest {
         fabric();
         assertEquals(0, run("create", "P", "fabric", "1.21.4"));
         Files.createDirectories(dir.resolve("overrides/config"));
-        Files.writeString(dir.resolve("overrides/config/a.toml"), "x");
+        Compat.writeString(dir.resolve("overrides/config/a.toml"), "x");
 
         assertEquals(0, run("update"));
 
@@ -252,10 +259,10 @@ class PackTest {
 
     @Test
     void createRefusesToOverwriteAndUnknownLoaders() throws IOException {
-        Files.writeString(dir.resolve(Manifest.FILE), "{}");
+        Compat.writeString(dir.resolve(Manifest.FILE), "{}");
         String err = Output.err(() -> assertEquals(1, run("create", "x", "paper", "1.21.4")));
         assertTrue(err.contains("already exists"), err);
-        assertEquals("{}", Files.readString(dir.resolve(Manifest.FILE)));
+        assertEquals("{}", Compat.readString(dir.resolve(Manifest.FILE)));
 
         Files.delete(dir.resolve(Manifest.FILE));
         err = Output.err(() -> assertEquals(1, run("create", "x", "forge", "1.21.4")));
@@ -278,15 +285,15 @@ class PackTest {
 
         Output.err(() -> assertEquals(0, run("add", "alpha")));
 
-        assertEquals(Set.of("modrinth:alpha"), Manifest.read(dir).content().keySet());
+        assertEquals(setOf("modrinth:alpha"), Manifest.read(dir).content().keySet());
         Lock lock = Lock.read(dir);
         Lock.Entry alpha = lock.content().get("modrinth:alpha"), beta = lock.content().get("modrinth:beta");
         assertEquals("2.0", alpha.version());
-        assertEquals(List.of("client", "server"), alpha.sides(), "server required, client optional: both");
+        assertEquals(listOf("client", "server"), alpha.sides(), "server required, client optional: both");
         assertEquals("sha512:A512", alpha.hash());
-        assertEquals(List.of("modrinth:alpha"), beta.requiredBy());
-        assertEquals(List.of("client", "server"), beta.sides(), "where alpha needs it");
-        assertEquals(List.of(), otherFiles());
+        assertEquals(listOf("modrinth:alpha"), beta.requiredBy());
+        assertEquals(listOf("client", "server"), beta.sides(), "where alpha needs it");
+        assertEquals(listOf(), otherFiles());
     }
 
     @Test
@@ -298,30 +305,49 @@ class PackTest {
         assertEquals(new Manifest.Content("1.0", null, true, null, null), Manifest.read(dir).content().get("modrinth:beta"));
         Lock.Entry beta = Lock.read(dir).content().get("modrinth:beta");
         assertEquals(Boolean.TRUE, beta.optional());
-        assertEquals(List.of("client", "server"), beta.sides());
+        assertEquals(listOf("client", "server"), beta.sides());
     }
 
     @Test
     void addRefusesWhatCannotRunOnThePacksSides() throws IOException {
         fabricPack("server");
-        String before = Files.readString(dir.resolve(Manifest.FILE));
+        String before = Compat.readString(dir.resolve(Manifest.FILE));
 
         // shiny is only a resource pack on fabric: client-only
         String err = Output.err(() -> assertEquals(1, run("add", "shiny")));
 
         assertTrue(err.contains("runs only on the client, and this is a server pack"), err);
-        assertEquals(before, Files.readString(dir.resolve(Manifest.FILE)));
+        assertEquals(before, Compat.readString(dir.resolve(Manifest.FILE)));
+    }
+
+    @Test
+    void addsSeveralAtOnceOrNone() {
+        fabricPack("both");
+        String err = Output.err(() -> assertEquals(1, run("add", "beta", "nope")));
+        assertTrue(err.contains("no Modrinth project \"nope\""), err);
+        assertTrue(Manifest.read(dir).content().isEmpty());
+        err = Output.err(() -> assertEquals(1, run("add", "beta", "modrinth:beta@1.0")));
+        assertTrue(err.contains("modrinth:beta is there twice"), err);
+        err = Output.err(() -> assertEquals(1, run("add", "beta", "url:x", api.base + "/dl/x.jar")));
+        assertTrue(err.contains("one at a time"), err);
+
+        String out = Output.out(() -> Output.err(() -> assertEquals(0, run("add", "alpha", "modrinth:beta@1.0", "--optional"))));
+        assertTrue(out.contains("added modrinth:alpha") && out.contains("added modrinth:beta"), out);
+        Map<String, Manifest.Content> content = Manifest.read(dir).content();
+        assertEquals(new Manifest.Content("latest", null, true, null, null), content.get("modrinth:alpha"));
+        assertEquals(new Manifest.Content("1.0", null, true, null, null), content.get("modrinth:beta"));
+        assertEquals(listOf("modrinth:alpha"), Lock.read(dir).content().get("modrinth:beta").requiredBy());
     }
 
     @Test
     void addFailureLeavesThePackUntouched() throws IOException {
         fabricPack("both");
-        String manifest = Files.readString(dir.resolve(Manifest.FILE)), lock = Files.readString(dir.resolve(Lock.FILE));
+        String manifest = Compat.readString(dir.resolve(Manifest.FILE)), lock = Compat.readString(dir.resolve(Lock.FILE));
 
         Output.err(() -> assertEquals(1, run("add", "nope")));
 
-        assertEquals(manifest, Files.readString(dir.resolve(Manifest.FILE)));
-        assertEquals(lock, Files.readString(dir.resolve(Lock.FILE)));
+        assertEquals(manifest, Compat.readString(dir.resolve(Manifest.FILE)));
+        assertEquals(lock, Compat.readString(dir.resolve(Lock.FILE)));
     }
 
     @Test
@@ -337,8 +363,8 @@ class PackTest {
         Lock.Entry e = Lock.read(dir).content().get("url:mypack");
         assertEquals("sha256:" + FakeServer.hash("SHA-256", pack), e.hash());
         assertEquals(FakeServer.hash("SHA-1", pack), e.sha1());
-        assertEquals(List.of("client"), e.sides());
-        assertEquals(List.of(), otherFiles());
+        assertEquals(listOf("client"), e.sides());
+        assertEquals(listOf(), otherFiles());
     }
 
     @Test

@@ -40,11 +40,12 @@ Set-Content -Path (Join-Path $dir 'evoker.cmd') -Encoding ASCII -Value @(
 
 $java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\java.exe' } else { 'java' }
 if (-not (Get-Command $java -ErrorAction SilentlyContinue)) {
-    Write-Warning 'Java not found. evoker needs Java 21 or newer (https://adoptium.net).'
+    Write-Warning 'Java not found. evoker needs Java 8 or newer (https://adoptium.net).'
 } else {
     $info = (& $java -version 2>&1 | Out-String)
-    if ($info -match 'version "(\d+)' -and [int]$Matches[1] -lt 21) {
-        Write-Warning "Found Java $($Matches[1]); evoker needs Java 21 or newer (https://adoptium.net)."
+    # Java 8 calls itself 1.8.0
+    if ($info -match 'version "(?:1\.)?(\d+)' -and [int]$Matches[1] -lt 8) {
+        Write-Warning "Found Java $($Matches[1]); evoker needs Java 8 or newer (https://adoptium.net)."
     }
 }
 

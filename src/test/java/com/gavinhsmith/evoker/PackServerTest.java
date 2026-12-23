@@ -5,12 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.TreeMap;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,22 +25,19 @@ class PackServerTest {
     Path pack;
     HttpServer server;
     String url;
-    final HttpClient client = HttpClient.newHttpClient();
 
     @BeforeEach
     void serve() throws IOException {
         pack = root.resolve("pack");
         Files.createDirectories(pack.resolve("overrides/config"));
-        Files.writeString(pack.resolve("overrides/config/a.toml"), "a");
-        Files.writeString(pack.resolve(Manifest.FILE), """
-                { "name": "Served", "side": "both", "game": { "version": "1.21.4", "loader": "fabric" } }
-                """);
-        Files.writeString(pack.resolve(Lock.FILE), "{ \"lockVersion\": 2, \"game\": { \"version\": \"1.21.4\", "
+        Compat.writeString(pack.resolve("overrides/config/a.toml"), "a");
+        Compat.writeString(pack.resolve(Manifest.FILE), "{ \"name\": \"Served\", \"side\": \"both\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\" } }\n");
+        Compat.writeString(pack.resolve(Lock.FILE), "{ \"lockVersion\": 2, \"game\": { \"version\": \"1.21.4\", "
                 + "\"loader\": \"fabric\", \"build\": \"0.19.5\" }, \"overrides\": "
-                + Json.MAPPER.writeValueAsString(Overrides.scan(pack)) + " }");
-        Files.writeString(pack.resolve("overrides/config/unlisted.toml"), "not in the lock");
-        Files.writeString(pack.resolve("notes.txt"), "private");
-        Files.writeString(root.resolve("secret.txt"), "outside");
+                + Json.string(Overrides.scan(pack)) + " }");
+        Compat.writeString(pack.resolve("overrides/config/unlisted.toml"), "not in the lock");
+        Compat.writeString(pack.resolve("notes.txt"), "private");
+        Compat.writeString(root.resolve("secret.txt"), "outside");
         server = PackServer.start(pack, null, 0);
         url = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
     }
@@ -49,9 +47,10 @@ class PackServerTest {
         server.stop(0);
     }
 
-    private HttpResponse<String> send(String method, String path) throws IOException, InterruptedException {
-        return client.send(HttpRequest.newBuilder(URI.create(url + path)).method(method, HttpRequest.BodyPublishers.noBody())
-                .build(), HttpResponse.BodyHandlers.ofString());
+    private HttpURLConnection send(String method, String path) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(url + path).openConnection();
+        connection.setRequestMethod(method);
+        return connection;
     }
 
     @Test
@@ -60,47 +59,45 @@ class PackServerTest {
         assertEquals("Served", fetched.manifest().name());
         assertEquals("0.19.5", fetched.lock().game().build());
 
-        Files.writeString(pack.resolve(Manifest.FILE), Files.readString(pack.resolve(Manifest.FILE)).replace("Served", "Edited"));
+        Compat.writeString(pack.resolve(Manifest.FILE), Compat.readString(pack.resolve(Manifest.FILE)).replace("Served", "Edited"));
         assertEquals("Edited", Pack.fetch(new Http(), Pack.Source.of(url, null)).manifest().name(), "read on every request");
     }
 
     @Test
-    void servesOnlyThePack() throws Exception {
-        assertEquals("a", send("GET", "overrides/config/a.toml").body());
-        assertEquals(404, send("GET", "overrides/config/unlisted.toml").statusCode(), "not in the lock");
-        assertEquals(404, send("GET", "notes.txt").statusCode());
-        assertEquals(404, send("GET", "icon.png").statusCode(), "listed, but not there");
-        assertEquals(404, send("GET", "overrides/..%2F..%2Fsecret.txt").statusCode());
-        assertEquals(404, send("GET", "").statusCode());
+    void servesOnlyThePack() throws IOException {
+        assertEquals("a", new String(new Http().bytesOrNull(url + "overrides/config/a.toml")));
+        assertEquals(404, send("GET", "overrides/config/unlisted.toml").getResponseCode(), "not in the lock");
+        assertEquals(404, send("GET", "notes.txt").getResponseCode());
+        assertEquals(404, send("GET", "icon.png").getResponseCode(), "listed, but not there");
+        assertEquals(404, send("GET", "overrides/..%2F..%2Fsecret.txt").getResponseCode());
+        assertEquals(404, send("GET", "").getResponseCode());
     }
 
     @Test
-    void getAndHeadOnly() throws Exception {
-        var head = send("HEAD", Manifest.FILE);
-        assertEquals(200, head.statusCode());
-        assertEquals("application/json", head.headers().firstValue("Content-Type").orElse(null));
-        assertEquals("", head.body());
-        var post = send("POST", Manifest.FILE);
-        assertEquals(405, post.statusCode());
-        assertTrue(post.headers().firstValue("Allow").orElse("").contains("GET"));
+    void getAndHeadOnly() throws IOException {
+        HttpURLConnection head = send("HEAD", Manifest.FILE);
+        assertEquals(200, head.getResponseCode());
+        assertEquals("application/json", head.getContentType());
+        assertEquals(-1, head.getInputStream().read());
+        HttpURLConnection post = send("POST", Manifest.FILE);
+        assertEquals(405, post.getResponseCode());
+        assertTrue(post.getHeaderField("Allow").contains("GET"));
     }
 
     @Test
-    void withEvokerJarItServesThePackAsAPrismInstance() throws Exception {
-        assertEquals(404, send("GET", PackServer.PRISM_ZIP).statusCode(), "not running from a jar");
+    void withEvokerJarItServesThePackAsAPrismInstance() throws IOException {
+        assertEquals(404, send("GET", PackServer.PRISM_ZIP).getResponseCode(), "not running from a jar");
 
         Path jar = root.resolve("evoker.jar");
-        Files.writeString(jar, "evoker");
+        Compat.writeString(jar, "evoker");
         HttpServer withJar = PackServer.start(pack, jar, 0);
         try {
             String base = "http://127.0.0.1:" + withJar.getAddress().getPort() + "/";
-            var response = client.send(HttpRequest.newBuilder(URI.create(base + PackServer.PRISM_ZIP)).build(),
-                    HttpResponse.BodyHandlers.ofByteArray());
-            assertEquals(200, response.statusCode());
-            var files = new java.util.TreeMap<String, String>();
-            try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(response.body()))) {
-                for (var e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
-                    files.put(e.getName(), new String(zip.readAllBytes()));
+            byte[] response = new Http().bytesOrNull(base + PackServer.PRISM_ZIP);
+            TreeMap<String, String> files = new TreeMap<>();
+            try (ZipInputStream zip = new ZipInputStream(new java.io.ByteArrayInputStream(response))) {
+                for (ZipEntry e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
+                    files.put(e.getName(), new String(Compat.readAllBytes(zip)));
                 }
             }
             assertEquals("evoker", files.get(".evoker/evoker.jar"));

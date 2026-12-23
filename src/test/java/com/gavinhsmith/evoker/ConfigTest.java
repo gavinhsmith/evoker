@@ -1,5 +1,6 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -8,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,21 +32,21 @@ class ConfigTest {
     }
 
     private String run(String... args) {
-        return Output.out(() -> assertEquals(0, Main.run(dir, Apis.DEFAULT, args))).strip();
+        return Output.out(() -> assertEquals(0, Main.run(dir, Apis.DEFAULT, args))).trim();
     }
 
     @Test
     void serverSettingsHaveDefaultsAndTypes() {
         Config c = Config.server(dir);
         assertEquals("java", c.string("java"));
-        assertEquals(List.of(), c.strings("jvmArgs"));
+        assertEquals(listOf(), c.strings("jvmArgs"));
         assertTrue(c.bool("syncOnStart"));
 
         c.set("jvmArgs", "[\"-Xmx4G\"]");
         c.set("syncOnStart", "false");
         c.set("java", "C:\\Program Files\\Java\\bin\\java.exe");
 
-        assertEquals(List.of("-Xmx4G"), c.strings("jvmArgs"));
+        assertEquals(listOf("-Xmx4G"), c.strings("jvmArgs"));
         assertFalse(c.bool("syncOnStart"));
         assertEquals("C:\\Program Files\\Java\\bin\\java.exe", Config.server(dir).string("java"));
         assertTrue(assertThrows(EvokerException.class, () -> c.set("syncOnStart", "maybe")).getMessage()

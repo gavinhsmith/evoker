@@ -9,7 +9,7 @@ evoker is a package manager for Minecraft. A **pack** describes a complete envir
 
 ## Quick start
 
-Install (Java 21+ required):
+Install (Java 8+ required):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/main/install.sh | bash   # Linux / macOS

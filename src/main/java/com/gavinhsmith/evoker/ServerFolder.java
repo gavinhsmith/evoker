@@ -1,15 +1,18 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.setOf;
+import static com.gavinhsmith.evoker.Compat.mapOf;
+
+import java.beans.ConstructorProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import tools.jackson.core.JacksonException;
 
 /** A folder a pack is installed into as a server: installing, updating and running it. evoker's state is in .evoker/. */
 final class ServerFolder {
@@ -19,10 +22,35 @@ final class ServerFolder {
      * What evoker installed: the server jar (pinned by hash), every file it owns, and the override files it put
      * there with their hashes (all relative to the folder).
      */
-    record Installed(Lock.Server server, List<String> files, Map<String, String> overrides) {
-        Installed {
-            files = files == null ? List.of() : List.copyOf(files);
-            overrides = overrides == null ? Map.of() : Map.copyOf(overrides);
+    static final class Installed extends Value {
+        private final Lock.Server server;
+        private final List<String> files;
+        private final Map<String, String> overrides;
+
+        @ConstructorProperties({"server", "files", "overrides"})
+        Installed(Lock.Server server, List<String> files, Map<String, String> overrides) {
+            files = files == null ? listOf() : Compat.copyOf(files);
+            overrides = overrides == null ? mapOf() : Compat.copyOf(overrides);
+            this.server = server;
+            this.files = files;
+            this.overrides = overrides;
+        }
+
+        Lock.Server server() {
+            return server;
+        }
+
+        List<String> files() {
+            return files;
+        }
+
+        Map<String, String> overrides() {
+            return overrides;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {server, files, overrides};
         }
     }
 
@@ -82,14 +110,14 @@ final class ServerFolder {
             return;
         }
         Lock before = serverSide(installedLock());
-        Manifest noPins = pack.manifest().withContent(Map.of());
+        Manifest noPins = pack.manifest().withContent(mapOf());
         if (dryRun) {
-            Main.printChanges(before, serverSide(pack.lock()), noPins, Set.of(), output);
+            Main.printChanges(before, serverSide(pack.lock()), noPins, setOf(), output);
             if (output.equals("text")) Main.log("nothing was changed (--dry-run)");
             return;
         }
         apply(pack);
-        Main.printChanges(before, serverSide(pack.lock()), noPins, Set.of(), "text");
+        Main.printChanges(before, serverSide(pack.lock()), noPins, setOf(), "text");
     }
 
     /**
@@ -103,7 +131,7 @@ final class ServerFolder {
         }
         Installed before = installed();
         Lock.Game game = lock.game();
-        var files = new TreeSet<String>();
+        Set<String> files = new TreeSet<>();
 
         String jar = Server.jarName(game.loader());
         String label = game.loader() + " " + game.version() + (game.build() == null ? "" : " build " + game.build());
@@ -118,15 +146,15 @@ final class ServerFolder {
 
         String levelName = installer.levelName();
         String resourcePack = null;
-        for (var e : lock.content().entrySet()) {
+        for (Map.Entry<String, Lock.Entry> e : lock.content().entrySet()) {
             String key = e.getKey();
             Lock.Entry entry = e.getValue();
             if (!entry.sides().contains("server")) continue;
             if (entry.type().equals("resourcepack")) {
                 if (resourcePack == null) {
                     resourcePack = key;
-                    installer.properties(Map.of("resource-pack", entry.url(),
-                            "resource-pack-sha1", Objects.requireNonNullElse(entry.sha1(), "")));
+                    installer.properties(mapOf("resource-pack", entry.url(),
+                            "resource-pack-sha1", Compat.orElse(entry.sha1(), "")));
                 } else {
                     Main.warn("server.properties holds one resource pack; using " + resourcePack + ", not " + key);
                 }
@@ -148,7 +176,7 @@ final class ServerFolder {
         Map<String, String> overrides = Overrides.apply(dir, "server", lock.overrideFiles(), before.overrides(),
                 requireSource(), http);
         DataFixer.write(state.resolve("installed.json"), new Installed(new Lock.Server(lock.server().url(), hash),
-                List.copyOf(files), overrides));
+                Compat.copyOf(files), overrides));
         pack.manifest().write(state);
         lock.write(state);
         Pack.saveZip(http, requireSource(), state);
@@ -229,9 +257,9 @@ final class ServerFolder {
         Path file = state.resolve(name);
         if (!Files.exists(file)) return null;
         try {
-            return Json.MAPPER.readValue(file, type);
-        } catch (JacksonException e) {
-            throw new EvokerException("invalid " + file + ": " + e.getOriginalMessage(), e);
+            return Json.MAPPER.readValue(file.toFile(), type);
+        } catch (IOException e) {
+            throw new EvokerException("invalid " + file + ": " + Json.message(e), e);
         }
     }
 
@@ -241,7 +269,7 @@ final class ServerFolder {
 
     /** The lock with only server-side entries. */
     private static Lock serverSide(Lock lock) {
-        var content = new TreeMap<String, Lock.Entry>();
+        TreeMap<String, Lock.Entry> content = new TreeMap<>();
         lock.content().forEach((key, e) -> {
             if (e.sides() != null && e.sides().contains("server")) content.put(key, e);
         });

@@ -1,5 +1,7 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
 import java.awt.GraphicsEnvironment;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
@@ -28,27 +30,60 @@ final class Dialogs {
     }
 
     /** An optional entry to offer; selected when it is installed now. */
-    record Choice(String key, String title, String description, boolean selected) {}
+    static final class Choice extends Value {
+        private final String key;
+        private final String title;
+        private final String description;
+        private final boolean selected;
+
+        Choice(String key, String title, String description, boolean selected) {
+            this.key = key;
+            this.title = title;
+            this.description = description;
+            this.selected = selected;
+        }
+
+        String key() {
+            return key;
+        }
+
+        String title() {
+            return title;
+        }
+
+        String description() {
+            return description;
+        }
+
+        boolean selected() {
+            return selected;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {key, title, description, selected};
+        }
+    }
 
     /** A checkbox per entry; returns the chosen keys (none if the window is closed or cancelled). */
     static Set<String> choose(String pack, List<Choice> choices) {
         return onEdt(() -> {
-            var panel = new JPanel();
+            JPanel panel = new JPanel();
             panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
             panel.add(new JLabel(pack + " has optional content. Choose what to install:"));
-            var boxes = new ArrayList<JCheckBox>();
+            List<JCheckBox> boxes = new ArrayList<>();
             for (Choice c : choices) {
                 panel.add(Box.createVerticalStrut(10));
-                var box = new JCheckBox(c.title(), c.selected());
+                JCheckBox box = new JCheckBox(c.title(), c.selected());
                 boxes.add(box);
                 panel.add(box);
                 if (c.description() != null) {
-                    var description = new JLabel("<html><div style='width:320px'>" + html(c.description()) + "</div></html>");
+                    JLabel description = new JLabel("<html><div style='width:320px'>" + html(c.description()) + "</div></html>");
                     description.setBorder(BorderFactory.createEmptyBorder(0, 24, 0, 0));
                     panel.add(description);
                 }
             }
-            var chosen = new TreeSet<String>();
+            Set<String> chosen = new TreeSet<>();
             if (show(panel, "evoker: " + pack, JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
                 for (int i = 0; i < choices.size(); i++) {
                     if (boxes.get(i).isSelected()) chosen.add(choices.get(i).key());
@@ -71,28 +106,29 @@ final class Dialogs {
      */
     static int update(String pack, List<String> changes, String note, String... buttons) {
         return onEdt(() -> {
-            var panel = new JPanel();
+            JPanel panel = new JPanel();
             panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
             panel.add(new JLabel(pack + " has an update:"));
-            var list = new StringBuilder("<html><div style='width:320px'>");
+            StringBuilder list = new StringBuilder("<html><div style='width:320px'>");
             changes.stream().limit(SHOWN).forEach(c -> list.append("&bull; ").append(html(c)).append("<br>"));
             if (changes.size() > SHOWN) list.append("and ").append(changes.size() - SHOWN).append(" more");
             panel.add(Box.createVerticalStrut(10));
-            var label = new JLabel(list.append("</div></html>").toString());
+            JLabel label = new JLabel(list.append("</div></html>").toString());
             label.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 0));
             panel.add(label);
             panel.add(Box.createVerticalStrut(10));
             panel.add(new JLabel(note));
-            var pane = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION, null, buttons, buttons[0]);
+            JOptionPane pane = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION, null, buttons, buttons[0]);
             show(pane, "evoker: " + pack);
-            return List.of(buttons).indexOf(pane.getValue());
+            return listOf(buttons).indexOf(pane.getValue());
         });
     }
 
     private static int show(Object content, String title, int options) {
-        var pane = new JOptionPane(content, JOptionPane.PLAIN_MESSAGE, options);
+        JOptionPane pane = new JOptionPane(content, JOptionPane.PLAIN_MESSAGE, options);
         show(pane, title);
-        return pane.getValue() instanceof Integer i ? i : JOptionPane.CLOSED_OPTION;
+        Object value = pane.getValue();
+        return value instanceof Integer ? (Integer) value : JOptionPane.CLOSED_OPTION;
     }
 
     /** A dialog kept on top, so it doesn't open behind Prism's window. */
@@ -104,7 +140,7 @@ final class Dialogs {
     }
 
     private static <T> T onEdt(Supplier<T> action) {
-        var result = new ArrayList<T>(1);
+        List<T> result = new ArrayList<>(1);
         try {
             SwingUtilities.invokeAndWait(() -> {
                 try {
@@ -120,7 +156,7 @@ final class Dialogs {
         } catch (InvocationTargetException e) {
             throw new EvokerException("cannot show a window: " + e.getCause(), e);
         }
-        return result.getFirst();
+        return result.get(0);
     }
 
     private static String html(String text) {

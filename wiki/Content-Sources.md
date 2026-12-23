@@ -6,6 +6,7 @@ Content entries in `evoker.json` are keyed `source:name`. With no prefix, the so
 evoker add sodium                       # modrinth:sodium, latest
 evoker add modrinth:terralith@2.5.8     # pinned
 evoker add hangar:ViaVersion
+evoker add sodium lithium iris          # several at once
 evoker add url:geyser https://…/spigot --type plugin
 ```
 
@@ -136,6 +137,8 @@ evoker import https://…/MyPack.mrpack # a URL
    - Other files become `url:<file name>` entries.
 3. **Overrides** (`overrides/`, `client-overrides/`, `server-overrides/`: configs, mostly) are copied into the pack folder as they are. See [Overrides](Overrides).
 
+A required dependency that isn't in the modpack and can't be resolved doesn't stop the import: it is left out with a warning, and the entry that needs it gets `"force": true` (see [`force`](evoker-json)). Some mods for several loaders list one that only another loader needs, like Zoomify with Kotlin for Forge.
+
 Runs in an empty folder (it refuses if `evoker.json` exists). The import is one-time: afterwards the modpack isn't tracked.
 
 ## Packwiz packs
@@ -167,7 +170,7 @@ evoker import ~/.local/share/PrismLauncher/instances/my-instance --options-txt
 1. **Pack:** `name` comes from `instance.cfg`; the Minecraft version and the loader (`fabric`, `quilt`, `neoforge`, or vanilla) from `mmc-pack.json`; `side` is `both`. Forge instances aren't supported.
 2. **Mods, resource packs, shaders** in the instance's `minecraft/` folder (`mods/*.jar`, `resourcepacks/*.zip`, `shaderpacks/*.zip`) become entries. Disabled mods (`.jar.disabled`) are imported like the others.
    - Files Modrinth recognizes by their sha512 become pinned `modrinth:` entries. evoker works their side out from Modrinth.
-   - For files installed through Prism's mod browser, Prism keeps a metafile (`mods/.index/*.pw.toml`, packwiz's format). Its side and `optional` are read the same way as a [packwiz](#packwiz-packs) pack's, and its download URL makes a file Modrinth doesn't know a `url:` entry.
+   - For files installed through Prism's mod browser, Prism keeps a metafile (`mods/.index/*.pw.toml`, or for shaders `shaderpacks/*.pw.toml`; packwiz's format). Its side and `optional` are read the same way as a [packwiz](#packwiz-packs) pack's, and its download URL makes a file Modrinth doesn't know a `url:` entry.
    - Files Modrinth doesn't know and that have no download URL (CurseForge-only or hand-added jars) are skipped, with a warning listing them: add them with `evoker add url:`. Resource pack folders (not zipped) are skipped too.
 3. **Configs:** `config/`, `defaultconfigs/` and `kubejs/` are copied into the pack's `overrides/`. With `--options-txt`, `options.txt` (video settings, keybinds) goes into `client-overrides/`; without it, it stays out, since it's the player's own. Worlds, screenshots, logs and the rest of the instance are never imported.
 
