@@ -179,9 +179,9 @@ class PackTest {
         String beta = Files.readString(dir.resolve("pw/mods/beta.pw.toml"));
         assertTrue(beta.contains("[update.modrinth]\nmod-id = \"BBBB\""), beta);
 
-        var toml = new tools.jackson.dataformat.toml.TomlMapper();
+        var toml = new com.fasterxml.jackson.dataformat.toml.TomlMapper();
         String indexHash = FakeServer.hash("SHA-256", Files.readAllBytes(dir.resolve("pw/index.toml")));
-        assertEquals(indexHash, toml.readTree(dir.resolve("pw/pack.toml").toFile()).path("index").path("hash").asString());
+        assertEquals(indexHash, toml.readTree(dir.resolve("pw/pack.toml").toFile()).path("index").path("hash").asText(""));
 
         Files.writeString(dir.resolve("pw/README.md"), "readme");
         assertEquals(0, run("remove", "url:shiny"));

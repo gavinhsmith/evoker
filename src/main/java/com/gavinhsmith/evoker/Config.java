@@ -1,14 +1,14 @@
 package com.gavinhsmith.evoker;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * How evoker itself behaves: one server's settings (.evoker/config.json) or the user's. Never a pack, a server's
@@ -59,12 +59,12 @@ final class Config {
     }
 
     String string(String key) {
-        return get(key).asString();
+        return get(key).asText("");
     }
 
     List<String> strings(String key) {
         var list = new ArrayList<String>();
-        get(key).forEach(n -> list.add(n.asString()));
+        get(key).forEach(n -> list.add(n.asText("")));
         return list;
     }
 
@@ -76,16 +76,16 @@ final class Config {
     void set(String key, String text) {
         check(key);
         JsonNode kind = defaults.get(key), value;
-        if (kind.isString()) {
+        if (kind.isTextual()) {
             value = Json.MAPPER.valueToTree(text);
         } else {
             try {
                 value = Json.MAPPER.readTree(text);
-            } catch (JacksonException e) {
+            } catch (IOException e) {
                 value = Json.MAPPER.valueToTree(text);
             }
             boolean fits = kind.isBoolean() ? value.isBoolean()
-                    : value.isArray() && value.valueStream().allMatch(JsonNode::isString);
+                    : value.isArray() && value.valueStream().allMatch(JsonNode::isTextual);
             if (!fits) {
                 throw new EvokerException(key + " takes " + (kind.isBoolean() ? "true or false" : "a list like [\"-Xmx4G\"]")
                         + ", not " + text);
@@ -118,8 +118,8 @@ final class Config {
     private ObjectNode stored() {
         if (!Files.exists(file)) return Json.MAPPER.createObjectNode();
         try {
-            return (ObjectNode) Json.MAPPER.readTree(file);
-        } catch (JacksonException | ClassCastException e) {
+            return (ObjectNode) Json.MAPPER.readTree(file.toFile());
+        } catch (IOException | ClassCastException e) {
             throw new EvokerException("invalid " + file + ": " + e.getMessage(), e);
         }
     }

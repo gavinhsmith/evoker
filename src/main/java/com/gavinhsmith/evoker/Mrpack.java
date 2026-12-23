@@ -1,5 +1,6 @@
 package com.gavinhsmith.evoker;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -11,7 +12,6 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-import tools.jackson.databind.JsonNode;
 
 /**
  * A Modrinth modpack (.mrpack, https://support.modrinth.com/en/articles/8802351): a zip with an index and overrides.
@@ -38,27 +38,27 @@ record Mrpack(String name, String version, Manifest.Game game, List<PackFile> fi
         } catch (IOException e) {
             throw new EvokerException("cannot read " + zip.getFileName() + ": " + e.getMessage(), e);
         }
-        if (index.path("formatVersion").asInt() != 1 || !index.path("game").asString().equals("minecraft")) {
+        if (index.path("formatVersion").asInt() != 1 || !index.path("game").asText("").equals("minecraft")) {
             throw new EvokerException("unsupported .mrpack (formatVersion " + index.path("formatVersion").asInt() + ")");
         }
 
         JsonNode deps = index.path("dependencies");
-        String version = deps.path("minecraft").asString(null);
+        String version = deps.path("minecraft").asText(null);
         if (version == null) throw new EvokerException(".mrpack has no minecraft version");
         Manifest.Game game;
-        if (deps.has("fabric-loader")) game = new Manifest.Game(version, "fabric", deps.path("fabric-loader").asString());
-        else if (deps.has("quilt-loader")) game = new Manifest.Game(version, "quilt", deps.path("quilt-loader").asString());
-        else if (deps.has("neoforge")) game = new Manifest.Game(version, "neoforge", deps.path("neoforge").asString());
+        if (deps.has("fabric-loader")) game = new Manifest.Game(version, "fabric", deps.path("fabric-loader").asText(""));
+        else if (deps.has("quilt-loader")) game = new Manifest.Game(version, "quilt", deps.path("quilt-loader").asText(""));
+        else if (deps.has("neoforge")) game = new Manifest.Game(version, "neoforge", deps.path("neoforge").asText(""));
         else if (deps.has("forge")) throw new EvokerException("Forge packs aren't supported (evoker runs neoforge, not forge)");
         else game = new Manifest.Game(version, "vanilla", null);
 
         var files = new ArrayList<PackFile>();
         for (JsonNode f : index.path("files")) {
-            files.add(new PackFile(f.path("path").asString(), f.path("hashes").path("sha512").asString(),
-                    f.path("downloads").path(0).asString(), f.path("env").path("client").asString("required"),
-                    f.path("env").path("server").asString("required")));
+            files.add(new PackFile(f.path("path").asText(""), f.path("hashes").path("sha512").asText(""),
+                    f.path("downloads").path(0).asText(""), f.path("env").path("client").asText("required"),
+                    f.path("env").path("server").asText("required")));
         }
-        return new Mrpack(index.path("name").asString(), index.path("versionId").asString(), game, files, overrides);
+        return new Mrpack(index.path("name").asText(""), index.path("versionId").asText(""), game, files, overrides);
     }
 
     /** Copies overrides/, client-overrides/ and server-overrides/ into a pack folder, as they are. */
@@ -148,7 +148,7 @@ record Mrpack(String name, String version, Manifest.Game game, List<PackFile> fi
 
         var entries = new TreeMap<String, byte[]>();
         var index = new Index(1, "minecraft", versionId(pack), manifest.name(), files, dependencies);
-        entries.put("modrinth.index.json", (Json.MAPPER.writeValueAsString(index) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        entries.put("modrinth.index.json", (Json.string(index) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
         lock.overrideFiles().keySet().forEach(path -> entries.put(path, Main.read(Overrides.inside(pack, path))));
         Main.writeZip(out, entries);
     }

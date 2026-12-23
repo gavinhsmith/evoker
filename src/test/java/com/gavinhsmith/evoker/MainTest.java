@@ -122,15 +122,15 @@ class MainTest {
 
         var json = Json.MAPPER.readTree(out);
         assertEquals(2, json.path("format").asInt());
-        assertEquals("0.19.5", json.path("game").path("build").asString());
+        assertEquals("0.19.5", json.path("game").path("build").asText(""));
         assertFalse(json.path("game").path("pinned").asBoolean());
         var content = json.path("content");
         assertEquals(6, content.size());
         var fabricApi = content.get(1);
-        assertEquals("modrinth:fabric-api", fabricApi.path("key").asString());
+        assertEquals("modrinth:fabric-api", fabricApi.path("key").asText(""));
         assertTrue(fabricApi.path("pinned").isNull());
-        assertEquals("modrinth:sodium", fabricApi.path("requiredBy").get(0).asString());
-        assertEquals("server", fabricApi.path("sides").get(1).asString());
+        assertEquals("modrinth:sodium", fabricApi.path("requiredBy").get(0).asText(""));
+        assertEquals("server", fabricApi.path("sides").get(1).asText(""));
         assertTrue(content.get(0).path("optional").asBoolean());
         var ferrite = content.get(2);
         assertTrue(ferrite.path("sides").isNull(), "not locked yet");

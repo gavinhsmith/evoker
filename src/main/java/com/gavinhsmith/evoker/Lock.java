@@ -1,12 +1,12 @@
 package com.gavinhsmith.evoker;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
 
 /**
  * evoker.lock: exactly which files a pack resolves to. Written only by evoker. overrides are the pack's override
@@ -37,9 +37,9 @@ record Lock(Game game, Server server, Map<String, Entry> content, Map<String, St
         Path file = dir.resolve(FILE);
         if (!Files.exists(file)) return empty();
         try {
-            return of(Json.MAPPER.readTree(file), file.toString());
-        } catch (JacksonException e) {
-            throw new EvokerException("invalid " + FILE + ": " + e.getOriginalMessage(), e);
+            return of(Json.MAPPER.readTree(file.toFile()), file.toString());
+        } catch (IOException e) {
+            throw new EvokerException("invalid " + FILE + ": " + Json.message(e), e);
         }
     }
 
@@ -47,8 +47,8 @@ record Lock(Game game, Server server, Map<String, Entry> content, Map<String, St
     static Lock of(JsonNode json, String where) {
         try {
             return Json.MAPPER.treeToValue(DataFixer.fixPack(FILE, json, where), Lock.class);
-        } catch (JacksonException e) {
-            throw new EvokerException("invalid " + where + ": " + e.getOriginalMessage(), e);
+        } catch (IOException e) {
+            throw new EvokerException("invalid " + where + ": " + Json.message(e), e);
         }
     }
 

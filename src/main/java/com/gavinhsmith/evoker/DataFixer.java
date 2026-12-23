@@ -1,5 +1,8 @@
 package com.gavinhsmith.evoker;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -7,9 +10,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BiConsumer;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Brings evoker's files from older formats to the current one. Every file evoker writes for itself carries the same
@@ -111,9 +111,9 @@ final class DataFixer {
             if (!Files.isRegularFile(file)) continue;
             JsonNode json;
             try {
-                json = Json.MAPPER.readTree(file);
-            } catch (JacksonException e) {
-                throw new EvokerException("invalid " + file + ": " + e.getOriginalMessage(), e);
+                json = Json.MAPPER.readTree(file.toFile());
+            } catch (IOException e) {
+                throw new EvokerException("invalid " + file + ": " + Json.message(e), e);
             }
             if (json.path("format").asInt(0) != FORMAT) {
                 Json.write(file, fix(name, json, file.toString()));

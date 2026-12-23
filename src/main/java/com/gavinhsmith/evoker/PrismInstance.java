@@ -1,5 +1,9 @@
 package com.gavinhsmith.evoker;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,10 +17,6 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.BiFunction;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ArrayNode;
-import tools.jackson.databind.node.ObjectNode;
 
 /** A Prism Launcher instance a pack is installed into: creating it, client content, optional choices. */
 final class PrismInstance {
@@ -351,10 +351,10 @@ final class PrismInstance {
             entries.put(iconKey + "." + icon.extension(), icon.data());
         }
         entries.put("instance.cfg", instanceCfg(manifest.name(), iconKey, BUNDLED_COMMAND));
-        entries.put("mmc-pack.json", (Json.MAPPER.writeValueAsString(mmcPack(lock.game())) + "\n")
+        entries.put("mmc-pack.json", (Json.string(mmcPack(lock.game())) + "\n")
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         entries.put(STATE + "/" + JAR, Main.read(jar));
-        entries.put(STATE + "/source.json", (Json.MAPPER.writeValueAsString(DataFixer.stamped(source)) + "\n")
+        entries.put(STATE + "/source.json", (Json.string(DataFixer.stamped(source)) + "\n")
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         return entries;
     }
@@ -438,9 +438,9 @@ final class PrismInstance {
         Path file = dir.resolve(STATE).resolve("source.json");
         if (!Files.isRegularFile(file)) return null;
         try {
-            return Json.MAPPER.readValue(file, Pack.Source.class);
-        } catch (JacksonException e) {
-            throw new EvokerException("invalid " + file + ": " + e.getOriginalMessage(), e);
+            return Json.MAPPER.readValue(file.toFile(), Pack.Source.class);
+        } catch (IOException e) {
+            throw new EvokerException("invalid " + file + ": " + Json.message(e), e);
         }
     }
 
@@ -491,7 +491,7 @@ final class PrismInstance {
                 JsonNode meta = metafiles.containsKey(name) ? metafiles.get(name) : metafiles.get(enabled);
                 String path = folder + "/" + enabled;
                 files.add(meta == null ? new Mrpack.PackFile(path, sha512, null, "unknown", "unknown")
-                        : Packwiz.file(path, sha512, meta.path("download").path("url").asString(null), meta));
+                        : Packwiz.file(path, sha512, meta.path("download").path("url").asText(null), meta));
             }
         }
         if (!skipped.isEmpty()) Main.warn("skipping " + skipped.size() + " files evoker doesn't handle: " + skipped);
@@ -507,9 +507,9 @@ final class PrismInstance {
             for (Path f : list.filter(p -> p.toString().endsWith(".pw.toml")).sorted().toList()) {
                 try {
                     JsonNode meta = Packwiz.TOML.readTree(Files.readString(f));
-                    byName.put(meta.path("filename").asString(), meta);
-                } catch (JacksonException e) {
-                    Main.warn("ignoring " + f.getFileName() + ", which isn't valid TOML: " + e.getOriginalMessage());
+                    byName.put(meta.path("filename").asText(""), meta);
+                } catch (JsonProcessingException e) {
+                    Main.warn("ignoring " + f.getFileName() + ", which isn't valid TOML: " + Json.message(e));
                 }
             }
         } catch (IOException e) {
@@ -523,11 +523,11 @@ final class PrismInstance {
         Path file = dir.resolve("mmc-pack.json");
         var versions = new LinkedHashMap<String, String>();
         try {
-            for (JsonNode c : Json.MAPPER.readTree(file).path("components")) {
-                versions.put(c.path("uid").asString(), c.path("version").asString(c.path("cachedVersion").asString(null)));
+            for (JsonNode c : Json.MAPPER.readTree(file.toFile()).path("components")) {
+                versions.put(c.path("uid").asText(""), c.path("version").asText(c.path("cachedVersion").asText(null)));
             }
-        } catch (JacksonException e) {
-            throw new EvokerException("invalid " + file + ": " + e.getOriginalMessage(), e);
+        } catch (IOException e) {
+            throw new EvokerException("invalid " + file + ": " + Json.message(e), e);
         }
         String minecraft = versions.get("net.minecraft");
         if (minecraft == null) throw new EvokerException(file + " has no Minecraft version");
@@ -668,13 +668,13 @@ final class PrismInstance {
         Path file = dir.resolve("mmc-pack.json");
         ObjectNode pack;
         try {
-            pack = (ObjectNode) Json.MAPPER.readTree(file);
-        } catch (JacksonException | ClassCastException e) {
+            pack = (ObjectNode) Json.MAPPER.readTree(file.toFile());
+        } catch (IOException | ClassCastException e) {
             throw new EvokerException("invalid " + file + ": " + e.getMessage(), e);
         }
         String loader = loaderUid(version.loader());
         var have = new LinkedHashMap<String, String>();
-        pack.path("components").forEach(c -> have.put(c.path("uid").asString(), c.path("version").asString()));
+        pack.path("components").forEach(c -> have.put(c.path("uid").asText(""), c.path("version").asText("")));
         boolean otherLoader = List.of("net.fabricmc.fabric-loader", "org.quiltmc.quilt-loader", "net.neoforged").stream()
                 .anyMatch(uid -> !uid.equals(loader) && have.containsKey(uid));
         if (version.version().equals(have.get("net.minecraft")) && !otherLoader
@@ -684,7 +684,7 @@ final class PrismInstance {
         components.add(Json.MAPPER.valueToTree(component("net.minecraft", version.version(), true)));
         if (loader != null) components.add(Json.MAPPER.valueToTree(component(loader, version.build(), false)));
         for (JsonNode c : pack.path("components")) {
-            String uid = c.path("uid").asString();
+            String uid = c.path("uid").asText("");
             boolean ours = uid.equals("net.minecraft") || have.containsKey(uid) && List.of("net.fabricmc.fabric-loader",
                     "org.quiltmc.quilt-loader", "net.neoforged").contains(uid);
             if (!ours && !c.path("dependencyOnly").asBoolean()) components.add(c); // something the player added
@@ -875,9 +875,9 @@ final class PrismInstance {
         Path file = state.resolve(name);
         if (!Files.exists(file)) return null;
         try {
-            return Json.MAPPER.readValue(file, type);
-        } catch (JacksonException e) {
-            throw new EvokerException("invalid " + file + ": " + e.getOriginalMessage(), e);
+            return Json.MAPPER.readValue(file.toFile(), type);
+        } catch (IOException e) {
+            throw new EvokerException("invalid " + file + ": " + Json.message(e), e);
         }
     }
 

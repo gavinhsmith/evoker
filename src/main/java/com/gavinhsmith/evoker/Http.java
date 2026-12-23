@@ -1,5 +1,6 @@
 package com.gavinhsmith.evoker;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -16,7 +17,6 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import tools.jackson.databind.JsonNode;
 
 /** GET JSON and download files, with the User-Agent the upstream APIs ask for. */
 final class Http {
@@ -39,7 +39,15 @@ final class Http {
         HttpResponse<String> response = send(url, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() == 404) return null;
         check(url, response);
-        return Json.MAPPER.readTree(response.body());
+        return parse(url, response.body());
+    }
+
+    private static JsonNode parse(String url, String body) {
+        try {
+            return Json.MAPPER.readTree(body);
+        } catch (IOException e) {
+            throw new EvokerException(url + " returned invalid JSON: " + Json.message(e), e);
+        }
     }
 
     /** The body, or null on 404. */
@@ -54,10 +62,10 @@ final class Http {
     JsonNode postJson(String url, Object body) {
         HttpRequest request = HttpRequest.newBuilder(URI.create(url)).header("User-Agent", USER_AGENT)
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(Json.MAPPER.writeValueAsString(body))).build();
+                .POST(HttpRequest.BodyPublishers.ofString(Json.string(body))).build();
         HttpResponse<String> response = send(request, HttpResponse.BodyHandlers.ofString());
         check(url, response);
-        return Json.MAPPER.readTree(response.body());
+        return parse(url, response.body());
     }
 
     /**

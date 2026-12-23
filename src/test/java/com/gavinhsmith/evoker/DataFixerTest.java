@@ -32,12 +32,12 @@ class DataFixerTest {
     }
 
     @Test
-    void aLockFrom060LosesLockVersionAndGetsTheFormatFirst() {
+    void aLockFrom060LosesLockVersionAndGetsTheFormatFirst() throws IOException {
         var fixed = DataFixer.fix(Lock.FILE, Json.MAPPER.readTree(LOCK_060));
-        assertEquals("format", fixed.propertyNames().iterator().next());
+        assertEquals("format", fixed.fieldNames().next());
         assertEquals(DataFixer.FORMAT, fixed.path("format").asInt());
         assertFalse(fixed.has("lockVersion"));
-        assertEquals("0.19.5", fixed.path("game").path("build").asString());
+        assertEquals("0.19.5", fixed.path("game").path("build").asText(""));
     }
 
     @Test
@@ -57,7 +57,7 @@ class DataFixerTest {
 
         DataFixer.upgrade(dir);
 
-        assertEquals(DataFixer.FORMAT, Json.MAPPER.readTree(dir.resolve("installed.json")).path("format").asInt());
+        assertEquals(DataFixer.FORMAT, Json.MAPPER.readTree(dir.resolve("installed.json").toFile()).path("format").asInt());
         assertEquals("{ \"format\": " + DataFixer.FORMAT + ", \"chosen\": [] }", Files.readString(dir.resolve("options.json")));
         assertEquals("{ \"components\": [] }", Files.readString(dir.resolve("mmc-pack.json")), "not evoker's file");
     }
@@ -76,8 +76,8 @@ class DataFixerTest {
         String out = Output.out(() -> assertEquals(0, Main.run(dir, Apis.DEFAULT, "migrate")));
 
         assertTrue(out.contains("migrated evoker.json and evoker.lock to evoker " + DataFixer.SINCE.get(DataFixer.FORMAT)), out);
-        assertEquals(DataFixer.FORMAT, Json.MAPPER.readTree(dir.resolve(Manifest.FILE)).path("format").asInt());
-        var lock = Json.MAPPER.readTree(dir.resolve(Lock.FILE));
+        assertEquals(DataFixer.FORMAT, Json.MAPPER.readTree(dir.resolve(Manifest.FILE).toFile()).path("format").asInt());
+        var lock = Json.MAPPER.readTree(dir.resolve(Lock.FILE).toFile());
         assertEquals(DataFixer.FORMAT, lock.path("format").asInt());
         assertFalse(lock.has("lockVersion"));
         out = Output.out(() -> assertEquals(0, Main.run(dir, Apis.DEFAULT, "migrate")));
@@ -133,8 +133,8 @@ class DataFixerTest {
 
         new ServerFolder(dir, new Http());
 
-        assertEquals(DataFixer.FORMAT, Json.MAPPER.readTree(state.resolve("config.json")).path("format").asInt());
-        assertFalse(Json.MAPPER.readTree(state.resolve(Lock.FILE)).has("lockVersion"));
+        assertEquals(DataFixer.FORMAT, Json.MAPPER.readTree(state.resolve("config.json").toFile()).path("format").asInt());
+        assertFalse(Json.MAPPER.readTree(state.resolve(Lock.FILE).toFile()).has("lockVersion"));
         assertEquals("[\"-Xmx2G\"]", Config.server(dir).get("jvmArgs").toString());
     }
 
@@ -152,7 +152,7 @@ class DataFixerTest {
         var content = new java.util.LinkedHashMap<>(m.content());
         content.put("modrinth:lambdynamiclights", new Manifest.Content("latest", null, null, null, null, true));
         m.withContent(content).write(dir);
-        assertEquals(2, Json.MAPPER.readTree(dir.resolve(Manifest.FILE)).path("format").asInt(),
+        assertEquals(2, Json.MAPPER.readTree(dir.resolve(Manifest.FILE).toFile()).path("format").asInt(),
                 "a newer format, so evoker 0.7.0 refuses the pack instead of dropping force");
         assertTrue(Manifest.read(dir).content().get("modrinth:lambdynamiclights").forced());
     }

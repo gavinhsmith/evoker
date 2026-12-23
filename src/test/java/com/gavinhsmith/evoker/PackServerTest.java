@@ -36,7 +36,7 @@ class PackServerTest {
                 """);
         Files.writeString(pack.resolve(Lock.FILE), "{ \"lockVersion\": 2, \"game\": { \"version\": \"1.21.4\", "
                 + "\"loader\": \"fabric\", \"build\": \"0.19.5\" }, \"overrides\": "
-                + Json.MAPPER.writeValueAsString(Overrides.scan(pack)) + " }");
+                + Json.string(Overrides.scan(pack)) + " }");
         Files.writeString(pack.resolve("overrides/config/unlisted.toml"), "not in the lock");
         Files.writeString(pack.resolve("notes.txt"), "private");
         Files.writeString(root.resolve("secret.txt"), "outside");

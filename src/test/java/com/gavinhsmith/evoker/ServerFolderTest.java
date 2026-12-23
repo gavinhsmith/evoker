@@ -216,9 +216,9 @@ class ServerFolderTest {
 
         String out = Output.out(() -> assertEquals(0, run("server", "sync", "--dry-run", "--output=json")));
         var changes = Json.MAPPER.readTree(out).path("content");
-        assertEquals("hangar:ViaVersion", changes.get(0).path("key").asString());
-        assertEquals("5.1.0", changes.get(0).path("to").asString());
-        assertEquals("removed", changes.get(1).path("change").asString());
+        assertEquals("hangar:ViaVersion", changes.get(0).path("key").asText(""));
+        assertEquals("5.1.0", changes.get(0).path("to").asText(""));
+        assertEquals("removed", changes.get(1).path("change").asText(""));
         assertEquals("via", Files.readString(dir.resolve("plugins/hangar-31.jar")), "list changes nothing");
 
         assertEquals(0, run("server", "sync"));

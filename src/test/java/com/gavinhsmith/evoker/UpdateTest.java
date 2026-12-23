@@ -69,9 +69,9 @@ class UpdateTest {
 
         String out = Output.out(() -> assertEquals(0, run("update", "--dry-run", "--output=json")));
         var change = Json.MAPPER.readTree(out).path("content").get(0);
-        assertEquals("updated", change.path("change").asString());
-        assertEquals("1.0", change.path("from").asString());
-        assertEquals("2.0", change.path("to").asString());
+        assertEquals("updated", change.path("change").asText(""));
+        assertEquals("1.0", change.path("from").asText(""));
+        assertEquals("2.0", change.path("to").asText(""));
         assertEquals(false, change.path("pinned").asBoolean());
         assertEquals(lock, Files.readString(dir.resolve(Lock.FILE)));
 
@@ -140,10 +140,10 @@ class UpdateTest {
         String keep = Output.out(() -> assertEquals(0, run("upgrade", "1.21.4", "--dry-run", "--keep-pinned", "--output", "json")));
 
         var upgraded = Json.MAPPER.readTree(all).path("content").get(0);
-        assertEquals("updated", upgraded.path("change").asString());
+        assertEquals("updated", upgraded.path("change").asText(""));
         assertTrue(upgraded.path("pinned").asBoolean());
         var kept = Json.MAPPER.readTree(keep).path("content").get(0);
-        assertEquals("kept", kept.path("change").asString());
+        assertEquals("kept", kept.path("change").asText(""));
         assertTrue(Json.MAPPER.readTree(keep).path("game").isNull());
         assertEquals(manifest, Files.readString(dir.resolve(Manifest.FILE)));
         assertEquals(lock, Files.readString(dir.resolve(Lock.FILE)));

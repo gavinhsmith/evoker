@@ -1,5 +1,7 @@
 package com.gavinhsmith.evoker;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.dataformat.toml.TomlMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -10,9 +12,6 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.TreeMap;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.dataformat.toml.TomlMapper;
 
 /**
  * A packwiz pack (https://packwiz.infra.link/reference/pack-format/): pack.toml, index.toml, a .pw.toml metafile per
@@ -60,41 +59,41 @@ final class Packwiz {
     Mrpack read() {
         JsonNode pack = toml("pack.toml");
         JsonNode versions = pack.path("versions");
-        String minecraft = versions.path("minecraft").asString(null);
+        String minecraft = versions.path("minecraft").asText(null);
         if (minecraft == null) throw new EvokerException("pack.toml has no minecraft version");
         Manifest.Game game;
-        if (versions.has("fabric")) game = new Manifest.Game(minecraft, "fabric", versions.path("fabric").asString());
-        else if (versions.has("quilt")) game = new Manifest.Game(minecraft, "quilt", versions.path("quilt").asString());
-        else if (versions.has("neoforge")) game = new Manifest.Game(minecraft, "neoforge", versions.path("neoforge").asString());
+        if (versions.has("fabric")) game = new Manifest.Game(minecraft, "fabric", versions.path("fabric").asText(""));
+        else if (versions.has("quilt")) game = new Manifest.Game(minecraft, "quilt", versions.path("quilt").asText(""));
+        else if (versions.has("neoforge")) game = new Manifest.Game(minecraft, "neoforge", versions.path("neoforge").asText(""));
         else if (versions.has("forge")) throw new EvokerException("Forge packs aren't supported (evoker runs neoforge, not forge)");
         else game = new Manifest.Game(minecraft, "vanilla", null);
 
-        JsonNode index = toml(pack.path("index").path("file").asString("index.toml"));
-        String indexAlgo = index.path("hash-format").asString("sha256");
+        JsonNode index = toml(pack.path("index").path("file").asText("index.toml"));
+        String indexAlgo = index.path("hash-format").asText("sha256");
         var files = new ArrayList<Mrpack.PackFile>();
         var curseforge = new ArrayList<String>();
         for (JsonNode f : index.path("files")) {
-            String path = f.path("file").asString();
+            String path = f.path("file").asText("");
             if (!f.path("metafile").asBoolean(false)) {
-                plain.add(new Plain(path, f.path("hash-format").asString(indexAlgo), f.path("hash").asString()));
+                plain.add(new Plain(path, f.path("hash-format").asText(indexAlgo), f.path("hash").asText("")));
                 continue;
             }
             JsonNode meta = toml(path);
             JsonNode download = meta.path("download");
-            String fileUrl = download.path("url").asString(null);
+            String fileUrl = download.path("url").asText(null);
             if (fileUrl == null) {
-                curseforge.add(meta.path("name").asString(path));
+                curseforge.add(meta.path("name").asText(path));
                 continue;
             }
             String folder = path.contains("/") ? path.substring(0, path.lastIndexOf('/') + 1) : "";
-            files.add(file(folder + meta.path("filename").asString(),
-                    download.path("hash-format").asString("").equals("sha512") ? download.path("hash").asString() : null,
+            files.add(file(folder + meta.path("filename").asText(""),
+                    download.path("hash-format").asText("").equals("sha512") ? download.path("hash").asText("") : null,
                     fileUrl, meta));
         }
         if (!curseforge.isEmpty()) {
             Main.warn("skipping " + curseforge.size() + " CurseForge files (evoker doesn't use CurseForge): " + curseforge);
         }
-        return new Mrpack(pack.path("name").asString(), pack.path("version").asString(""), game, files, plain.size());
+        return new Mrpack(pack.path("name").asText(""), pack.path("version").asText(""), game, files, plain.size());
     }
 
     /**
@@ -102,7 +101,7 @@ final class Packwiz {
      * nothing: env "unknown" lets evoker work the side out.
      */
     static Mrpack.PackFile file(String path, String sha512, String url, JsonNode meta) {
-        String side = meta.path("side").asString("both");
+        String side = meta.path("side").asText("both");
         boolean optional = meta.path("option").path("optional").asBoolean(false);
         return new Mrpack.PackFile(path, sha512, url,
                 side.equals("server") ? "unsupported" : optional ? "optional" : side.equals("both") ? "unknown" : "required",
@@ -215,8 +214,8 @@ final class Packwiz {
                 return;
             }
             Packwiz old = new Packwiz(null, null, out);
-            for (JsonNode f : old.toml(old.toml("pack.toml").path("index").path("file").asString("index.toml")).path("files")) {
-                Files.deleteIfExists(Overrides.inside(out, f.path("file").asString()));
+            for (JsonNode f : old.toml(old.toml("pack.toml").path("index").path("file").asText("index.toml")).path("files")) {
+                Files.deleteIfExists(Overrides.inside(out, f.path("file").asText("")));
             }
             Files.deleteIfExists(out.resolve("index.toml"));
             Files.deleteIfExists(out.resolve("pack.toml"));
@@ -247,8 +246,8 @@ final class Packwiz {
     private JsonNode toml(String path) {
         try {
             return TOML.readTree(bytes(path));
-        } catch (JacksonException e) {
-            throw new EvokerException("invalid " + path + ": " + e.getOriginalMessage(), e);
+        } catch (IOException e) {
+            throw new EvokerException("invalid " + path + ": " + Json.message(e), e);
         }
     }
 

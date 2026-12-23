@@ -1,5 +1,6 @@
 package com.gavinhsmith.evoker;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -7,8 +8,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 import java.util.zip.ZipFile;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
 
 /** A published pack, as servers and clients fetch it: evoker.json, evoker.lock and maybe an icon. */
 record Pack(Manifest manifest, Lock lock) {
@@ -127,7 +126,7 @@ record Pack(Manifest manifest, Lock lock) {
             Zip before;
             try {
                 before = Json.MAPPER.readValue(saved.toFile(), Zip.class);
-            } catch (JacksonException e) {
+            } catch (IOException e) {
                 return fetch(http, source);
             }
             Zip now = source.zip(http, before.etag());

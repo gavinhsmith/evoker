@@ -1,6 +1,7 @@
 package com.gavinhsmith.evoker;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,7 +18,6 @@ import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import tools.jackson.databind.JsonNode;
 
 public final class Main {
     static final String VERSION =
@@ -755,7 +755,7 @@ public final class Main {
         Map<String, JsonNode> byHash = modrinth.versionsByHash(
                 pack.files().stream().map(Mrpack.PackFile::sha512).filter(Objects::nonNull).toList());
         Map<String, String> slugs = modrinth.slugs(
-                byHash.values().stream().map(v -> v.path("project_id").asString()).collect(Collectors.toSet()));
+                byHash.values().stream().map(v -> v.path("project_id").asText("")).collect(Collectors.toSet()));
 
         var content = new LinkedHashMap<String, Manifest.Content>();
         var skipped = new ArrayList<String>();
@@ -785,8 +785,8 @@ public final class Main {
                 continue;
             }
             if (v != null) {
-                content.put("modrinth:" + slugs.get(v.path("project_id").asString()),
-                        new Manifest.Content(v.path("version_number").asString(), side, optional, type, null));
+                content.put("modrinth:" + slugs.get(v.path("project_id").asText("")),
+                        new Manifest.Content(v.path("version_number").asText(""), side, optional, type, null));
             } else {
                 content.put("url:" + fileName(f.path()), new Manifest.Content(null,
                         side == null && type.equals("mod") ? "both" : side, optional, type, f.url()));
@@ -943,7 +943,7 @@ public final class Main {
             json.put("format", 2);
             json.put("game", game);
             json.put("content", changes);
-            System.out.println(Json.MAPPER.writeValueAsString(json));
+            System.out.println(Json.string(json));
             return;
         }
         changeLines(game, changes).forEach(Main::log);
@@ -1009,7 +1009,7 @@ public final class Main {
             json.put("format", 2);
             json.put("game", game);
             json.put("content", rows);
-            return Json.MAPPER.writeValueAsString(json);
+            return Json.string(json);
         }
         var out = new StringBuilder(manifest.name() + " (" + manifest.side() + "): " + g.loader() + " " + g.version()
                 + (game.build() == null ? "" : " build " + game.build()) + (game.pinned() ? " (pinned)" : "") + "\n");

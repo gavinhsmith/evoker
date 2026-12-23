@@ -2,14 +2,14 @@ package com.gavinhsmith.evoker;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
+import com.fasterxml.jackson.databind.JsonNode;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
 
 /** evoker.json: a pack, as its author describes it. */
 record Manifest(String name, String side, Game game, Map<String, Content> content) {
@@ -71,9 +71,9 @@ record Manifest(String name, String side, Game game, Map<String, Content> conten
         Path file = dir.resolve(FILE);
         if (!Files.exists(file)) throw new EvokerException("no " + FILE + " in " + dir + " (run evoker create)");
         try {
-            return of(Json.MAPPER.readTree(file), file.toString());
-        } catch (JacksonException e) {
-            throw new EvokerException("invalid " + FILE + ": " + e.getOriginalMessage(), e);
+            return of(Json.MAPPER.readTree(file.toFile()), file.toString());
+        } catch (IOException e) {
+            throw new EvokerException("invalid " + FILE + ": " + Json.message(e), e);
         }
     }
 
@@ -81,7 +81,7 @@ record Manifest(String name, String side, Game game, Map<String, Content> conten
     static Manifest of(JsonNode json, String where) {
         try {
             return Json.MAPPER.treeToValue(DataFixer.fixPack(FILE, json, where), Manifest.class);
-        } catch (JacksonException e) {
+        } catch (IOException e) {
             Throwable cause = e.getCause() instanceof EvokerException ee ? ee : e;
             throw new EvokerException("invalid " + where + ": " + cause.getMessage(), e);
         }
@@ -146,10 +146,10 @@ record Manifest(String name, String side, Game game, Map<String, Content> conten
 
         @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
         static Content of(JsonNode node) {
-            if (node.isString()) return of(node.asString());
-            return new Content(node.path("version").asString(null), node.path("side").asString(null),
-                    node.path("optional").asBoolean(false), node.path("type").asString(null),
-                    node.path("url").asString(null), node.path("force").asBoolean(false));
+            if (node.isTextual()) return of(node.asText(""));
+            return new Content(node.path("version").asText(null), node.path("side").asText(null),
+                    node.path("optional").asBoolean(false), node.path("type").asText(null),
+                    node.path("url").asText(null), node.path("force").asBoolean(false));
         }
 
         /** Just the version when nothing else is set. */

@@ -9,7 +9,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import tools.jackson.core.JacksonException;
 
 /** A folder a pack is installed into as a server: installing, updating and running it. evoker's state is in .evoker/. */
 final class ServerFolder {
@@ -229,9 +228,9 @@ final class ServerFolder {
         Path file = state.resolve(name);
         if (!Files.exists(file)) return null;
         try {
-            return Json.MAPPER.readValue(file, type);
-        } catch (JacksonException e) {
-            throw new EvokerException("invalid " + file + ": " + e.getOriginalMessage(), e);
+            return Json.MAPPER.readValue(file.toFile(), type);
+        } catch (IOException e) {
+            throw new EvokerException("invalid " + file + ": " + Json.message(e), e);
         }
     }
 

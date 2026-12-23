@@ -97,10 +97,10 @@ class PrismInstanceTest {
         assertTrue(cfg.contains("iconKey=\"evoker-My Pack\""), cfg);
         assertTrue(Files.exists(prism.resolve("icons/evoker-My Pack.png")));
         var components = Json.MAPPER.readTree(dir.resolve("mmc-pack.json").toFile()).path("components");
-        assertEquals("net.minecraft", components.get(0).path("uid").asString());
-        assertEquals("1.21.4", components.get(0).path("version").asString());
-        assertEquals("net.fabricmc.fabric-loader", components.get(1).path("uid").asString());
-        assertEquals("0.19.5", components.get(1).path("version").asString());
+        assertEquals("net.minecraft", components.get(0).path("uid").asText(""));
+        assertEquals("1.21.4", components.get(0).path("version").asText(""));
+        assertEquals("net.fabricmc.fabric-loader", components.get(1).path("uid").asText(""));
+        assertEquals("0.19.5", components.get(1).path("version").asText(""));
 
         Path game = dir.resolve("minecraft");
         assertEquals("sodium", Files.readString(game.resolve("mods/modrinth-sodium.jar")));
@@ -347,9 +347,9 @@ class PrismInstanceTest {
         assertTrue(out.contains("My Pack was updated to Minecraft 1.21.5 (fabric 0.20.0). Press Launch again."), out);
         var components = Json.MAPPER.readTree(mmc.toFile()).path("components");
         assertEquals(3, components.size(), components.toString());
-        assertEquals("1.21.5", components.get(0).path("version").asString());
-        assertEquals("0.20.0", components.get(1).path("version").asString());
-        assertEquals("custom.agent", components.get(2).path("uid").asString(), "the player's own component stays");
+        assertEquals("1.21.5", components.get(0).path("version").asText(""));
+        assertEquals("0.20.0", components.get(1).path("version").asText(""));
+        assertEquals("custom.agent", components.get(2).path("uid").asText(""), "the player's own component stays");
 
         assertEquals(0, update(), "the next launch goes ahead");
 
