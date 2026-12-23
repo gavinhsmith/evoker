@@ -148,12 +148,13 @@ final class Lock extends Value {
 
     /**
      * A resolved content entry. hash is {@code <algorithm>:<hex>}; sha1 is kept for resource packs only
-     * (server.properties needs it). title / description are kept for optional entries only.
+     * (server.properties needs it). group, title and description are kept for optional entries only.
      */
     static final class Entry extends Value {
         private final String type;
         private final List<String> sides;
         private final Boolean optional;
+        private final String group;
         private final String title;
         private final String description;
         private final String projectId;
@@ -164,13 +165,14 @@ final class Lock extends Value {
         private final String sha1;
         private final List<String> requiredBy;
 
-        @ConstructorProperties({"type", "sides", "optional", "title", "description", "projectId", "versionId",
+        @ConstructorProperties({"type", "sides", "optional", "group", "title", "description", "projectId", "versionId",
                 "version", "url", "hash", "sha1", "requiredBy"})
-        Entry(String type, List<String> sides, Boolean optional, String title, String description, String projectId,
+        Entry(String type, List<String> sides, Boolean optional, String group, String title, String description, String projectId,
                 String versionId, String version, String url, String hash, String sha1, List<String> requiredBy) {
             this.type = type;
             this.sides = sides;
             this.optional = optional;
+            this.group = group;
             this.title = title;
             this.description = description;
             this.projectId = projectId;
@@ -180,6 +182,11 @@ final class Lock extends Value {
             this.hash = hash;
             this.sha1 = sha1;
             this.requiredBy = requiredBy;
+        }
+
+        Entry(String type, List<String> sides, Boolean optional, String title, String description, String projectId,
+                String versionId, String version, String url, String hash, String sha1, List<String> requiredBy) {
+            this(type, sides, optional, null, title, description, projectId, versionId, version, url, hash, sha1, requiredBy);
         }
 
         String type() {
@@ -192,6 +199,11 @@ final class Lock extends Value {
 
         Boolean optional() {
             return optional;
+        }
+
+        /** Optional entries of the same group are one choice; null for one that is its own. */
+        String group() {
+            return group;
         }
 
         String title() {
@@ -232,29 +244,29 @@ final class Lock extends Value {
 
         @Override
         Object[] values() {
-            return new Object[] {type, sides, optional, title, description, projectId, versionId, version, url, hash,
+            return new Object[] {type, sides, optional, group, title, description, projectId, versionId, version, url, hash,
                     sha1, requiredBy};
         }
 
         Entry withHash(String hash, String sha1) {
-            return new Entry(type, sides, optional, title, description, projectId, versionId, version, url, hash, sha1,
+            return new Entry(type, sides, optional, group, title, description, projectId, versionId, version, url, hash, sha1,
                     requiredBy);
         }
 
         Entry withSides(List<String> sides) {
-            return new Entry(type, sides, optional, title, description, projectId, versionId, version, url, hash, sha1,
+            return new Entry(type, sides, optional, group, title, description, projectId, versionId, version, url, hash, sha1,
                     requiredBy);
         }
 
         /** Optional entries keep their title and description, for asking players. */
-        Entry withOptional(boolean optional) {
-            return new Entry(type, sides, optional ? true : null, optional ? title : null, optional ? description : null,
-                    projectId, versionId, version, url, hash, sha1, requiredBy);
+        Entry withOptional(boolean optional, String group) {
+            return new Entry(type, sides, optional ? true : null, optional ? group : null, optional ? title : null,
+                    optional ? description : null, projectId, versionId, version, url, hash, sha1, requiredBy);
         }
 
         /** An empty list is stored as null, so the lock omits it. */
         Entry withRequiredBy(List<String> requiredBy) {
-            return new Entry(type, sides, optional, title, description, projectId, versionId, version, url, hash, sha1,
+            return new Entry(type, sides, optional, group, title, description, projectId, versionId, version, url, hash, sha1,
                     requiredBy == null || requiredBy.isEmpty() ? null : Compat.copyOf(requiredBy));
         }
     }

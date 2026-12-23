@@ -31,7 +31,7 @@ evoker install ./my-pack                 # a pack folder or .zip on disk
 2. Creates a Prism instance named after the pack. An instance with that name already managed by evoker is an error (use `client sync`); an unrelated one with the same name gets a number appended.
 3. Sets the instance's Minecraft and loader versions to the pack's.
 4. Downloads every entry whose `sides` include `client` into the instance, checking each file against its locked hash, and the pack's client [overrides](Overrides).
-5. Asks about each optional entry, showing its title and description. Without a console to ask in, optional entries are left out.
+5. Asks about each optional entry, showing its title and description; entries in a [group](Content-Sources#groups) are one question. Without a console to ask in, optional entries are left out.
 6. Sets the instance's pre-launch command to `evoker client sync`.
 
 Then launch the instance from Prism. A running Prism picks the new instance up by itself.
@@ -76,7 +76,7 @@ Before every launch, Prism runs `evoker client sync`:
    - **Exit:** the launch stops (Prism reports the pre-launch command failed). Closing the window does the same.
 
    The window notes that servers may require the newest version to join. Changes to server-only entries, and to optional entries you didn't choose, don't count. Run outside Prism (`evoker client sync` in a terminal), or with no display, evoker updates without asking.
-4. **New optional entries:** after you choose Update, a window asks whether to install them. The answers are remembered. An entry that was installed and is now optional starts out chosen.
+4. **New optional entries:** after you choose Update, a window asks whether to install them. The answers are remembered. An entry that was installed and is now optional starts out chosen. An entry added to a [group](Content-Sources#groups) follows your answer for the group.
 5. **The game version or loader changed:** after you choose Update, evoker updates the instance, then **stops the launch** (by exiting with an error, which Prism treats as "don't launch") and shows a message, e.g. *"My Pack was updated to Minecraft 1.21.5. Press Launch again."* Prism reads the instance's versions before it runs the pre-launch command, so the new ones only take effect on the next launch.
 
 Prism saves its own copy of `mmc-pack.json` about five seconds after loading it, which would undo the change. So when the versions change, evoker keeps the launch waiting about seven seconds and redoes the change if Prism saved over it. Every update also compares the instance's versions with the pack, not only what changed upstream, so anything that slips through is corrected on the next launch.
@@ -95,7 +95,7 @@ evoker client sync "My Pack"
 evoker client options "My Pack"
 ```
 
-Asks about every optional entry again, and installs or removes files to match.
+Asks about every optional entry and [group](Content-Sources#groups) again, and installs or removes files to match.
 
 ## Your own files
 

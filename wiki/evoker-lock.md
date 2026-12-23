@@ -56,6 +56,7 @@ Present when the pack's `side` includes `server`: where the server jar or instal
 | `type` | `mod`, `plugin`, `datapack`, `resourcepack` or `shaderpack`; decides where the file goes |
 | `sides` | Where it is installed: `client`, `server` or both |
 | `optional` | Players choose whether to install it (clients only; servers always install it) |
+| `group` | Optional entries only: entries with the same one are chosen together |
 | `title`, `description` | Optional entries only: shown when players are asked |
 | `projectId` | Stable upstream id; installed files are named `<source>-<projectId>.<ext>` |
 | `versionId`, `version` | Exact upstream version (id and readable number) |

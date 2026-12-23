@@ -40,10 +40,10 @@ public final class Main {
             + "pack commands (in the pack folder; they never install anything):\n"
             + "  create <name> <loader> [game_version] [--side client|server|both] [--git]\n"
             + "                         start a pack (loader: vanilla, fabric, quilt, neoforge, paper, purpur, spigot)\n"
-            + "  add <source:name>[@version]... [--type <type>] [--side <side>] [--optional] [--force]\n"
+            + "  add <source:name>[@version]... [--type <type>] [--side <side>] [--optional] [--group <name>] [--force]\n"
             + "                         add content (sodium modrinth:lithium@0.14.3 hangar:ViaVersion); --force adds\n"
             + "                         it even if some of its dependencies can't be resolved\n"
-            + "  add url:<name> <url> --type <type> [--side <side>] [--optional]\n"
+            + "  add url:<name> <url> --type <type> [--side <side>] [--optional] [--group <name>]\n"
             + "                         add a file from a URL\n"
             + "  remove <name>          remove content and whatever only it needed\n"
             + "  list [--type <type>] [--output=text|json]\n"
@@ -238,7 +238,7 @@ public final class Main {
         }
     }
 
-    private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port");
+    private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--group");
     private static final Set<String> SWITCHES = setOf("--git", "--optional", "--pinned", "--keep-pinned",
             "--accept-eula", "--user", "--dry-run", "--options-txt", "--force");
 
@@ -330,7 +330,7 @@ public final class Main {
     }
 
     /**
-     * add <source:name>[@version]... [--type] [--side] [--optional], or add url:<name> <url> --type <type>. Several
+     * add <source:name>[@version]... [--type] [--side] [--optional] [--group], or add url:<name> <url> --type <type>. Several
      * entries are resolved together (fewer requests), get the same flags, and are added all or none.
      */
     void add(List<String> positional, Map<String, String> flags) {
@@ -352,16 +352,16 @@ public final class Main {
             if (version.isEmpty()) throw new EvokerException("usage: evoker add <source:name>[@version]...");
             String key = Manifest.key(at > 0 ? r.substring(0, at) : r);
             Manifest.Content entry = new Manifest.Content(version, flags.get("--side"), flags.containsKey("--optional"),
-                    flags.get("--type"), null, flags.containsKey("--force"));
+                    flags.get("--type"), null, flags.containsKey("--force"), flags.get("--group"));
             if (entries.put(key, entry) != null) throw new EvokerException(key + " is there twice");
         }
         change(content -> content.putAll(entries), entries::containsKey, entries.keySet());
         entries.keySet().forEach(key -> log("added " + key));
     }
 
-    /** add url:<name> <url> --type <type> [--side] [--optional] */
+    /** add url:<name> <url> --type <type> [--side] [--optional] [--group] */
     private void url(String name, List<String> positional, Map<String, String> flags) {
-        String usage = "add url:<name> <url> --type <type> [--side <side>] [--optional]";
+        String usage = "add url:<name> <url> --type <type> [--side <side>] [--optional] [--group <name>]";
         String url = arg(positional, 1, usage), type = flags.get("--type");
         if (type == null || positional.size() > 2) throw new EvokerException("usage: evoker " + usage);
         if (flags.containsKey("--force")) throw new EvokerException("--force is for entries with dependencies; url entries have none");
@@ -376,7 +376,8 @@ public final class Main {
         }
         if (url.startsWith("http://")) warn("downloading over plain http; anyone on the network could swap the file");
         String key = "url:" + name;
-        Manifest.Content entry = new Manifest.Content(null, side, flags.containsKey("--optional"), type, url);
+        Manifest.Content entry = new Manifest.Content(null, side, flags.containsKey("--optional"), type, url, null,
+                flags.get("--group"));
         change(content -> content.put(key, entry), key::equals);
         log("added " + key);
     }
@@ -1169,10 +1170,11 @@ public final class Main {
         private final Boolean pinned;
         private final List<String> sides;
         private final boolean optional;
+        private final String group;
         private final List<String> requiredBy;
 
         Listed(String key, String type, String projectId, String version, Boolean pinned, List<String> sides,
-                boolean optional, List<String> requiredBy) {
+                boolean optional, String group, List<String> requiredBy) {
             this.key = key;
             this.type = type;
             this.projectId = projectId;
@@ -1180,6 +1182,7 @@ public final class Main {
             this.pinned = pinned;
             this.sides = sides;
             this.optional = optional;
+            this.group = group;
             this.requiredBy = requiredBy;
         }
 
@@ -1211,13 +1214,17 @@ public final class Main {
             return optional;
         }
 
+        String group() {
+            return group;
+        }
+
         List<String> requiredBy() {
             return requiredBy;
         }
 
         @Override
         Object[] values() {
-            return new Object[] {key, type, projectId, version, pinned, sides, optional, requiredBy};
+            return new Object[] {key, type, projectId, version, pinned, sides, optional, group, requiredBy};
         }
     }
 
@@ -1273,9 +1280,10 @@ public final class Main {
             Lock.Entry entry = lock.content().get(key);
             Boolean pinned = wanted == null || wanted.url() != null ? null : wanted.pinned();
             Listed row = entry == null
-                    ? new Listed(key, wanted.type(), null, wanted.version(), pinned, null, wanted.isOptional(), listOf())
+                    ? new Listed(key, wanted.type(), null, wanted.version(), pinned, null, wanted.isOptional(),
+                            wanted.group(), listOf())
                     : new Listed(key, entry.type(), entry.projectId(), entry.version(), pinned, entry.sides(),
-                            Boolean.TRUE.equals(entry.optional()),
+                            Boolean.TRUE.equals(entry.optional()), entry.group(),
                             entry.requiredBy() == null ? listOf() : entry.requiredBy());
             if (type == null || type.equals(row.type())) rows.add(row);
         }
@@ -1305,7 +1313,7 @@ public final class Main {
                         : "url";
                 out.append(String.format("  %-" + keyWidth + "s  %-" + versionWidth + "s  %-6s  %s%s%n",
                         r.key(), Compat.orElse(r.version(), "-"), sides, status,
-                        r.optional() ? ", optional" : ""));
+                        (r.optional() ? ", optional" : "") + (r.group() == null ? "" : " (" + r.group() + ")")));
             }
         });
         return Compat.stripTrailing(out.toString());
