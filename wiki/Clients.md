@@ -81,6 +81,8 @@ Before every launch, Prism runs `evoker client sync`:
 
 Prism saves its own copy of `mmc-pack.json` about five seconds after loading it, which would undo the change. So when the versions change, evoker keeps the launch waiting about seven seconds and redoes the change if Prism saved over it. Every update also compares the instance's versions with the pack, not only what changed upstream, so anything that slips through is corrected on the next launch.
 
+**While files download**, a window shows two bars: the whole pack (file 41 of 128) and the file being downloaded, by name and size. It opens only when something has to be downloaded.
+
 **Launching is never blocked by updates:** if the pack can't be fetched (offline, the URL is gone) or a file can't be downloaded, evoker warns and the game launches with what's installed. A file that doesn't match its locked hash is never installed.
 
 Run it yourself any time:

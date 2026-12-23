@@ -2,6 +2,7 @@ package com.gavinhsmith.evoker;
 
 import static com.gavinhsmith.evoker.Compat.listOf;
 
+import java.awt.Dimension;
 import java.awt.GraphicsEnvironment;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
@@ -13,12 +14,16 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JCheckBox;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
+import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JProgressBar;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
+import javax.swing.WindowConstants;
 
 /** Windows evoker shows when Prism runs it before a launch: there is no console to ask in or print to there. */
 final class Dialogs {
@@ -122,6 +127,117 @@ final class Dialogs {
             show(pane, "evoker: " + pack);
             return listOf(buttons).indexOf(pane.getValue());
         });
+    }
+
+    /**
+     * Two bars: the file being downloaded, and the whole pack. Opens when the first file has to be downloaded, so not
+     * at all when everything is in place. It can't be closed: Prism's own button stops the launch.
+     */
+    static final class ProgressWindow implements Progress {
+        private static final int WIDTH = 420, STEPS = 1000;
+
+        private final String pack;
+        private final JLabel fileLabel = new JLabel(" "), packLabel = new JLabel(" ");
+        private final JProgressBar fileBar = new JProgressBar(0, STEPS), packBar = new JProgressBar(0, STEPS);
+        private JFrame frame;
+        private boolean failed;
+        private int files, current;
+        private String name;
+        private long shown;
+
+        ProgressWindow(String pack) {
+            this.pack = pack;
+        }
+
+        @Override
+        public void total(int files) {
+            this.files = files;
+        }
+
+        @Override
+        public void next() {
+            current++;
+            if (frame != null) show(0, 0);
+        }
+
+        @Override
+        public void file(String name) {
+            this.name = name.replaceFirst("^[a-z]+:", "");
+            if (frame == null && !failed) open();
+            show(0, -1);
+        }
+
+        @Override
+        public void bytes(long read, long length) {
+            long now = System.nanoTime();
+            if (read != length && now - shown < 50_000_000) return; // 20 times a second is enough
+            shown = now;
+            show(read, length);
+        }
+
+        @Override
+        public void close() {
+            if (frame != null) SwingUtilities.invokeLater(frame::dispose);
+        }
+
+        private void open() {
+            try {
+                frame = onEdt(() -> {
+                    JFrame f = new JFrame("evoker: " + pack);
+                    f.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+                    f.setContentPane(panel());
+                    f.pack();
+                    f.setResizable(false);
+                    f.setLocationRelativeTo(null);
+                    // Opens in front of Prism's window, but doesn't stay over everything during a long download.
+                    f.setAlwaysOnTop(true);
+                    f.setVisible(true);
+                    f.setAlwaysOnTop(false);
+                    return f;
+                });
+            } catch (EvokerException e) {
+                failed = true; // install without it
+                Main.warn(e.getMessage());
+            }
+        }
+
+        JPanel panel() {
+            JPanel panel = new JPanel();
+            panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+            panel.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
+            for (JComponent c : listOf(packLabel, packBar, fileLabel, fileBar)) {
+                if (c == fileLabel) panel.add(Box.createVerticalStrut(14));
+                if (c instanceof JProgressBar) panel.add(Box.createVerticalStrut(4));
+                c.setAlignmentX(JComponent.LEFT_ALIGNMENT);
+                Dimension size = new Dimension(WIDTH, c.getPreferredSize().height); // whatever the text
+                c.setPreferredSize(size);
+                c.setMaximumSize(size);
+                panel.add(c);
+            }
+            return panel;
+        }
+
+        /** The current file: read of length bytes, length -1 if unknown and 0 for a file that is in place. */
+        void show(long read, long length) {
+            double part = length > 0 ? Math.min(1, (double) read / length) : 0;
+            int whole = files == 0 ? 0 : (int) (STEPS * (current - 1 + part) / files);
+            String of = "Installing " + pack + ": file " + current + " of " + files;
+            String text = length == 0 ? null
+                    : "Downloading " + name + (read == 0 ? "" : " (" + megabytes(read)
+                            + (length < 0 ? "" : " of " + megabytes(length)) + " MB)");
+            SwingUtilities.invokeLater(() -> {
+                packLabel.setText(of);
+                packBar.setValue(whole);
+                if (text == null) return;
+                fileLabel.setText(text);
+                fileBar.setIndeterminate(length < 0);
+                fileBar.setValue((int) (STEPS * part));
+            });
+        }
+
+        private static String megabytes(long bytes) {
+            return String.format("%.1f", bytes / 1e6);
+        }
     }
 
     private static int show(Object content, String title, int options) {

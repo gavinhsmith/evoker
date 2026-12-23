@@ -486,6 +486,42 @@ class PrismInstanceTest {
     }
 
     @Test
+    void installingReportsProgressForEveryFileAndNamesTheDownloads() throws IOException {
+        Files.createDirectories(pack().resolve("client-overrides"));
+        Compat.writeString(pack().resolve("client-overrides/options.txt"), "renderDistance:12");
+        installFabricPack();
+        PrismInstance instance = new PrismInstance(instance("My Pack"), new Http());
+        Files.delete(instance("My Pack").resolve("minecraft/mods/modrinth-sodium.jar"));
+        List<String> heard = new java.util.ArrayList<>();
+        Progress progress = new Progress() {
+            @Override
+            public void total(int files) {
+                heard.add("total " + files);
+            }
+
+            @Override
+            public void next() {
+                heard.add("next");
+            }
+
+            @Override
+            public void file(String name) {
+                heard.add(name);
+            }
+
+            @Override
+            public void bytes(long read, long length) {
+                heard.add(read + "/" + length);
+            }
+        };
+
+        Output.out(() -> instance.apply(instance.installedPack(), setOf(), progress));
+
+        // bsl, faithful, sodium, options.txt
+        assertEquals(listOf("total 4", "next", "next", "next", "modrinth:sodium 1.0", "6/6", "next"), heard);
+    }
+
+    @Test
     void anEntryThatBecomesOptionalStaysInstalled() throws IOException {
         installFabricPack();
         entry("modrinth:sodium", "mod", "client", "Sodium");

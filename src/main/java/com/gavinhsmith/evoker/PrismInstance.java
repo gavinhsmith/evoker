@@ -936,11 +936,20 @@ final class PrismInstance {
      * installed needs them), deletes files evoker installed that are no longer wanted, and records it all.
      */
     void apply(Pack pack, Set<String> chosen) {
+        try (Progress progress = Dialogs.available() ? new Dialogs.ProgressWindow(pack.manifest().name()) : Progress.NONE) {
+            apply(pack, chosen, progress);
+        }
+    }
+
+    void apply(Pack pack, Set<String> chosen, Progress progress) {
         Lock lock = pack.lock();
         Installed before = read("installed.json", Installed.class);
-        Installer installer = new Installer(game, http);
+        Installer installer = new Installer(game, http, progress);
         Set<String> files = new TreeSet<>();
-        for (String key : wanted(lock, pack.manifest().content().keySet(), chosen)) {
+        Set<String> wanted = wanted(lock, pack.manifest().content().keySet(), chosen);
+        progress.total(wanted.size() + Overrides.forSide(lock.overrideFiles(), "client").size());
+        for (String key : wanted) {
+            progress.next();
             Lock.Entry entry = lock.content().get(key);
             Path path = path(key, entry);
             if (path == null) continue;
@@ -957,7 +966,7 @@ final class PrismInstance {
             }
         }
         Map<String, String> overrides = Overrides.apply(game, "client", lock.overrideFiles(),
-                before == null ? mapOf() : before.overrides(), source(), http);
+                before == null ? mapOf() : before.overrides(), source(), http, progress);
         DataFixer.write(state.resolve("installed.json"), new Installed(Compat.copyOf(files), overrides));
         DataFixer.write(state.resolve("options.json"), new Options(Compat.copyOf(chosen)));
         pack.manifest().write(state);

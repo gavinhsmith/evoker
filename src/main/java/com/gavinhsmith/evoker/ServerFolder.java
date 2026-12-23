@@ -174,7 +174,7 @@ final class ServerFolder {
         }
 
         Map<String, String> overrides = Overrides.apply(dir, "server", lock.overrideFiles(), before.overrides(),
-                requireSource(), http);
+                requireSource(), http, Progress.NONE);
         DataFixer.write(state.resolve("installed.json"), new Installed(new Lock.Server(lock.server().url(), hash),
                 Compat.copyOf(files), overrides));
         pack.manifest().write(state);
