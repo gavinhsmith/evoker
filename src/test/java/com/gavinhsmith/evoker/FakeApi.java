@@ -1,5 +1,7 @@
 package com.gavinhsmith.evoker;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.InputStream;
@@ -9,6 +11,8 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -42,6 +46,9 @@ final class FakeApi implements AutoCloseable {
             }
             byte[] body = routes.get(exchange.getRequestURI().toString());
             if (body == null) body = modrinthBatch(exchange.getRequestURI());
+            if (body == null && exchange.getRequestURI().getPath().equals("/modrinth/v2/version_files/update")) {
+                body = modrinthUpdate(Json.MAPPER.readTree(Compat.readAllBytes(exchange.getRequestBody())));
+            }
             String etag = body == null ? null : "\"" + FakeServer.hash("SHA-256", body) + "\"";
             if (body == null) {
                 exchange.sendResponseHeaders(404, -1);
@@ -69,6 +76,33 @@ final class FakeApi implements AutoCloseable {
             if (one != null) found.add(new String(one, StandardCharsets.UTF_8));
         }
         return ("[" + String.join(",", found) + "]").getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** Modrinth's /version_files/update: the newest fitting version of the project each file hash belongs to. */
+    private byte[] modrinthUpdate(JsonNode query) throws IOException {
+        List<JsonNode> versions = new ArrayList<>();
+        for (Map.Entry<String, byte[]> r : routes.entrySet()) {
+            if (r.getKey().startsWith("/modrinth/v2/version/")) versions.add(Json.MAPPER.readTree(r.getValue()));
+        }
+        Map<String, String> projects = new HashMap<>();
+        for (JsonNode v : versions) {
+            projects.put(v.path("files").path(0).path("hashes").path("sha512").asText(""), v.path("project_id").asText(""));
+        }
+        ObjectNode found = Json.MAPPER.createObjectNode();
+        for (JsonNode hash : query.path("hashes")) {
+            versions.stream().filter(v -> v.path("project_id").asText("").equals(projects.get(hash.asText(""))))
+                    .filter(v -> overlap(v.path("loaders"), query.path("loaders")))
+                    .filter(v -> overlap(v.path("game_versions"), query.path("game_versions")))
+                    .filter(v -> !query.has("version_types") || overlap(Json.MAPPER.createArrayNode().add(v.path("version_type")),
+                            query.path("version_types")))
+                    .max(Comparator.comparing(v -> v.path("date_published").asText("")))
+                    .ifPresent(v -> found.set(hash.asText(""), v));
+        }
+        return Json.string(found).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static boolean overlap(JsonNode a, JsonNode b) {
+        return a.valueStream().anyMatch(x -> b.valueStream().anyMatch(x::equals));
     }
 
     Apis apis() {

@@ -19,6 +19,9 @@ import org.junit.jupiter.api.io.TempDir;
 /** How many requests a big pack takes: Modrinth allows 300 a minute. */
 class ModrinthRequestsTest {
     private static final int MODS = 250;
+    /** What mod i is, by i % 5, and its loader on Modrinth. */
+    private static final String[] TYPES = {"mod", "resourcepack", "shaderpack", "datapack", "mod"};
+    private static final String[] LOADERS = {"fabric", "minecraft", "iris", "datapack", "fabric"};
 
     @TempDir
     Path dir;
@@ -32,7 +35,8 @@ class ModrinthRequestsTest {
         Map<String, Lock.Entry> locked = new LinkedHashMap<>();
         for (int i = 0; i < MODS; i++) {
             mod(i, "1.0");
-            locked.put("modrinth:mod" + i, new Lock.Entry("mod", Compat.listOf("client", "server"), null, null, null, "P" + i,
+            locked.put("modrinth:mod" + i, new Lock.Entry(TYPES[i % 5], Manifest.defaultSides(TYPES[i % 5]) != null
+                            ? Manifest.defaultSides(TYPES[i % 5]) : Compat.listOf("client", "server"), null, null, null, "P" + i,
                     "V" + i + "-1.0", "1.0", api.base + "/files/" + i + "-1.0.jar", "sha512:h" + i + "-1.0", null, null));
         }
         mod(MODS, "1.0");
@@ -45,9 +49,10 @@ class ModrinthRequestsTest {
         api.close();
     }
 
-    /** Publishes these versions of mod i, newest last. */
+    /** Publishes these versions of mod i, newest last. The first ten mods only have betas. */
     private void mod(int i, String... versions) {
-        String project = "{\"id\": \"P" + i + "\", \"slug\": \"mod" + i + "\", \"versions\": [\"V" + i + "-" + versions[0] + "\"]}";
+        String project = "{\"id\": \"P" + i + "\", \"slug\": \"mod" + i + "\", \"versions\": [\"V" + i + "-" + versions[0] + "\"],"
+                + " \"loaders\": [\"" + LOADERS[i % 5] + "\"], \"game_versions\": [\"1.21.4\"]}";
         api.bytes("/modrinth/v2/project/mod" + i, project.getBytes()).bytes("/modrinth/v2/project/P" + i, project.getBytes());
         List<String> all = new ArrayList<>();
         for (String v : versions) {
@@ -59,9 +64,9 @@ class ModrinthRequestsTest {
 
     private String version(int i, String version, int day) {
         return String.format("{\"id\": \"V%d-%s\", \"project_id\": \"P%d\", \"version_number\": \"%s\", \"version_type\": \"%s\","
-                + " \"date_published\": \"2026-01-0%dT00:00:00Z\", \"loaders\": [\"fabric\"], \"game_versions\": [\"1.21.4\"],"
+                + " \"date_published\": \"2026-01-0%dT00:00:00Z\", \"loaders\": [\"%s\"], \"game_versions\": [\"1.21.4\"],"
                 + " \"files\": [{\"url\": \"%s/files/%d-%s.jar\", \"primary\": true, \"hashes\": {\"sha512\": \"h%d-%s\"}}]}",
-                i, version, i, version, version.endsWith("beta") ? "beta" : "release", day + 1, api.base, i, version, i, version);
+                i, version, i, version, i < 10 || version.endsWith("beta") ? "beta" : "release", day + 1, LOADERS[i % 5], api.base, i, version, i, version);
     }
 
     private void pack(String version) {
@@ -84,17 +89,25 @@ class ModrinthRequestsTest {
 
     @Test
     void updatingIt() throws IOException {
-        List<String> newest = new ArrayList<>();
         for (int i = 0; i < MODS; i++) {
-            if (i < 5) mod(i, "1.0", "2.0", "3.0-beta");
+            if (i >= 10 && i < 20) mod(i, "1.0", "2.0", "3.0-beta");
             else mod(i, "1.0", "2.0");
-            newest.add("\"h" + i + "-1.0\": " + (i < 5 ? version(i, "3.0-beta", 2) : version(i, "2.0", 1)));
         }
-        api.bytes("/modrinth/v2/version_files/update", ("{" + String.join(",", newest) + "}").getBytes());
 
-        run(15, "update");
+        run(25, "update");
         Lock lock = Lock.read(dir);
-        for (int i = 0; i < MODS; i++) assertEquals("2.0", lock.content().get("modrinth:mod" + i).version(), "mod" + i);
+        for (int i = 0; i < MODS; i++) {
+            Lock.Entry e = lock.content().get("modrinth:mod" + i);
+            assertEquals("2.0", e.version(), "mod" + i);
+            assertEquals(TYPES[i % 5], e.type(), "mod" + i);
+        }
+    }
+
+    @Test
+    void upgradingItToAGameVersionNothingIsFor() {
+        api.json("/fabric/v2/versions/loader/1.21.5", "fabric-loaders.json");
+        Output.err(() -> run(10, "upgrade", "1.21.5"));
+        assertEquals("1.0", Lock.read(dir).content().get("modrinth:mod7").version());
     }
 
     @Test
@@ -114,7 +127,9 @@ class ModrinthRequestsTest {
     void importingIt() throws IOException {
         List<String> files = new ArrayList<>(), known = new ArrayList<>();
         for (int i = 0; i < MODS; i++) {
-            files.add("{\"path\": \"mods/" + i + ".jar\", \"hashes\": {\"sha512\": \"h" + i + "-1.0\"}, \"downloads\": [\"https://x\"]}");
+            if (TYPES[i % 5].equals("datapack")) continue; // modpacks have no folder for them
+            String folder = i % 5 == 1 ? "resourcepacks/" : i % 5 == 2 ? "shaderpacks/" : "mods/";
+            files.add("{\"path\": \"" + folder + i + ".jar\", \"hashes\": {\"sha512\": \"h" + i + "-1.0\"}, \"downloads\": [\"https://x\"]}");
             known.add("\"h" + i + "-1.0\": " + version(i, "1.0", 0));
         }
         api.bytes("/modrinth/v2/version_files", ("{" + String.join(",", known) + "}").getBytes());
@@ -125,6 +140,6 @@ class ModrinthRequestsTest {
         Files.delete(dir.resolve(Lock.FILE));
 
         run(10, "import", pack.toString());
-        assertEquals(MODS, Lock.read(dir).content().size());
+        assertEquals(files.size(), Lock.read(dir).content().size());
     }
 }

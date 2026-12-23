@@ -24,7 +24,7 @@ final class Modrinth implements Source {
     /** Looked up in this run: projects by id and slug, versions by id. */
     private final Map<String, JsonNode> projects = new HashMap<>();
     private final Map<String, JsonNode> versions = new HashMap<>();
-    /** The newest version of a project with mods or plugins for the loader, by project id, where that is a release. */
+    /** The version "latest" means, by "<project id> <type>", as far as batches told. */
     private final Map<String, JsonNode> newest = new HashMap<>();
 
     Modrinth(Http http, String base) {
@@ -70,50 +70,64 @@ final class Modrinth implements Source {
     }
 
     /**
-     * The newest versions of mods and plugins, by the hash of a file of theirs: the locked one, or for new entries one of
-     * any version (which takes a request more, so only for several). Modrinth answers with the newest of any kind, so
-     * only a release is sure to be what choose would pick; the rest (betas, and projects without a mod or plugin for the
-     * loader) are left to choose.
+     * What choose would pick for "latest", by the hash of a file of each project: the locked one, or for new entries one
+     * of any version (which takes a request more, so only for several). The first type the project can be is the one that
+     * counts. What isn't answered, like a project whose mod is for other game versions but not its data pack, is left to
+     * choose.
      */
     private void fetchNewest(List<Lookup> lookups, Manifest.Game game) {
-        List<String> loaders = loaders(game.loader());
-        if (loaders.isEmpty()) return;
-        String type = modded(game.loader()) ? "mod" : "plugin";
-        Map<String, String> projectByHash = new TreeMap<>();
-        Set<String> anyVersion = new TreeSet<>();
+        Map<String, Map<String, String>> projectByHash = new TreeMap<>(); // per type
+        Map<String, String> typeByVersion = new TreeMap<>();
         for (Lookup l : lookups) {
-            Lock.Entry have = l.locked();
-            if (l.exactVersionId() != null || l.wanted().pinned()
-                    || l.wanted().type() != null && !l.wanted().type().equals(type)) continue;
-            if (have == null) {
-                JsonNode ids = projects.getOrDefault(l.ref(), Json.MAPPER.createObjectNode()).path("versions");
-                if (!ids.isEmpty()) anyVersion.add(ids.get(ids.size() - 1).asText(""));
-            } else if (have.type().equals(type) && have.hash() != null && have.hash().startsWith("sha512:")) {
-                projectByHash.put(have.hash().substring("sha512:".length()), have.projectId());
+            JsonNode project = projects.get(l.ref());
+            if (project == null || l.exactVersionId() != null || l.wanted().pinned() || !lists(project, game.version())) continue;
+            String type = type(project, game.loader(), l.wanted().type());
+            if (type == null) continue;
+            projectByHash.putIfAbsent(type, new TreeMap<>());
+            String hash = l.locked() == null ? null : l.locked().hash();
+            if (hash != null && hash.startsWith("sha512:")) {
+                projectByHash.get(type).put(hash.substring("sha512:".length()), project.path("id").asText(""));
+            } else if (!project.path("versions").isEmpty()) {
+                typeByVersion.put(project.path("versions").get(project.path("versions").size() - 1).asText(""), type);
             }
         }
-        if (anyVersion.size() >= FEW) {
-            fetchVersions(anyVersion);
-            for (String id : anyVersion) {
+        if (typeByVersion.size() >= FEW) {
+            fetchVersions(typeByVersion.keySet());
+            typeByVersion.forEach((id, type) -> {
                 JsonNode v = versions.getOrDefault(id, Json.MAPPER.createObjectNode());
                 String sha512 = v.path("files").path(0).path("hashes").path("sha512").asText("");
-                if (!sha512.isEmpty()) projectByHash.put(sha512, v.path("project_id").asText(""));
-            }
+                if (!sha512.isEmpty()) projectByHash.get(type).put(sha512, v.path("project_id").asText(""));
+            });
         }
+        projectByHash.forEach((type, hashes) -> {
+            fetchNewest(type, hashes, game, true);
+            hashes.values().removeIf(project -> newest.containsKey(project + " " + type));
+            fetchNewest(type, hashes, game, false); // no release: the newest beta or alpha
+        });
+    }
+
+    /** Asks for the newest versions of one type, only among releases or of any kind, and keeps the answers that fit. */
+    private void fetchNewest(String type, Map<String, String> projectByHash, Manifest.Game game, boolean releases) {
         List<String> hashes = new ArrayList<>(projectByHash.keySet());
         for (int i = 0; i < hashes.size(); i += BATCH) {
             Map<String, Object> query = new LinkedHashMap<>();
             query.put("hashes", hashes.subList(i, Math.min(i + BATCH, hashes.size())));
             query.put("algorithm", "sha512");
-            query.put("loaders", loaders);
+            query.put("loaders", loaders(type, game.loader()));
             query.put("game_versions", listOf(game.version()));
+            if (releases) query.put("version_types", listOf("release"));
             http.postJson(api + "/version_files/update", query).properties().forEach(e -> {
                 JsonNode v = e.getValue();
                 String project = v.path("project_id").asText("");
-                if (project.equals(projectByHash.get(e.getKey())) && v.path("version_type").asText("").equals("release")
-                        && lists(v, game.version()) && type(v, game.loader(), type) != null) newest.put(project, v);
+                // A release that only the second question finds would mean Modrinth ignored version_types: ask choose.
+                if (project.equals(projectByHash.get(e.getKey())) && isRelease(v) == releases
+                        && lists(v, game.version()) && type(v, game.loader(), type) != null) newest.put(project + " " + type, v);
             });
         }
+    }
+
+    private static boolean isRelease(JsonNode version) {
+        return version.path("version_type").asText("").equals("release");
     }
 
     private void remember(JsonNode version) {
@@ -154,7 +168,7 @@ final class Modrinth implements Source {
         String slug = project.path("slug").asText("");
         JsonNode chosen = exactVersionId != null
                 ? version(exactVersionId)
-                : choose(slug, project.path("id").asText(""), wanted, game);
+                : choose(slug, project, wanted, game);
 
         String type = type(chosen, game.loader(), wanted.type());
         if (type == null) {
@@ -261,15 +275,16 @@ final class Modrinth implements Source {
     }
 
     /** Pinned: that version (warning if not marked compatible). latest: newest compatible, preferring releases. */
-    private JsonNode choose(String slug, String projectId, Manifest.Content wanted, Manifest.Game game) {
-        String version = wanted.version();
+    private JsonNode choose(String slug, JsonNode project, Manifest.Content wanted, Manifest.Game game) {
+        String projectId = project.path("id").asText(""), version = wanted.version();
         // A pinned version seen already (the pack's lock or an imported file has it) saves asking for the project's list.
         JsonNode known = wanted.pinned() ? known(projectId, wanted, game) : null;
         if (known != null && lists(known, game.version())) return known;
-        JsonNode release = newest.get(projectId);
-        if (version.equals("latest") && release != null && type(release, game.loader(), wanted.type()) != null) return release;
+        JsonNode latest = newest.get(projectId + " " + type(project, game.loader(), wanted.type()));
+        if (version.equals("latest") && latest != null) return latest;
         String versions = api + "/project/" + projectId + "/version";
-        List<JsonNode> compatible = byPreference(
+        boolean none = project.has("game_versions") && !lists(project, game.version());
+        List<JsonNode> compatible = none ? listOf() : byPreference(
                 http.json(versions + "?game_versions=" + Http.enc("[\"" + game.version() + "\"]")), game.loader(),
                 wanted.type());
         if (version.equals("latest")) {
@@ -277,7 +292,7 @@ final class Modrinth implements Source {
                 throw new EvokerException("modrinth:" + slug + " has no version for " + game.loader() + " "
                         + game.version());
             }
-            return compatible.stream().filter(v -> v.path("version_type").asText("").equals("release"))
+            return compatible.stream().filter(Modrinth::isRelease)
                     .findFirst().orElse(compatible.get(0));
         }
         for (JsonNode v : compatible) {
@@ -304,8 +319,9 @@ final class Modrinth implements Source {
         return known;
     }
 
-    private static boolean lists(JsonNode version, String gameVersion) {
-        return version.path("game_versions").valueStream().anyMatch(g -> g.asText("").equals(gameVersion));
+    /** Is a version, or any version of a project, for gameVersion? */
+    private static boolean lists(JsonNode versionOrProject, String gameVersion) {
+        return versionOrProject.path("game_versions").valueStream().anyMatch(g -> g.asText("").equals(gameVersion));
     }
 
     private static boolean matches(JsonNode v, String version) {
@@ -328,7 +344,7 @@ final class Modrinth implements Source {
         return listOf();
     }
 
-    /** What a version is with this loader (the wanted type, if it can be that), or null if unusable. */
+    /** What a version (or a project, by all its versions) is with this loader: the wanted type, if it can be that, or null. */
     static String type(JsonNode version, String loader, String wantedType) {
         List<String> types = types(version, loader);
         if (wantedType != null) return types.contains(wantedType) ? wantedType : null;
@@ -339,12 +355,22 @@ final class Modrinth implements Source {
     private static List<String> types(JsonNode version, String loader) {
         List<String> loaders = new ArrayList<>();
         version.path("loaders").forEach(l -> loaders.add(l.asText("")));
-        List<String> types = new ArrayList<>();
-        if (loaders(loader).stream().anyMatch(loaders::contains)) types.add(modded(loader) ? "mod" : "plugin");
-        if (loaders.contains("datapack")) types.add("datapack");
-        if (loaders.contains("minecraft")) types.add("resourcepack");
-        if (loaders.contains("iris") || loaders.contains("optifine") || loaders.contains("canvas")) types.add("shaderpack");
-        return types;
+        return Manifest.TYPES.stream().filter(type -> loaders(type, loader).stream().anyMatch(loaders::contains))
+                .collect(Collectors.toList());
+    }
+
+    /** The Modrinth loaders of a type of content, on a pack with this loader. */
+    private static List<String> loaders(String type, String loader) {
+        switch (type) {
+            case "datapack":
+                return listOf("datapack");
+            case "resourcepack":
+                return listOf("minecraft");
+            case "shaderpack":
+                return listOf("iris", "optifine", "canvas");
+            default:
+                return type.equals(modded(loader) ? "mod" : "plugin") ? loaders(loader) : listOf();
+        }
     }
 
     /** Modrinth loaders whose mods or plugins run with this loader. */
