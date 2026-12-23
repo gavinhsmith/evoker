@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -19,6 +20,7 @@ import java.util.stream.Collectors;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -30,6 +32,7 @@ import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import javax.swing.UIManager;
 import javax.swing.WindowConstants;
 import javax.swing.event.HyperlinkEvent;
@@ -85,15 +88,16 @@ final class Dialogs {
     /** How wide the content of every window is, and the space between the things in it. */
     private static final int WIDTH = 440, GAP = 12;
 
-    /** A checkbox per entry; returns the chosen keys (none if the window is closed or cancelled). */
+    /** A checkbox per entry; returns the chosen keys, or null if the window is closed or cancelled. */
     static Set<String> choose(String pack, List<Choice> choices) {
         return onEdt(() -> {
             List<JCheckBox> boxes = choices.stream().map(c -> new JCheckBox(c.title(), c.selected())).collect(Collectors.toList());
+            if (show(choosePanel(pack, choices, boxes), "evoker: " + pack, JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) {
+                return null;
+            }
             Set<String> chosen = new TreeSet<>();
-            if (show(choosePanel(pack, choices, boxes), "evoker: " + pack, JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
-                for (int i = 0; i < choices.size(); i++) {
-                    if (boxes.get(i).isSelected()) chosen.add(choices.get(i).key());
-                }
+            for (int i = 0; i < choices.size(); i++) {
+                if (boxes.get(i).isSelected()) chosen.add(choices.get(i).key());
             }
             return chosen;
         });
@@ -218,11 +222,61 @@ final class Dialogs {
                 : column(title, markdown(message), new JLabel("What changes:"), label, under);
     }
 
+    /** How long the window that says everything is up to date waits before it launches. */
+    private static final int SECONDS = 3;
+
+    /**
+     * The pack is up to date: returns the index of the button pressed, or -1 if the window was closed. The first one
+     * launches, and is pressed by itself after a few seconds.
+     */
+    static int upToDate(String pack, String... buttons) {
+        return onEdt(() -> {
+            JOptionPane pane = countdown(text("<b>" + Markdown.escape(pack) + "</b>'s mods are up to date.", 0), 1000, buttons);
+            show(pane, "evoker: " + pack);
+            return pressed(pane);
+        });
+    }
+
+    /** content with buttons, the first counting down (a second takes tick milliseconds) and then pressing itself. */
+    static JOptionPane countdown(Object content, int tick, String... labels) {
+        JOptionPane pane = pane(content, labels);
+        JButton launch = (JButton) pane.getOptions()[0];
+        int[] left = {SECONDS};
+        launch.setText(labels[0] + " (" + SECONDS + "s)");
+        Timer timer = new Timer(tick, e -> {
+            if (--left[0] > 0) launch.setText(labels[0] + " (" + left[0] + "s)");
+            else pane.setValue(launch);
+        });
+        pane.addPropertyChangeListener(JOptionPane.VALUE_PROPERTY, e -> {
+            if (e.getNewValue() != JOptionPane.UNINITIALIZED_VALUE) timer.stop();
+        });
+        timer.start();
+        return pane;
+    }
+
+    /** The index of the button pressed in pane, -1 if it was closed. */
+    static int pressed(JOptionPane pane) {
+        return Arrays.asList(pane.getOptions()).indexOf(pane.getValue());
+    }
+
     /** content with buttons (the first is the default); returns the index of the one pressed, -1 if closed. */
     private static int buttons(Object content, String pack, String... buttons) {
-        JOptionPane pane = new JOptionPane(content, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION, null, buttons, buttons[0]);
+        JOptionPane pane = pane(content, buttons);
         show(pane, "evoker: " + pack);
-        return listOf(buttons).indexOf(pane.getValue());
+        return pressed(pane);
+    }
+
+    /** content with buttons, each as wide as its label: given only the labels, all would be as wide as the longest. */
+    static JOptionPane pane(Object content, String... labels) {
+        JOptionPane pane = new JOptionPane(content, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION);
+        JButton[] buttons = new JButton[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            JButton button = buttons[i] = new JButton(labels[i]);
+            button.addActionListener(e -> pane.setValue(button));
+        }
+        pane.setOptions(buttons);
+        pane.setInitialValue(buttons[0]);
+        return pane;
     }
 
     /**
