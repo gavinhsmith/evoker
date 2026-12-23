@@ -1,14 +1,14 @@
 package com.gavinhsmith.evoker;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.URI;
+import java.net.URL;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,8 +25,6 @@ final class Http {
     final Map<String, Pack.Zip> zips = new ConcurrentHashMap<>();
     final Map<String, String> unpacked = new ConcurrentHashMap<>();
 
-    private final HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
-
     JsonNode json(String url) {
         JsonNode node = jsonOrNull(url);
         if (node == null) throw new EvokerException("not found: " + url);
@@ -35,13 +33,11 @@ final class Http {
 
     /** The parsed body, or null on 404. */
     JsonNode jsonOrNull(String url) {
-        HttpResponse<String> response = send(url, HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() == 404) return null;
-        check(url, response);
-        return parse(url, response.body());
+        byte[] body = bytesOrNull(url);
+        return body == null ? null : parse(url, body);
     }
 
-    private static JsonNode parse(String url, String body) {
+    private static JsonNode parse(String url, byte[] body) {
         try {
             return Json.MAPPER.readTree(body);
         } catch (IOException e) {
@@ -51,20 +47,17 @@ final class Http {
 
     /** The body, or null on 404. */
     byte[] bytesOrNull(String url) {
-        HttpResponse<byte[]> response = send(url, HttpResponse.BodyHandlers.ofByteArray());
-        if (response.statusCode() == 404) return null;
+        HttpURLConnection response = send(url, null, null);
+        if (status(response) == 404) return null;
         check(url, response);
-        return response.body();
+        return body(url, response);
     }
 
     /** POSTs body as JSON and parses the JSON reply. */
     JsonNode postJson(String url, Object body) {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(url)).header("User-Agent", USER_AGENT)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(Json.string(body))).build();
-        HttpResponse<String> response = send(request, HttpResponse.BodyHandlers.ofString());
+        HttpURLConnection response = send(url, null, Json.string(body).getBytes(StandardCharsets.UTF_8));
         check(url, response);
-        return parse(url, response.body());
+        return parse(url, body(url, response));
     }
 
     /**
@@ -119,35 +112,32 @@ final class Http {
 
     /** download, but with an etag, null when the server answers that url hasn't changed since (HTTP 304). */
     Fetched download(String url, Path dir, String algo, String etag) {
-        var request = HttpRequest.newBuilder(URI.create(url)).header("User-Agent", USER_AGENT);
-        if (etag != null) request.header("If-None-Match", etag);
-        HttpResponse<InputStream> response = send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
-        if (response.statusCode() == 304) {
-            try {
-                response.body().close();
-            } catch (IOException ignored) {
-                // no body to read
-            }
+        HttpURLConnection response = send(url, etag, null);
+        if (status(response) == 304) {
+            response.disconnect();
             return null;
         }
         check(url, response);
         Path temp = null;
-        try (InputStream in = response.body()) {
+        try (InputStream in = response.getInputStream()) {
             Files.createDirectories(dir);
             temp = Files.createTempFile(dir, ".evoker-", ".tmp");
             MessageDigest sha256 = digest("SHA-256"), sha1 = digest("SHA-1");
             MessageDigest other = algo == null ? null : digest(algo);
             try (OutputStream out = Files.newOutputStream(temp)) {
                 byte[] buf = new byte[64 * 1024];
+                long total = 0;
                 for (int n; (n = in.read(buf)) > 0; ) {
                     out.write(buf, 0, n);
+                    total += n;
                     sha256.update(buf, 0, n);
                     sha1.update(buf, 0, n);
                     if (other != null) other.update(buf, 0, n);
                 }
+                checkComplete(response, total);
             }
             Fetched fetched = new Fetched(temp, hex(sha256), hex(sha1), other == null ? null : hash(algo, hex(other)),
-                    response.headers().firstValue("ETag").orElse(null));
+                    response.getHeaderField("ETag"));
             temp = null;
             return fetched;
         } catch (IOException e) {
@@ -203,24 +193,75 @@ final class Http {
         }
     }
 
-    private <T> HttpResponse<T> send(String url, HttpResponse.BodyHandler<T> handler) {
-        return send(HttpRequest.newBuilder(URI.create(url)).header("User-Agent", USER_AGENT).build(), handler);
-    }
+    private static final int MAX_REDIRECTS = 5;
 
-    private <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> handler) {
-        String url = request.uri().toString();
+    /**
+     * Sends a GET (with If-None-Match when etag isn't null), or a POST of json when that isn't null. Follows redirects
+     * between http and https, which HttpURLConnection doesn't, but never from https down to http.
+     */
+    private static HttpURLConnection send(String url, String etag, byte[] json) {
         try {
-            return client.send(request, handler);
+            URL at = new URL(URI.create(url).toASCIIString());
+            for (int redirects = 0; ; redirects++) {
+                HttpURLConnection connection = (HttpURLConnection) at.openConnection();
+                connection.setInstanceFollowRedirects(false);
+                connection.setRequestProperty("User-Agent", USER_AGENT);
+                connection.setRequestProperty("Accept", "*/*");
+                if (etag != null) connection.setRequestProperty("If-None-Match", etag);
+                if (json != null) {
+                    connection.setRequestProperty("Content-Type", "application/json");
+                    connection.setDoOutput(true);
+                    connection.setFixedLengthStreamingMode(json.length);
+                    try (OutputStream out = connection.getOutputStream()) {
+                        out.write(json);
+                    }
+                }
+                int status = connection.getResponseCode();
+                String location = connection.getHeaderField("Location");
+                boolean redirect = status >= 301 && status <= 303 || status == 307 || status == 308;
+                if (!redirect || location == null) return connection;
+                URL next = new URL(at, location);
+                if (at.getProtocol().equals("https") && !next.getProtocol().equals("https")) return connection;
+                if (redirects == MAX_REDIRECTS) throw new IOException("too many redirects");
+                connection.disconnect();
+                if (status < 307) json = null; // these turn a POST into a GET
+                at = next;
+            }
         } catch (IOException e) {
             throw new EvokerException("request to " + url + " failed: " + e, e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new EvokerException("interrupted", e);
         }
     }
 
-    private static void check(String url, HttpResponse<?> response) {
-        if (response.statusCode() >= 400) throw new EvokerException(url + " returned HTTP " + response.statusCode());
+    /** The whole body of a response. */
+    private static byte[] body(String url, HttpURLConnection response) {
+        try (InputStream in = response.getInputStream()) {
+            ByteArrayOutputStream body = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) body.write(buf, 0, n);
+            checkComplete(response, body.size());
+            return body.toByteArray();
+        } catch (IOException e) {
+            throw new EvokerException("request to " + url + " failed: " + e, e);
+        }
+    }
+
+    /** HttpURLConnection ends the body quietly when the connection drops halfway. */
+    private static void checkComplete(HttpURLConnection response, long read) throws IOException {
+        long length = response.getContentLengthLong();
+        if (length >= 0 && read != length) throw new IOException("got " + read + " of " + length + " bytes");
+    }
+
+    private static int status(HttpURLConnection response) {
+        try {
+            return response.getResponseCode(); // already received by send
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void check(String url, HttpURLConnection response) {
+        int status = status(response);
+        if (status >= 300) throw new EvokerException(url + " returned HTTP " + status);
     }
 
     private static MessageDigest digest(String algo) {

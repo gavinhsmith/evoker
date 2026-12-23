@@ -5,10 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.AfterEach;
@@ -24,7 +22,6 @@ class PackServerTest {
     Path pack;
     HttpServer server;
     String url;
-    final HttpClient client = HttpClient.newHttpClient();
 
     @BeforeEach
     void serve() throws IOException {
@@ -47,9 +44,10 @@ class PackServerTest {
         server.stop(0);
     }
 
-    private HttpResponse<String> send(String method, String path) throws IOException, InterruptedException {
-        return client.send(HttpRequest.newBuilder(URI.create(url + path)).method(method, HttpRequest.BodyPublishers.noBody())
-                .build(), HttpResponse.BodyHandlers.ofString());
+    private HttpURLConnection send(String method, String path) throws IOException {
+        var connection = (HttpURLConnection) new URL(url + path).openConnection();
+        connection.setRequestMethod(method);
+        return connection;
     }
 
     @Test
@@ -63,40 +61,38 @@ class PackServerTest {
     }
 
     @Test
-    void servesOnlyThePack() throws Exception {
-        assertEquals("a", send("GET", "overrides/config/a.toml").body());
-        assertEquals(404, send("GET", "overrides/config/unlisted.toml").statusCode(), "not in the lock");
-        assertEquals(404, send("GET", "notes.txt").statusCode());
-        assertEquals(404, send("GET", "icon.png").statusCode(), "listed, but not there");
-        assertEquals(404, send("GET", "overrides/..%2F..%2Fsecret.txt").statusCode());
-        assertEquals(404, send("GET", "").statusCode());
+    void servesOnlyThePack() throws IOException {
+        assertEquals("a", new String(new Http().bytesOrNull(url + "overrides/config/a.toml")));
+        assertEquals(404, send("GET", "overrides/config/unlisted.toml").getResponseCode(), "not in the lock");
+        assertEquals(404, send("GET", "notes.txt").getResponseCode());
+        assertEquals(404, send("GET", "icon.png").getResponseCode(), "listed, but not there");
+        assertEquals(404, send("GET", "overrides/..%2F..%2Fsecret.txt").getResponseCode());
+        assertEquals(404, send("GET", "").getResponseCode());
     }
 
     @Test
-    void getAndHeadOnly() throws Exception {
+    void getAndHeadOnly() throws IOException {
         var head = send("HEAD", Manifest.FILE);
-        assertEquals(200, head.statusCode());
-        assertEquals("application/json", head.headers().firstValue("Content-Type").orElse(null));
-        assertEquals("", head.body());
+        assertEquals(200, head.getResponseCode());
+        assertEquals("application/json", head.getContentType());
+        assertEquals(-1, head.getInputStream().read());
         var post = send("POST", Manifest.FILE);
-        assertEquals(405, post.statusCode());
-        assertTrue(post.headers().firstValue("Allow").orElse("").contains("GET"));
+        assertEquals(405, post.getResponseCode());
+        assertTrue(post.getHeaderField("Allow").contains("GET"));
     }
 
     @Test
-    void withEvokerJarItServesThePackAsAPrismInstance() throws Exception {
-        assertEquals(404, send("GET", PackServer.PRISM_ZIP).statusCode(), "not running from a jar");
+    void withEvokerJarItServesThePackAsAPrismInstance() throws IOException {
+        assertEquals(404, send("GET", PackServer.PRISM_ZIP).getResponseCode(), "not running from a jar");
 
         Path jar = root.resolve("evoker.jar");
         Files.writeString(jar, "evoker");
         HttpServer withJar = PackServer.start(pack, jar, 0);
         try {
             String base = "http://127.0.0.1:" + withJar.getAddress().getPort() + "/";
-            var response = client.send(HttpRequest.newBuilder(URI.create(base + PackServer.PRISM_ZIP)).build(),
-                    HttpResponse.BodyHandlers.ofByteArray());
-            assertEquals(200, response.statusCode());
+            byte[] response = new Http().bytesOrNull(base + PackServer.PRISM_ZIP);
             var files = new java.util.TreeMap<String, String>();
-            try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(response.body()))) {
+            try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(response))) {
                 for (var e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
                     files.put(e.getName(), new String(zip.readAllBytes()));
                 }
