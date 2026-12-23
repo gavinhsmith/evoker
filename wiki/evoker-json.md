@@ -23,7 +23,7 @@ Publish the folder anywhere that serves plain files (a GitHub repo works: `https
     "modrinth:lithium": "latest",
     "modrinth:sodium": "latest",
     "modrinth:terralith": "2.5.8",
-    "modrinth:distant-horizons": { "version": "latest", "optional": true },
+    "modrinth:distanthorizons": { "version": "latest", "optional": true },
     "modrinth:some-mod": { "version": "latest", "side": "client" },
     "url:geyser": { "url": "https://…/Geyser-Spigot.jar", "type": "plugin", "side": "server" }
   }

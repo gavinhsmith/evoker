@@ -39,7 +39,7 @@ Add content:
 ```sh
 evoker add lithium                       # server-side performance mod
 evoker add sodium                        # client-only: evoker works the sides out
-evoker add distant-horizons --optional   # players choose
+evoker add distanthorizons --optional   # players choose
 evoker add modrinth:terralith@2.5.8      # pinned to a version
 evoker list
 ```

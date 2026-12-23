@@ -69,7 +69,7 @@ This installs the latest release and an `evoker` command. You can also download 
 evoker create "My Pack" fabric 1.21.4 --git
 evoker add lithium                       # server-side
 evoker add sodium                        # client-side: evoker works the sides out
-evoker add distant-horizons --optional   # players choose
+evoker add distanthorizons --optional   # players choose
 evoker list
 ```
 

@@ -25,7 +25,7 @@ Make a pack, in an empty folder:
 evoker create "My Pack" fabric 1.21.4 --git
 evoker add lithium
 evoker add sodium
-evoker add distant-horizons --optional
+evoker add distanthorizons --optional
 ```
 
 Push it to GitHub, then on a server:

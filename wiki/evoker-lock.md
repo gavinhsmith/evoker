@@ -22,7 +22,7 @@ Authoring commands (`add`, `update`, `upgrade`, ...) resolve and write the lock 
       "url": "https://cdn.modrinth.com/…",
       "hash": "sha512:…"
     },
-    "modrinth:distant-horizons": {
+    "modrinth:distanthorizons": {
       "type": "mod",
       "sides": ["client"],
       "optional": true,
