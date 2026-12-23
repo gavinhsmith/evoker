@@ -9,6 +9,8 @@ A pack is a folder:
 | `evoker.json` | This file. |
 | `evoker.lock` | Exactly which files the pack resolves to. Written by evoker. See [evoker.lock](evoker-lock). |
 | `icon.png` or `icon.jpg` | Optional. Used as the Prism instance icon. |
+| `README.md` | Optional. Shown to players before their first launch installs the pack. See [Messages](Clients#messages-from-the-pack). |
+| `UPDATE.md` | Optional. Shown to players with the next update. See [Messages](Clients#messages-from-the-pack). |
 | `overrides/`, `client-overrides/`, `server-overrides/` | Optional. Files installed as they are, mostly configs. See [Overrides](Overrides). |
 
 Publish the folder anywhere that serves plain files (a GitHub repo works: `https://raw.githubusercontent.com/<you>/<pack>/main/`). That folder URL is the **pack URL**. A `.zip` of the folder works too (see [Pack URLs](Commands#pack-urls)).

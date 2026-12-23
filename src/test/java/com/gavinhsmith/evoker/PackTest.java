@@ -96,12 +96,13 @@ class PackTest {
         Files.write(dir.resolve("icon.png"), new byte[] {1});
         Files.createDirectories(dir.resolve(".git/objects"));
         Compat.writeString(dir.resolve(".git/HEAD"), "ref");
+        Compat.writeString(dir.resolve("notes.txt"), "notes");
         Compat.writeString(dir.resolve("README.md"), "readme");
 
         String out = Output.out(() -> assertEquals(0, run("zip")));
 
         Path zip = dir.resolve("My Pack.zip");
-        List<String> pack = listOf("evoker.json", "evoker.lock", "icon.png", "overrides/config/a.toml");
+        List<String> pack = listOf("README.md", "evoker.json", "evoker.lock", "icon.png", "overrides/config/a.toml");
         assertEquals(pack, entries(zip));
         assertTrue(out.contains("recorded the changed override files"), out);
         assertTrue(Lock.read(dir).overrideFiles().containsKey("overrides/config/a.toml"), "edited without an update");

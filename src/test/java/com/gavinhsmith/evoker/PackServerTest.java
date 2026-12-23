@@ -68,6 +68,9 @@ class PackServerTest {
         assertEquals("a", new String(new Http().bytesOrNull(url + "overrides/config/a.toml")));
         assertEquals(404, send("GET", "overrides/config/unlisted.toml").getResponseCode(), "not in the lock");
         assertEquals(404, send("GET", "notes.txt").getResponseCode());
+        assertEquals(404, send("GET", "UPDATE.md").getResponseCode(), "not there yet");
+        Compat.writeString(pack.resolve("UPDATE.md"), "news");
+        assertEquals(200, send("GET", "UPDATE.md").getResponseCode());
         assertEquals(404, send("GET", "icon.png").getResponseCode(), "listed, but not there");
         assertEquals(404, send("GET", "overrides/..%2F..%2Fsecret.txt").getResponseCode());
         assertEquals(404, send("GET", "").getResponseCode());
