@@ -102,6 +102,16 @@ class TerminalTest {
     }
 
     @Test
+    void versionAndHelpHaveShortFlags() {
+        for (String flag : listOf("version", "-v", "--version")) {
+            assertEquals("evoker " + Main.VERSION, Output.out(() -> assertEquals(0, Main.run(dir, Apis.DEFAULT, flag))).trim());
+        }
+        for (String flag : listOf("help", "-h", "--help")) {
+            assertTrue(Output.out(() -> assertEquals(0, Main.run(dir, Apis.DEFAULT, flag))).startsWith("usage: evoker"), flag);
+        }
+    }
+
+    @Test
     void aMistypedCommandIsJustAnError() {
         String err = Output.err(() -> assertEquals(1, Main.run(dir, Apis.DEFAULT, "lsit")));
         assertEquals("error: unknown command: lsit (evoker help lists them)", err.trim());

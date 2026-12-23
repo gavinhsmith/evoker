@@ -85,7 +85,8 @@ public final class Main {
             + "                         show or change evoker's own settings (this server's, or with --user yours)\n"
             + "  self-update [--dry-run]\n"
             + "                         update evoker itself to the newest release\n"
-            + "  version                print the evoker version\n";
+            + "  version, -v            print the evoker version\n"
+            + "  help, -h               print this list\n";
 
     /** USAGE with its headings and commands picked out. */
     private static String usage() {
@@ -237,6 +238,7 @@ public final class Main {
                     SelfUpdate.run(main.http, apis.github(), jar(), VERSION, dryRun);
                     break;
                 case "version":
+                case "-v":
                 case "--version":
                     System.out.println("evoker " + VERSION);
                     break;
