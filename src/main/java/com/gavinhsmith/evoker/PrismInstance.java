@@ -18,6 +18,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -985,6 +986,7 @@ final class PrismInstance {
         Installed before = read("installed.json", Installed.class);
         Installer installer = new Installer(game, http, progress);
         Set<String> files = new TreeSet<>();
+        Map<String, String> keys = new HashMap<>();
         Set<String> wanted = wanted(lock, pack.manifest().content().keySet(), chosen);
         progress.total(wanted.size() + Overrides.forSide(lock.overrideFiles(), "client").size());
         for (String key : wanted) {
@@ -998,12 +1000,14 @@ final class PrismInstance {
                 Main.warn(e.getMessage() + "; keeping what is installed");
             }
             files.add(game.relativize(path).toString().replace('\\', '/'));
+            keys.put(path.getFileName().toString(), key);
         }
         if (before != null) {
             for (String old : before.files()) {
                 if (!files.contains(old)) installer.delete("no longer wanted", game.resolve(old));
             }
         }
+        if (lock.game() != null) ModIds.warnAboutDuplicates(game.resolve("mods"), lock.game().loader(), keys);
         Map<String, String> overrides = Overrides.apply(game, "client", lock.overrideFiles(),
                 before == null ? mapOf() : before.overrides(), source(), http, progress);
         DataFixer.write(state.resolve("installed.json"), new Installed(Compat.copyOf(files), overrides));

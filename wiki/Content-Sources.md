@@ -114,6 +114,7 @@ evoker add spelltrigger --exclude tacz-1.21.1     # several: --exclude a,b
 - For an entry the pack already has, write it in [`evoker.json`](evoker-json#content) and run `evoker update`. Do the same after removing an exclusion.
 - It covers what the entry itself requires. For a dependency of a dependency, add the one in between to the pack, with its own `exclude`.
 - Another entry that requires it still brings it in: exclude it there too.
+- To find such clashes, evoker warns when two jars in `mods/` declare the same mod id. It looks when a server or client installs or syncs the pack, as pack commands don't download mods.
 - evoker doesn't check that the entry works without it. It warns about an exclusion the entry doesn't need (anymore).
 
 ## Resource packs
