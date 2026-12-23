@@ -1,11 +1,11 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -37,9 +37,9 @@ class HangarTest {
         String err = Output.err(() -> {
             Source.Resolution r = resolve("ViaVersion", "latest", PAPER);
             assertEquals("ViaVersion", r.slug());
-            assertEquals(new Lock.Entry("plugin", List.of("server"), null, "ViaVersion", null, "31", "500", "5.0.3",
+            assertEquals(new Lock.Entry("plugin", listOf("server"), null, "ViaVersion", null, "31", "500", "5.0.3",
                     api.base + "/files/via.jar", "sha256:abc", null, null), r.entry());
-            assertEquals(List.of(new Source.Dependency("12", null, false)), r.dependencies());
+            assertEquals(listOf(new Source.Dependency("12", null, false)), r.dependencies());
         });
         assertTrue(err.contains("ProtocolLib from outside Hangar"), err);
     }
@@ -57,18 +57,16 @@ class HangarTest {
     @Test
     void pinnedVersionWarnsWhenNotMarkedCompatible() {
         api.json("/hangar/api/v1/projects/ViaVersion", "hangar-project-via.json")
-                .bytes("/hangar/api/v1/projects/ViaVersion/versions/4.0.0", """
-                        {"id": 400, "name": "4.0.0", "createdAt": "2025-01-01T00:00:00Z",
-                         "downloads": {"PAPER": {"downloadUrl": "https://x/via4.jar", "fileInfo": {"sha256Hash": "0"}}},
-                         "platformDependencies": {"PAPER": ["1.20.4"]}}
-                        """.getBytes());
+                .bytes("/hangar/api/v1/projects/ViaVersion/versions/4.0.0", ("{\"id\": 400, \"name\": \"4.0.0\", \"createdAt\": \"2025-01-01T00:00:00Z\",\n"
+                        + " \"downloads\": {\"PAPER\": {\"downloadUrl\": \"https://x/via4.jar\", \"fileInfo\": {\"sha256Hash\": \"0\"}}},\n"
+                        + " \"platformDependencies\": {\"PAPER\": [\"1.20.4\"]}}\n").getBytes());
         String err = Output.err(() -> assertEquals("400", resolve("ViaVersion", "4.0.0", PAPER).entry().versionId()));
         assertTrue(err.contains("not marked compatible with paper 1.21.4"), err);
     }
 
     @Test
     void onlyOnPaperAndPurpur() {
-        var e = assertThrows(EvokerException.class,
+        EvokerException e = assertThrows(EvokerException.class,
                 () -> resolve("ViaVersion", "latest", new Manifest.Game("1.21.4", "fabric", null)));
         assertTrue(e.getMessage().contains("need paper or purpur"), e.getMessage());
     }
@@ -78,7 +76,7 @@ class HangarTest {
         api.json("/hangar/api/v1/projects/ViaVersion", "hangar-project-via.json")
                 .bytes(RELEASES, "{\"result\": []}".getBytes())
                 .bytes(VERSIONS, "{\"result\": []}".getBytes());
-        var e = assertThrows(EvokerException.class, () -> resolve("ViaVersion", "latest", PAPER));
+        EvokerException e = assertThrows(EvokerException.class, () -> resolve("ViaVersion", "latest", PAPER));
         assertTrue(e.getMessage().contains("hangar:ViaVersion has no version for paper 1.21.4"), e.getMessage());
     }
 
@@ -86,10 +84,8 @@ class HangarTest {
     void fallsBackToSnapshotsWhenThereIsNoRelease() {
         api.json("/hangar/api/v1/projects/ViaVersion", "hangar-project-via.json")
                 .bytes(RELEASES, "{\"result\": []}".getBytes())
-                .bytes(VERSIONS, """
-                        {"result": [{"id": 501, "name": "5.1.0-SNAPSHOT", "channel": {"name": "Snapshot"},
-                          "downloads": {"PAPER": {"downloadUrl": "https://x/snap.jar"}}}]}
-                        """.getBytes());
+                .bytes(VERSIONS, ("{\"result\": [{\"id\": 501, \"name\": \"5.1.0-SNAPSHOT\", \"channel\": {\"name\": \"Snapshot\"},\n"
+                        + "  \"downloads\": {\"PAPER\": {\"downloadUrl\": \"https://x/snap.jar\"}}}]}\n").getBytes());
         assertEquals("5.1.0-SNAPSHOT", resolve("ViaVersion", "latest", PAPER).entry().version());
     }
 }

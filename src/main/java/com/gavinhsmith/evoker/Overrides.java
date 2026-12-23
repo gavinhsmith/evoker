@@ -1,32 +1,37 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Files a pack ships as they are, mostly configs: overrides/ (both sides), client-overrides/ and server-overrides/
  * (which win over overrides/ on their side). Once a player or server owner changes one, it is theirs.
  */
 final class Overrides {
-    static final List<String> FOLDERS = List.of("overrides", "client-overrides", "server-overrides");
+    static final List<String> FOLDERS = listOf("overrides", "client-overrides", "server-overrides");
 
     private Overrides() {}
 
     /** Every file in the pack's override folders: pack path (e.g. "overrides/config/a.toml") → sha256. */
     static Map<String, String> scan(Path pack) {
-        var files = new TreeMap<String, String>();
+        TreeMap<String, String> files = new TreeMap<>();
         for (String folder : FOLDERS) {
             Path root = pack.resolve(folder);
             if (!Files.isDirectory(root)) continue;
-            try (var walk = Files.walk(root)) {
-                for (Path file : walk.filter(Files::isRegularFile).toList()) {
+            try (Stream<Path> walk = Files.walk(root)) {
+                for (Path file : walk.filter(Files::isRegularFile).collect(Collectors.toList())) {
                     files.put(pack.relativize(file).toString().replace('\\', '/'), Http.hash(file, "SHA-256"));
                 }
             } catch (IOException e) {
@@ -38,8 +43,8 @@ final class Overrides {
 
     /** What lands on a side: target path (inside the server or game folder) → pack path. The side's own folder wins. */
     static Map<String, String> forSide(Map<String, String> overrides, String side) {
-        var targets = new TreeMap<String, String>();
-        for (String folder : List.of("overrides", side + "-overrides")) {
+        TreeMap<String, String> targets = new TreeMap<>();
+        for (String folder : listOf("overrides", side + "-overrides")) {
             overrides.keySet().stream().filter(p -> p.startsWith(folder + "/"))
                     .forEach(p -> targets.put(p.substring(folder.length() + 1), p));
         }
@@ -53,8 +58,8 @@ final class Overrides {
      */
     static Map<String, String> apply(Path root, String side, Map<String, String> overrides, Map<String, String> before,
                                      Pack.Source source, Http http) {
-        var installer = new Installer(root, http);
-        var installed = new TreeMap<String, String>();
+        Installer installer = new Installer(root, http);
+        TreeMap<String, String> installed = new TreeMap<>();
         forSide(overrides, side).forEach((target, packPath) -> {
             String hash = overrides.get(packPath), old = before.get(target);
             Path file = inside(root, target);
@@ -93,7 +98,7 @@ final class Overrides {
                 installer.fetch(packPath, source.url() + encode(packPath), file, hash);
                 return Files.exists(file) && hash.equals(Http.hash(file, "SHA-256"));
             }
-            Path from = inside(Path.of(source.path()), packPath);
+            Path from = inside(Paths.get(source.path()), packPath);
             if (!hash.equals(Http.hash(from, "SHA-256"))) {
                 Main.warn(packPath + " changed since the pack's " + Lock.FILE + " was written; not installing it");
                 return false;

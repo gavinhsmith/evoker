@@ -19,7 +19,7 @@ final class Output {
 
     private static String capture(Runnable action, Supplier<PrintStream> get, Consumer<PrintStream> set) {
         PrintStream original = get.get();
-        var buffer = new ByteArrayOutputStream();
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         set.accept(new PrintStream(buffer, true));
         try {
             action.run();

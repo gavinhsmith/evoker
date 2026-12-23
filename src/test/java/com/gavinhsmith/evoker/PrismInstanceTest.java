@@ -1,5 +1,18 @@
 package com.gavinhsmith.evoker;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.Collections;
+import java.util.SortedMap;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.mapOf;
+import static com.gavinhsmith.evoker.Compat.setOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -62,7 +75,7 @@ class PrismInstanceTest {
         api.bytes("/files/" + id, id.getBytes());
         content.put(key, new Lock.Entry(type, Manifest.sides(sides), optional == null ? null : true, optional, null, id,
                 "v1", "1.0", api.base + "/files/" + id, "sha256:" + FakeServer.hash("SHA-256", id.getBytes()), null,
-                requiredBy.length == 0 ? null : List.of(requiredBy)));
+                requiredBy.length == 0 ? null : listOf(requiredBy)));
         if (requiredBy.length == 0) wanted.put(key, Manifest.Content.of("latest"));
     }
 
@@ -91,52 +104,52 @@ class PrismInstanceTest {
         String out = Output.out(() -> assertEquals(0, run("install", "pack")));
 
         Path dir = instance("My Pack");
-        String cfg = Files.readString(dir.resolve("instance.cfg"));
+        String cfg = Compat.readString(dir.resolve("instance.cfg"));
         assertTrue(cfg.contains("InstanceType=OneSix"), cfg);
         assertTrue(cfg.contains("name=\"My Pack\""), cfg);
         assertTrue(cfg.contains("iconKey=\"evoker-My Pack\""), cfg);
         assertTrue(Files.exists(prism.resolve("icons/evoker-My Pack.png")));
-        var components = Json.MAPPER.readTree(dir.resolve("mmc-pack.json").toFile()).path("components");
-        assertEquals("net.minecraft", components.get(0).path("uid").asString());
-        assertEquals("1.21.4", components.get(0).path("version").asString());
-        assertEquals("net.fabricmc.fabric-loader", components.get(1).path("uid").asString());
-        assertEquals("0.19.5", components.get(1).path("version").asString());
+        JsonNode components = Json.MAPPER.readTree(dir.resolve("mmc-pack.json").toFile()).path("components");
+        assertEquals("net.minecraft", components.get(0).path("uid").asText(""));
+        assertEquals("1.21.4", components.get(0).path("version").asText(""));
+        assertEquals("net.fabricmc.fabric-loader", components.get(1).path("uid").asText(""));
+        assertEquals("0.19.5", components.get(1).path("version").asText(""));
 
         Path game = dir.resolve("minecraft");
-        assertEquals("sodium", Files.readString(game.resolve("mods/modrinth-sodium.jar")));
-        assertEquals("faithful", Files.readString(game.resolve("resourcepacks/modrinth-faithful.zip")));
-        assertEquals("bsl", Files.readString(game.resolve("shaderpacks/modrinth-bsl.zip")));
+        assertEquals("sodium", Compat.readString(game.resolve("mods/modrinth-sodium.jar")));
+        assertEquals("faithful", Compat.readString(game.resolve("resourcepacks/modrinth-faithful.zip")));
+        assertEquals("bsl", Compat.readString(game.resolve("shaderpacks/modrinth-bsl.zip")));
         assertFalse(Files.exists(game.resolve("mods/modrinth-lithium.jar")), "server-only");
         assertFalse(Files.exists(game.resolve("mods/modrinth-iris.jar")), "optional, and no console to ask in");
         assertFalse(Files.exists(game.resolve("mods/modrinth-irislib.jar")), "only an unchosen entry needs it");
         assertTrue(out.contains("1 optional entries left out"), out);
-        assertTrue(Files.readString(dir.resolve(".evoker/source.json")).contains("\"path\""));
+        assertTrue(Compat.readString(dir.resolve(".evoker/source.json")).contains("\"path\""));
     }
 
     @Test
     void clientOverridesGoIntoTheGameFolder() throws IOException {
         Files.createDirectories(pack().resolve("overrides/config"));
-        Files.writeString(pack().resolve("overrides/config/a.toml"), "both");
+        Compat.writeString(pack().resolve("overrides/config/a.toml"), "both");
         Files.createDirectories(pack().resolve("client-overrides"));
-        Files.writeString(pack().resolve("client-overrides/options.txt"), "renderDistance:12");
+        Compat.writeString(pack().resolve("client-overrides/options.txt"), "renderDistance:12");
         Files.createDirectories(pack().resolve("server-overrides"));
-        Files.writeString(pack().resolve("server-overrides/server.properties"), "motd=x");
+        Compat.writeString(pack().resolve("server-overrides/server.properties"), "motd=x");
         fabricPack();
 
         Output.out(() -> assertEquals(0, run("install", "pack")));
 
         Path game = instance("My Pack").resolve("minecraft");
-        assertEquals("both", Files.readString(game.resolve("config/a.toml")));
-        assertEquals("renderDistance:12", Files.readString(game.resolve("options.txt")));
+        assertEquals("both", Compat.readString(game.resolve("config/a.toml")));
+        assertEquals("renderDistance:12", Compat.readString(game.resolve("options.txt")));
         assertFalse(Files.exists(game.resolve("server.properties")));
     }
 
     /** A pack folder zipped under top/ (as GitHub's source zips have it), or at the root when top is empty. */
     static byte[] zip(Path pack, String top) throws IOException {
-        var bytes = new java.io.ByteArrayOutputStream();
-        try (var zip = new java.util.zip.ZipOutputStream(bytes); var files = Files.walk(pack)) {
-            for (Path f : files.filter(Files::isRegularFile).toList()) {
-                zip.putNextEntry(new java.util.zip.ZipEntry(top + pack.relativize(f).toString().replace('\\', '/')));
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes); Stream<Path> files = Files.walk(pack)) {
+            for (Path f : files.filter(Files::isRegularFile).collect(Collectors.toList())) {
+                zip.putNextEntry(new ZipEntry(top + pack.relativize(f).toString().replace('\\', '/')));
                 zip.write(Files.readAllBytes(f));
             }
         }
@@ -152,7 +165,7 @@ class PrismInstanceTest {
     @Test
     void aZippedPackInstallsAndUpdates() throws IOException {
         Files.createDirectories(pack().resolve("overrides/config"));
-        Files.writeString(pack().resolve("overrides/config/a.toml"), "v1");
+        Compat.writeString(pack().resolve("overrides/config/a.toml"), "v1");
         Files.write(pack().resolve("icon.png"), new byte[] {1, 2, 3});
         fabricPack();
         String url = zipPack();
@@ -161,10 +174,10 @@ class PrismInstanceTest {
 
         Path game = instance("My Pack").resolve("minecraft");
         assertTrue(Files.exists(game.resolve("mods/modrinth-sodium.jar")));
-        assertEquals("v1", Files.readString(game.resolve("config/a.toml")));
+        assertEquals("v1", Compat.readString(game.resolve("config/a.toml")));
         assertTrue(Files.exists(prism.resolve("icons/evoker-My Pack.png")));
 
-        Files.writeString(pack().resolve("overrides/config/a.toml"), "v2");
+        Compat.writeString(pack().resolve("overrides/config/a.toml"), "v2");
         entry("modrinth:lambdynamiclights", "mod", "client", null);
         new Lock(new Lock.Game("1.21.4", "fabric", "0.19.5"), null, content, Overrides.scan(pack())).write(pack());
         writePack("My Pack", "both");
@@ -173,13 +186,13 @@ class PrismInstanceTest {
         Output.out(() -> assertEquals(0, update()));
 
         assertTrue(Files.exists(game.resolve("mods/modrinth-lambdynamiclights.jar")));
-        assertEquals("v2", Files.readString(game.resolve("config/a.toml")));
+        assertEquals("v2", Compat.readString(game.resolve("config/a.toml")));
     }
 
     @Test
     void aLocalZippedPackInstallsAndUpdatesLikeAFolder() throws IOException {
         Files.createDirectories(pack().resolve("overrides/config"));
-        Files.writeString(pack().resolve("overrides/config/a.toml"), "v1");
+        Compat.writeString(pack().resolve("overrides/config/a.toml"), "v1");
         Files.write(pack().resolve("icon.png"), new byte[] {1, 2, 3});
         fabricPack();
         Path zip = packs.resolve("pack.zip");
@@ -189,11 +202,11 @@ class PrismInstanceTest {
 
         Path game = instance("My Pack").resolve("minecraft");
         assertTrue(Files.exists(game.resolve("mods/modrinth-sodium.jar")));
-        assertEquals("v1", Files.readString(game.resolve("config/a.toml")));
+        assertEquals("v1", Compat.readString(game.resolve("config/a.toml")));
         assertTrue(Files.exists(prism.resolve("icons/evoker-My Pack.png")));
-        assertTrue(Files.readString(instance("My Pack").resolve(".evoker/source.json")).contains("pack.zip"));
+        assertTrue(Compat.readString(instance("My Pack").resolve(".evoker/source.json")).contains("pack.zip"));
 
-        Files.writeString(pack().resolve("overrides/config/a.toml"), "v2");
+        Compat.writeString(pack().resolve("overrides/config/a.toml"), "v2");
         entry("modrinth:lambdynamiclights", "mod", "client", null);
         writePack("My Pack", "both");
         Files.write(zip, zip(pack(), ""));
@@ -201,7 +214,7 @@ class PrismInstanceTest {
         Output.out(() -> assertEquals(0, update()));
 
         assertTrue(Files.exists(game.resolve("mods/modrinth-lambdynamiclights.jar")));
-        assertEquals("v2", Files.readString(game.resolve("config/a.toml")));
+        assertEquals("v2", Compat.readString(game.resolve("config/a.toml")));
 
         Files.delete(zip);
         String err = Output.err(() -> assertEquals(0, update()));
@@ -237,19 +250,19 @@ class PrismInstanceTest {
     void choosingAnOptionalEntryInstallsItAndItsDependencies() throws IOException {
         fabricPack();
         Output.out(() -> assertEquals(0, run("install", "pack")));
-        var instance = new PrismInstance(instance("My Pack"), new Http());
+        PrismInstance instance = new PrismInstance(instance("My Pack"), new Http());
         Pack pack = instance.installedPack();
         Path mods = instance("My Pack").resolve("minecraft/mods");
 
-        instance.apply(pack, Set.of("modrinth:iris"));
-        assertEquals("irislib", Files.readString(mods.resolve("modrinth-irislib.jar")));
-        assertEquals(List.of("modrinth:iris"), instance.options().chosen());
+        instance.apply(pack, setOf("modrinth:iris"));
+        assertEquals("irislib", Compat.readString(mods.resolve("modrinth-irislib.jar")));
+        assertEquals(listOf("modrinth:iris"), instance.options().chosen());
 
-        Files.writeString(mods.resolve("mine.jar"), "mine");
-        Output.out(() -> instance.apply(pack, Set.of()));
+        Compat.writeString(mods.resolve("mine.jar"), "mine");
+        Output.out(() -> instance.apply(pack, setOf()));
         assertFalse(Files.exists(mods.resolve("modrinth-iris.jar")));
         assertFalse(Files.exists(mods.resolve("modrinth-irislib.jar")));
-        assertEquals("mine", Files.readString(mods.resolve("mine.jar")), "files you add stay");
+        assertEquals("mine", Compat.readString(mods.resolve("mine.jar")), "files you add stay");
     }
 
     @Test
@@ -305,7 +318,7 @@ class PrismInstanceTest {
     void installSetsThePreLaunchCommand() {
         installFabricPack();
 
-        var cfg = PrismInstance.readIni(instance("My Pack").resolve("instance.cfg"));
+        Map<String, String> cfg = PrismInstance.readIni(instance("My Pack").resolve("instance.cfg"));
 
         assertEquals("true", cfg.get("OverrideCommands"));
         assertEquals("\"$INST_JAVA\" -jar \"" + Main.jar() + "\" client sync \"$INST_DIR\"", cfg.get("PreLaunchCommand"));
@@ -331,30 +344,28 @@ class PrismInstanceTest {
         installFabricPack();
         Path mmc = instance("My Pack").resolve("mmc-pack.json");
         // What Prism makes of it on the first launch: dependencies and cached fields added, plus a player's own component.
-        Files.writeString(mmc, """
-                {"components": [
-                  {"uid": "org.lwjgl3", "version": "3.3.3", "dependencyOnly": true},
-                  {"uid": "net.minecraft", "version": "1.21.4", "important": true, "cachedVersion": "1.21.4"},
-                  {"uid": "net.fabricmc.intermediary", "version": "1.21.4", "dependencyOnly": true},
-                  {"uid": "net.fabricmc.fabric-loader", "version": "0.19.5"},
-                  {"uid": "custom.agent", "version": "1"}
-                ], "formatVersion": 1}
-                """);
+        Compat.writeString(mmc, "{\"components\": [\n"
+                + "  {\"uid\": \"org.lwjgl3\", \"version\": \"3.3.3\", \"dependencyOnly\": true},\n"
+                + "  {\"uid\": \"net.minecraft\", \"version\": \"1.21.4\", \"important\": true, \"cachedVersion\": \"1.21.4\"},\n"
+                + "  {\"uid\": \"net.fabricmc.intermediary\", \"version\": \"1.21.4\", \"dependencyOnly\": true},\n"
+                + "  {\"uid\": \"net.fabricmc.fabric-loader\", \"version\": \"0.19.5\"},\n"
+                + "  {\"uid\": \"custom.agent\", \"version\": \"1\"}\n"
+                + "], \"formatVersion\": 1}\n");
         new Lock(new Lock.Game("1.21.5", "fabric", "0.20.0"), null, content).write(pack());
 
         String out = Output.out(() -> assertEquals(1, update()));
 
         assertTrue(out.contains("My Pack was updated to Minecraft 1.21.5 (fabric 0.20.0). Press Launch again."), out);
-        var components = Json.MAPPER.readTree(mmc.toFile()).path("components");
+        JsonNode components = Json.MAPPER.readTree(mmc.toFile()).path("components");
         assertEquals(3, components.size(), components.toString());
-        assertEquals("1.21.5", components.get(0).path("version").asString());
-        assertEquals("0.20.0", components.get(1).path("version").asString());
-        assertEquals("custom.agent", components.get(2).path("uid").asString(), "the player's own component stays");
+        assertEquals("1.21.5", components.get(0).path("version").asText(""));
+        assertEquals("0.20.0", components.get(1).path("version").asText(""));
+        assertEquals("custom.agent", components.get(2).path("uid").asText(""), "the player's own component stays");
 
         assertEquals(0, update(), "the next launch goes ahead");
 
         // Prism saved its old copy over ours: the next update puts it right again.
-        Files.writeString(mmc, Files.readString(mmc).replace("1.21.5", "1.21.4"));
+        Compat.writeString(mmc, Compat.readString(mmc).replace("1.21.5", "1.21.4"));
         Output.out(() -> assertEquals(1, update()));
     }
 
@@ -365,7 +376,7 @@ class PrismInstanceTest {
 
         Output.out(() -> assertEquals(1, update()));
 
-        String mmc = Files.readString(instance("My Pack").resolve("mmc-pack.json"));
+        String mmc = Compat.readString(instance("My Pack").resolve("mmc-pack.json"));
         assertTrue(mmc.contains("org.quiltmc.quilt-loader") && !mmc.contains("fabric-loader"), mmc);
     }
 
@@ -383,8 +394,8 @@ class PrismInstanceTest {
     @Test
     void newOptionalEntriesAreLeftOutWithoutAConsoleAndEarlierAnswersStay() throws IOException {
         installFabricPack();
-        var instance = new PrismInstance(instance("My Pack"), new Http());
-        instance.apply(instance.installedPack(), Set.of("modrinth:iris"));
+        PrismInstance instance = new PrismInstance(instance("My Pack"), new Http());
+        instance.apply(instance.installedPack(), setOf("modrinth:iris"));
         entry("modrinth:distant-horizons", "mod", "client", "Distant Horizons");
         writePack("My Pack", "both");
 
@@ -413,12 +424,12 @@ class PrismInstanceTest {
     void updateRepairsThePreLaunchCommandAndKeepsTheRestOfInstanceCfg() throws IOException {
         installFabricPack();
         Path cfg = instance("My Pack").resolve("instance.cfg");
-        Files.writeString(cfg, Files.readString(cfg).replaceAll("PreLaunchCommand=.*", "PreLaunchCommand=\"old\"")
+        Compat.writeString(cfg, Compat.readString(cfg).replaceAll("PreLaunchCommand=.*", "PreLaunchCommand=\"old\"")
                 + "lastLaunchTime=123\n");
 
         String out = Output.out(() -> assertEquals(0, update()));
 
-        var values = PrismInstance.readIni(cfg);
+        Map<String, String> values = PrismInstance.readIni(cfg);
         assertEquals(PrismInstance.preLaunchCommand(), values.get("PreLaunchCommand"));
         assertEquals("123", values.get("lastLaunchTime"));
         assertTrue(out.contains("pointed the pre-launch command"), out);
@@ -429,7 +440,7 @@ class PrismInstanceTest {
     void olderInstancesStillRunClientUpdateAndAreMovedToClientSync() throws IOException {
         installFabricPack();
         Path cfg = instance("My Pack").resolve("instance.cfg");
-        Files.writeString(cfg, Files.readString(cfg).replace(" client sync ", " client update "));
+        Compat.writeString(cfg, Compat.readString(cfg).replace(" client sync ", " client update "));
 
         Output.out(() -> assertEquals(0, run("client", "update", instance("My Pack").toString())));
 
@@ -448,7 +459,7 @@ class PrismInstanceTest {
         Path cfg = instance("My Pack").resolve("instance.cfg");
         // How Prism 11 saves it: unquoted, escapes kept.
         String prism = PrismInstance.preLaunchCommand().replace("\\", "\\\\").replace("\"", "\\\"");
-        Files.writeString(cfg, Files.readString(cfg).replaceAll("PreLaunchCommand=.*",
+        Compat.writeString(cfg, Compat.readString(cfg).replaceAll("PreLaunchCommand=.*",
                 java.util.regex.Matcher.quoteReplacement("PreLaunchCommand=" + prism)));
 
         assertFalse(Output.out(() -> assertEquals(0, update())).contains("pointed"));
@@ -459,17 +470,17 @@ class PrismInstanceTest {
     /** The pack exported as a Prism instance zip with a fake evoker.jar, unpacked where Prism would import it. */
     private Path exportAndImport(String url, String folder) throws IOException {
         Path jar = packs.resolve("evoker.jar");
-        Files.writeString(jar, "bundled evoker");
-        var entries = PrismInstance.export(Manifest.read(pack()), Lock.read(pack()), Pack.Source.of(url, null),
+        Compat.writeString(jar, "bundled evoker");
+        SortedMap<String, byte[]> entries = PrismInstance.export(Manifest.read(pack()), Lock.read(pack()), Pack.Source.of(url, null),
                 Pack.icon(new Http(), Pack.Source.of(null, pack().toString())), jar);
         Path zip = packs.resolve("exported.zip");
         Main.writeZip(zip, entries);
         Path dir = instance(folder);
-        try (var z = new java.util.zip.ZipFile(zip.toFile())) {
-            for (var e : java.util.Collections.list(z.entries())) {
+        try (ZipFile z = new ZipFile(zip.toFile())) {
+            for (ZipEntry e : Collections.list(z.entries())) {
                 Path target = dir.resolve(e.getName());
                 Files.createDirectories(target.getParent());
-                try (var in = z.getInputStream(e)) {
+                try (InputStream in = z.getInputStream(e)) {
                     Files.copy(in, target);
                 }
             }
@@ -488,29 +499,29 @@ class PrismInstanceTest {
     @Test
     void anExportedInstanceInstallsThePackOnItsFirstLaunch() throws IOException {
         Files.createDirectories(pack().resolve("client-overrides"));
-        Files.writeString(pack().resolve("client-overrides/options.txt"), "renderDistance:12");
+        Compat.writeString(pack().resolve("client-overrides/options.txt"), "renderDistance:12");
         Files.write(pack().resolve("icon.png"), new byte[] {1, 2, 3});
         fabricPack();
         String url = zipPack();
 
         Path dir = exportAndImport(url, "Imported");
 
-        var cfg = PrismInstance.readIni(dir.resolve("instance.cfg"));
+        Map<String, String> cfg = PrismInstance.readIni(dir.resolve("instance.cfg"));
         assertEquals("My Pack", cfg.get("name"));
         assertEquals("true", cfg.get("OverrideCommands"));
         assertEquals("\"$INST_JAVA\" -jar \"$INST_DIR/.evoker/evoker.jar\" client sync \"$INST_DIR\"",
                 cfg.get("PreLaunchCommand"));
         assertEquals("evoker-My Pack", cfg.get("iconKey"));
         assertTrue(Files.exists(dir.resolve("evoker-My Pack.png")), "Prism imports <iconKey>.png from the instance");
-        assertEquals("bundled evoker", Files.readString(dir.resolve(".evoker/evoker.jar")));
-        assertTrue(Files.readString(dir.resolve("mmc-pack.json")).contains("\"0.19.5\""));
+        assertEquals("bundled evoker", Compat.readString(dir.resolve(".evoker/evoker.jar")));
+        assertTrue(Compat.readString(dir.resolve("mmc-pack.json")).contains("\"0.19.5\""));
         assertFalse(Files.exists(dir.resolve("minecraft/mods")), "content comes on the first launch");
 
         String out = Output.out(() -> assertEquals(0, sync(dir, PrismInstanceTest::neverAsked)));
 
         Path game = dir.resolve("minecraft");
-        assertEquals("sodium", Files.readString(game.resolve("mods/modrinth-sodium.jar")));
-        assertEquals("renderDistance:12", Files.readString(game.resolve("options.txt")));
+        assertEquals("sodium", Compat.readString(game.resolve("mods/modrinth-sodium.jar")));
+        assertEquals("renderDistance:12", Compat.readString(game.resolve("options.txt")));
         assertFalse(Files.exists(game.resolve("mods/modrinth-lithium.jar")), "server-only");
         assertTrue(out.contains("modrinth:sodium: added"), out);
         assertTrue(out.contains("1 optional entries left out"), out);
@@ -537,7 +548,7 @@ class PrismInstanceTest {
         fabricPack();
         Path dir = exportAndImport(zipPack(), "Imported");
         Path cfg = dir.resolve("instance.cfg");
-        Files.writeString(cfg, Files.readString(cfg).replaceAll("PreLaunchCommand=.*", "PreLaunchCommand=\"old\""));
+        Compat.writeString(cfg, Compat.readString(cfg).replaceAll("PreLaunchCommand=.*", "PreLaunchCommand=\"old\""));
 
         String out = Output.out(() -> assertEquals(0, sync(dir, PrismInstanceTest::neverAsked)));
 
@@ -560,8 +571,8 @@ class PrismInstanceTest {
     @Test
     void serverPacksCantBeExportedForPrism() throws IOException {
         writePack("Plugins", "server");
-        Files.writeString(packs.resolve("evoker.jar"), "x");
-        var e = org.junit.jupiter.api.Assertions.assertThrows(EvokerException.class, () -> PrismInstance.export(
+        Compat.writeString(packs.resolve("evoker.jar"), "x");
+        EvokerException e = org.junit.jupiter.api.Assertions.assertThrows(EvokerException.class, () -> PrismInstance.export(
                 Manifest.read(pack()), Lock.read(pack()), Pack.Source.of(api.base + "/", null), null, packs.resolve("evoker.jar")));
         assertTrue(e.getMessage().contains("is a server pack"), e.getMessage());
     }
@@ -575,14 +586,14 @@ class PrismInstanceTest {
         Path added = dir.resolve("minecraft/mods/modrinth-entity-culling.jar");
         entry("modrinth:entity-culling", "mod", "client", null);
         writePack("My Pack", "both");
-        var asked = new java.util.ArrayList<List<String>>();
+        List<List<String>> asked = new java.util.ArrayList<>();
 
         String out = Output.out(() -> assertEquals(0, sync(dir, (name, changes) -> {
             assertEquals("My Pack", name);
             asked.add(changes);
             return PrismInstance.Answer.PLAY;
         })));
-        assertEquals(List.of(List.of("modrinth:entity-culling: added 1.0")), asked);
+        assertEquals(listOf(listOf("modrinth:entity-culling: added 1.0")), asked);
         assertFalse(Files.exists(added), "played the installed version");
         assertTrue(out.contains("offered again on the next launch"), out);
 
@@ -598,29 +609,29 @@ class PrismInstanceTest {
     @Test
     void onlyWhatThePlayerWouldGetCountsAsAnUpdate() throws IOException {
         Files.createDirectories(pack().resolve("client-overrides"));
-        Files.writeString(pack().resolve("client-overrides/options.txt"), "v1");
+        Compat.writeString(pack().resolve("client-overrides/options.txt"), "v1");
         installFabricPack();
         Path dir = instance("My Pack");
 
         // A server-only mod and an optional one the player didn't choose.
         content.put("modrinth:lithium", content.get("modrinth:lithium").withHash("sha256:00", null));
-        var iris = content.get("modrinth:iris");
+        Lock.Entry iris = content.get("modrinth:iris");
         content.put("modrinth:iris", new Lock.Entry(iris.type(), iris.sides(), true, iris.title(), null, "iris", "v2", "2.0",
                 iris.url(), iris.hash(), null, null));
         Files.createDirectories(pack().resolve("server-overrides"));
-        Files.writeString(pack().resolve("server-overrides/server.properties"), "motd=x");
+        Compat.writeString(pack().resolve("server-overrides/server.properties"), "motd=x");
         writePack("My Pack", "both");
         assertEquals(0, sync(dir, PrismInstanceTest::neverAsked));
 
-        Files.writeString(pack().resolve("client-overrides/options.txt"), "v2");
+        Compat.writeString(pack().resolve("client-overrides/options.txt"), "v2");
         entry("modrinth:distant-horizons", "mod", "client", "Distant Horizons");
         writePack("My Pack", "both");
-        var asked = new java.util.ArrayList<String>();
+        List<String> asked = new java.util.ArrayList<>();
         Output.out(() -> sync(dir, (name, changes) -> {
             asked.addAll(changes);
             return PrismInstance.Answer.UPDATE;
         }));
-        assertEquals(List.of("modrinth:distant-horizons: added 1.0", "config files changed"), asked,
+        assertEquals(listOf("modrinth:distant-horizons: added 1.0", "config files changed"), asked,
                 "a new optional entry is offered");
     }
 
@@ -628,14 +639,14 @@ class PrismInstanceTest {
     void aNewGameVersionIsListedInTheUpdate() throws IOException {
         installFabricPack();
         new Lock(new Lock.Game("1.21.5", "fabric", "0.20.0"), null, content).write(pack());
-        var asked = new java.util.ArrayList<String>();
+        List<String> asked = new java.util.ArrayList<>();
 
         Output.out(() -> assertEquals(1, sync(instance("My Pack"), (name, changes) -> {
             asked.addAll(changes);
             return PrismInstance.Answer.UPDATE;
         })));
 
-        assertEquals(List.of("game: 1.21.4 build 0.19.5 -> 1.21.5 build 0.20.0"), asked);
+        assertEquals(listOf("game: 1.21.4 build 0.19.5 -> 1.21.5 build 0.20.0"), asked);
     }
 
     // --- an exported instance's evoker.jar updates itself ---
@@ -649,20 +660,20 @@ class PrismInstanceTest {
         api.bytes("/dl/evoker.jar", newJar);
         api.json("/github" + SelfUpdate.RELEASE, "github-release.json", "tag", "v0.10.0",
                 "digest", "sha256:" + FakeServer.hash("SHA-256", newJar));
-        var instance = new PrismInstance(dir, new Http());
+        PrismInstance instance = new PrismInstance(dir, new Http());
         String github = api.base + "/github";
 
         assertFalse(instance.selfUpdate(new Http(), github, packs.resolve("evoker.jar"), "0.9.0", false),
                 "another evoker is running: not the instance's to update");
-        assertEquals("bundled evoker", Files.readString(jar));
+        assertEquals("bundled evoker", Compat.readString(jar));
 
         String out = Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", false)));
         assertTrue(out.contains("updated evoker 0.9.0 -> 0.10.0"), out);
-        assertEquals("new evoker", Files.readString(jar));
+        assertEquals("new evoker", Compat.readString(jar));
 
-        Files.writeString(jar, "bundled evoker");
+        Compat.writeString(jar, "bundled evoker");
         assertFalse(instance.selfUpdate(new Http(), github, jar, "0.9.0", false), "checked today already");
-        assertEquals("bundled evoker", Files.readString(jar));
+        assertEquals("bundled evoker", Compat.readString(jar));
         Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", true), "the pack needs it"));
 
         DataFixer.write(dir.resolve(".evoker/self-update.json"), new PrismInstance.SelfUpdateCheck(
@@ -680,18 +691,18 @@ class PrismInstanceTest {
                 .selfUpdate(new Http(), api.base + "/github", jar, "0.9.0", false)));
 
         assertTrue(err.contains("cannot update evoker"), err);
-        assertEquals("bundled evoker", Files.readString(jar));
+        assertEquals("bundled evoker", Compat.readString(jar));
         assertTrue(Files.exists(dir.resolve(".evoker/self-update.json")), "and it waits a day to try again");
     }
 
     @Test
     void setIniAddsMissingKeysToGeneral() throws IOException {
         Path file = prism.resolve("x.cfg");
-        Files.writeString(file, "[General]\na=1\n[UI]\nb=2\n");
+        Compat.writeString(file, "[General]\na=1\n[UI]\nb=2\n");
 
-        PrismInstance.setIni(file, Map.of("a", "3", "c", "4"));
+        PrismInstance.setIni(file, mapOf("a", "3", "c", "4"));
 
-        assertEquals("[General]\nc=4\na=3\n[UI]\nb=2\n", Files.readString(file).replace("\r\n", "\n"));
+        assertEquals("[General]\nc=4\na=3\n[UI]\nb=2\n", Compat.readString(file).replace("\r\n", "\n"));
     }
 
     @Test
@@ -700,13 +711,11 @@ class PrismInstanceTest {
         assertEquals(new PrismInstance.Folders(data.resolve("instances"), data.resolve("icons")), PrismInstance.folders(data));
 
         Path elsewhere = prism.resolve("elsewhere").toAbsolutePath();
-        Files.writeString(data.resolve("prismlauncher.cfg"), """
-                [General]
-                IconsDir=my icons
-                InstanceDir=%s
-                Quoted="D:\\\\Games\\\\Prism \\"x\\", 2"
-                """.formatted(elsewhere.toString().replace('\\', '/')));
-        var folders = PrismInstance.folders(data);
+        Compat.writeString(data.resolve("prismlauncher.cfg"), String.format("[General]\n"
+                + "IconsDir=my icons\n"
+                + "InstanceDir=%s\n"
+                + "Quoted=\"D:\\\\Games\\\\Prism \\\"x\\\", 2\"\n", elsewhere.toString().replace('\\', '/')));
+        PrismInstance.Folders folders = PrismInstance.folders(data);
         assertEquals(data.resolve("my icons"), folders.icons());
         assertEquals(elsewhere, folders.instances(), "absolute paths stay absolute");
         assertEquals("D:\\Games\\Prism \"x\", 2", PrismInstance.readIni(data.resolve("prismlauncher.cfg")).get("Quoted"));

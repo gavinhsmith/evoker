@@ -1,31 +1,66 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
+import com.fasterxml.jackson.databind.JsonNode;
+import java.beans.ConstructorProperties;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
+import java.util.stream.Collectors;
 
 /** evoker.json: a pack, as its author describes it. */
-record Manifest(String name, String side, Game game, Map<String, Content> content) {
+final class Manifest extends Value {
     static final String FILE = "evoker.json";
-    static final List<String> SIDES = List.of("client", "server", "both");
-    static final List<String> LOADERS = List.of("vanilla", "fabric", "quilt", "neoforge", "paper", "purpur", "spigot");
-    static final List<String> TYPES = List.of("mod", "plugin", "datapack", "resourcepack", "shaderpack");
+    static final List<String> SIDES = listOf("client", "server", "both");
+    static final List<String> LOADERS = listOf("vanilla", "fabric", "quilt", "neoforge", "paper", "purpur", "spigot");
+    static final List<String> TYPES = listOf("mod", "plugin", "datapack", "resourcepack", "shaderpack");
 
-    Manifest {
-        if (name == null || name.isBlank()) throw new EvokerException(FILE + " is missing \"name\"");
+    private final String name;
+    private final String side;
+    private final Game game;
+    private final Map<String, Content> content;
+
+    @ConstructorProperties({"name", "side", "game", "content"})
+    Manifest(String name, String side, Game game, Map<String, Content> content) {
+        if (name == null || name.trim().isEmpty()) throw new EvokerException(FILE + " is missing \"name\"");
         side = checkSide(side, "\"side\"");
         if (side == null) throw new EvokerException(FILE + " is missing \"side\" (client, server or both)");
         if (game == null) throw new EvokerException(FILE + " is missing \"game\"");
-        var normalized = new LinkedHashMap<String, Content>();
+        Map<String, Content> normalized = new LinkedHashMap<>();
         if (content != null) content.forEach((k, v) -> normalized.put(key(k), v));
         content = normalized;
+        this.name = name;
+        this.side = side;
+        this.game = game;
+        this.content = content;
+    }
+
+    String name() {
+        return name;
+    }
+
+    String side() {
+        return side;
+    }
+
+    Game game() {
+        return game;
+    }
+
+    Map<String, Content> content() {
+        return content;
+    }
+
+    @Override
+    Object[] values() {
+        return new Object[] {name, side, game, content};
     }
 
     /** "sodium" means "modrinth:sodium". */
@@ -40,21 +75,26 @@ record Manifest(String name, String side, Game game, Map<String, Content> conten
 
     /** "both" → [client, server]. */
     static List<String> sides(String side) {
-        return side.equals("both") ? List.of("client", "server") : List.of(side);
+        return side.equals("both") ? listOf("client", "server") : listOf(side);
     }
 
     /** The sides in both a and b, client first. */
     static List<String> sides(Collection<String> a, Collection<String> b) {
-        return List.of("client", "server").stream().filter(s -> a.contains(s) && b.contains(s)).toList();
+        return listOf("client", "server").stream().filter(s -> a.contains(s) && b.contains(s)).collect(Collectors.toList());
     }
 
     /** Where a type of content runs, or null for mods (which say so themselves). */
     static List<String> defaultSides(String type) {
-        return switch (type) {
-            case "plugin", "datapack" -> List.of("server");
-            case "resourcepack", "shaderpack" -> List.of("client");
-            default -> null;
-        };
+        switch (type) {
+            case "plugin":
+            case "datapack":
+                return listOf("server");
+            case "resourcepack":
+            case "shaderpack":
+                return listOf("client");
+            default:
+                return null;
+        }
     }
 
     static String checkSide(String side, String what) {
@@ -71,9 +111,9 @@ record Manifest(String name, String side, Game game, Map<String, Content> conten
         Path file = dir.resolve(FILE);
         if (!Files.exists(file)) throw new EvokerException("no " + FILE + " in " + dir + " (run evoker create)");
         try {
-            return of(Json.MAPPER.readTree(file), file.toString());
-        } catch (JacksonException e) {
-            throw new EvokerException("invalid " + FILE + ": " + e.getOriginalMessage(), e);
+            return of(Json.MAPPER.readTree(file.toFile()), file.toString());
+        } catch (IOException e) {
+            throw new EvokerException("invalid " + FILE + ": " + Json.message(e), e);
         }
     }
 
@@ -81,8 +121,8 @@ record Manifest(String name, String side, Game game, Map<String, Content> conten
     static Manifest of(JsonNode json, String where) {
         try {
             return Json.MAPPER.treeToValue(DataFixer.fixPack(FILE, json, where), Manifest.class);
-        } catch (JacksonException e) {
-            Throwable cause = e.getCause() instanceof EvokerException ee ? ee : e;
+        } catch (IOException e) {
+            Throwable cause = e.getCause() instanceof EvokerException ? e.getCause() : e;
             throw new EvokerException("invalid " + where + ": " + cause.getMessage(), e);
         }
     }
@@ -99,12 +139,37 @@ record Manifest(String name, String side, Game game, Map<String, Content> conten
         DataFixer.write(dir.resolve(FILE), this);
     }
 
-    record Game(String version, String loader, String build) {
-        Game {
+    static final class Game extends Value {
+        private final String version;
+        private final String loader;
+        private final String build;
+
+        @ConstructorProperties({"version", "loader", "build"})
+        Game(String version, String loader, String build) {
             if (version == null || loader == null) throw new EvokerException("game needs \"version\" and \"loader\"");
             loader = loader.toLowerCase();
             if (!LOADERS.contains(loader)) throw new EvokerException("unknown loader " + loader + "; one of " + LOADERS);
             if (build == null) build = "latest";
+            this.version = version;
+            this.loader = loader;
+            this.build = build;
+        }
+
+        String version() {
+            return version;
+        }
+
+        String loader() {
+            return loader;
+        }
+
+        String build() {
+            return build;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {version, loader, build};
         }
     }
 
@@ -112,12 +177,54 @@ record Manifest(String name, String side, Game game, Map<String, Content> conten
      * A content entry: a version ("latest" or pinned) plus optional settings; url entries have a url instead. force
      * (add --force): its dependencies that can't be resolved are left out, with a warning, instead of failing.
      */
-    record Content(String version, String side, Boolean optional, String type, String url, Boolean force) {
-        Content {
+    static final class Content extends Value {
+        private final String version;
+        private final String side;
+        private final Boolean optional;
+        private final String type;
+        private final String url;
+        private final Boolean force;
+
+        Content(String version, String side, Boolean optional, String type, String url, Boolean force) {
             checkSide(side, "side");
             checkType(type);
             if (Boolean.FALSE.equals(optional)) optional = null;
             if (Boolean.FALSE.equals(force)) force = null;
+            this.version = version;
+            this.side = side;
+            this.optional = optional;
+            this.type = type;
+            this.url = url;
+            this.force = force;
+        }
+
+        String version() {
+            return version;
+        }
+
+        String side() {
+            return side;
+        }
+
+        Boolean optional() {
+            return optional;
+        }
+
+        String type() {
+            return type;
+        }
+
+        String url() {
+            return url;
+        }
+
+        Boolean force() {
+            return force;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {version, side, optional, type, url, force};
         }
 
         Content(String version, String side, Boolean optional, String type, String url) {
@@ -146,17 +253,17 @@ record Manifest(String name, String side, Game game, Map<String, Content> conten
 
         @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
         static Content of(JsonNode node) {
-            if (node.isString()) return of(node.asString());
-            return new Content(node.path("version").asString(null), node.path("side").asString(null),
-                    node.path("optional").asBoolean(false), node.path("type").asString(null),
-                    node.path("url").asString(null), node.path("force").asBoolean(false));
+            if (node.isTextual()) return of(node.asText(""));
+            return new Content(node.path("version").asText(null), node.path("side").asText(null),
+                    node.path("optional").asBoolean(false), node.path("type").asText(null),
+                    node.path("url").asText(null), node.path("force").asBoolean(false));
         }
 
         /** Just the version when nothing else is set. */
         @JsonValue
         Object json() {
             if (side == null && optional == null && type == null && url == null && force == null) return version;
-            var map = new LinkedHashMap<String, Object>();
+            Map<String, Object> map = new LinkedHashMap<>();
             if (version != null) map.put("version", version);
             if (side != null) map.put("side", side);
             if (optional != null) map.put("optional", true);

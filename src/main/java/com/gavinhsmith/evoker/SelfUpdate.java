@@ -1,10 +1,12 @@
 package com.gavinhsmith.evoker;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import java.io.File;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import tools.jackson.databind.JsonNode;
 
 /**
  * evoker self-update: replaces the running evoker.jar with the newest GitHub release's, checked against the sha256
@@ -30,14 +32,14 @@ final class SelfUpdate {
             throw new EvokerException("evoker isn't running from a jar (" + jar + "); download a release from " + DOWNLOAD);
         }
         JsonNode release = http.json(github + RELEASE);
-        String latest = release.path("tag_name").asString().replaceFirst("^v", "");
+        String latest = release.path("tag_name").asText("").replaceFirst("^v", "");
         if (!latest.matches("\\d+(\\.\\d+)*")) throw new EvokerException("unexpected newest release " + latest + "; see " + DOWNLOAD);
         if (compare(latest, version) <= 0) {
             Main.log("evoker " + version + " is up to date (newest release: " + latest + ")");
             return false;
         }
         JsonNode asset = null;
-        for (JsonNode a : release.path("assets")) if (a.path("name").asString().equals("evoker.jar")) asset = a;
+        for (JsonNode a : release.path("assets")) if (a.path("name").asText("").equals("evoker.jar")) asset = a;
         if (asset == null) throw new EvokerException("the evoker " + latest + " release has no evoker.jar; download it from " + DOWNLOAD);
         if (dryRun) {
             Main.log("evoker " + latest + " is available (this is " + version + "); nothing was changed (--dry-run)");
@@ -46,9 +48,9 @@ final class SelfUpdate {
 
         Main.log("downloading evoker " + latest);
         boolean done;
-        Http.Fetched f = http.download(asset.path("browser_download_url").asString(), jar.toAbsolutePath().getParent(), "SHA-256");
+        Http.Fetched f = http.download(asset.path("browser_download_url").asText(""), jar.toAbsolutePath().getParent(), "SHA-256");
         try {
-            String digest = asset.path("digest").asString(null);
+            String digest = asset.path("digest").asText(null);
             if (digest == null) {
                 Main.warn("GitHub published no sha256 for evoker.jar " + latest + "; installing it unchecked");
             } else if (!digest.equalsIgnoreCase(f.hash())) {
@@ -81,12 +83,14 @@ final class SelfUpdate {
         }
         Path pending = jar.resolveSibling(jar.getFileName() + ".new");
         Files.move(update, pending, StandardCopyOption.REPLACE_EXISTING);
-        String script = "Wait-Process -Id " + ProcessHandle.current().pid() + " -ErrorAction SilentlyContinue; "
+        String pid = ManagementFactory.getRuntimeMXBean().getName().split("@")[0]; // "<pid>@<host>"
+        File nowhere = new File("NUL");
+        String script = "Wait-Process -Id " + pid + " -ErrorAction SilentlyContinue; "
                 + "for ($i = 0; $i -lt 60; $i++) { try { Move-Item -LiteralPath " + quote(pending) + " -Destination "
                 + quote(jar) + " -Force -ErrorAction Stop; break } catch { Start-Sleep 1 } }";
         Process p = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
-                "-Command", script).redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+                "-Command", script).redirectOutput(nowhere)
+                .redirectError(nowhere).start();
         p.getOutputStream().close();
         return false;
     }

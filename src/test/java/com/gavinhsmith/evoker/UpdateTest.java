@@ -3,8 +3,8 @@ package com.gavinhsmith.evoker;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,14 +29,12 @@ class UpdateTest {
 
     /** Publishes these versions of project "beta" (BBBB) for a game version, newest last. */
     private void betaVersions(String gameVersion, String... versions) {
-        var json = new StringBuilder("[");
+        StringBuilder json = new StringBuilder("[");
         for (int i = versions.length - 1; i >= 0; i--) {
             String v = versions[i];
-            String version = """
-                    {"id": "b%s", "project_id": "BBBB", "version_number": "%s", "version_type": "release",
-                     "date_published": "2026-01-0%dT00:00:00Z", "loaders": ["fabric"],
-                     "files": [{"url": "%s/files/beta-%s.jar", "primary": true, "hashes": {"sha512": "b%s"}}]}
-                    """.formatted(v, v, i + 1, api.base, v, v);
+            String version = String.format("{\"id\": \"b%s\", \"project_id\": \"BBBB\", \"version_number\": \"%s\", \"version_type\": \"release\",\n"
+                    + " \"date_published\": \"2026-01-0%dT00:00:00Z\", \"loaders\": [\"fabric\"],\n"
+                    + " \"files\": [{\"url\": \"%s/files/beta-%s.jar\", \"primary\": true, \"hashes\": {\"sha512\": \"b%s\"}}]}\n", v, v, i + 1, api.base, v, v);
             api.bytes("/modrinth/v2/version/b" + v, version.getBytes());
             json.append(version).append(i > 0 ? "," : "");
         }
@@ -65,15 +63,15 @@ class UpdateTest {
         betaVersions("1.21.4", "1.0");
         assertEquals(0, run("add", "beta"));
         betaVersions("1.21.4", "1.0", "2.0");
-        String lock = Files.readString(dir.resolve(Lock.FILE));
+        String lock = Compat.readString(dir.resolve(Lock.FILE));
 
         String out = Output.out(() -> assertEquals(0, run("update", "--dry-run", "--output=json")));
-        var change = Json.MAPPER.readTree(out).path("content").get(0);
-        assertEquals("updated", change.path("change").asString());
-        assertEquals("1.0", change.path("from").asString());
-        assertEquals("2.0", change.path("to").asString());
+        JsonNode change = Json.MAPPER.readTree(out).path("content").get(0);
+        assertEquals("updated", change.path("change").asText(""));
+        assertEquals("1.0", change.path("from").asText(""));
+        assertEquals("2.0", change.path("to").asText(""));
         assertEquals(false, change.path("pinned").asBoolean());
-        assertEquals(lock, Files.readString(dir.resolve(Lock.FILE)));
+        assertEquals(lock, Compat.readString(dir.resolve(Lock.FILE)));
 
         assertEquals(0, run("update"));
         assertEquals("2.0", locked());
@@ -134,19 +132,19 @@ class UpdateTest {
         betaVersions("1.21.4", "1.0");
         assertEquals(0, run("add", "beta@1.0"));
         betaVersions("1.21.4", "1.0", "2.0");
-        String manifest = Files.readString(dir.resolve(Manifest.FILE)), lock = Files.readString(dir.resolve(Lock.FILE));
+        String manifest = Compat.readString(dir.resolve(Manifest.FILE)), lock = Compat.readString(dir.resolve(Lock.FILE));
 
         String all = Output.out(() -> assertEquals(0, run("upgrade", "1.21.4", "--dry-run", "--output=json")));
         String keep = Output.out(() -> assertEquals(0, run("upgrade", "1.21.4", "--dry-run", "--keep-pinned", "--output", "json")));
 
-        var upgraded = Json.MAPPER.readTree(all).path("content").get(0);
-        assertEquals("updated", upgraded.path("change").asString());
+        JsonNode upgraded = Json.MAPPER.readTree(all).path("content").get(0);
+        assertEquals("updated", upgraded.path("change").asText(""));
         assertTrue(upgraded.path("pinned").asBoolean());
-        var kept = Json.MAPPER.readTree(keep).path("content").get(0);
-        assertEquals("kept", kept.path("change").asString());
+        JsonNode kept = Json.MAPPER.readTree(keep).path("content").get(0);
+        assertEquals("kept", kept.path("change").asText(""));
         assertTrue(Json.MAPPER.readTree(keep).path("game").isNull());
-        assertEquals(manifest, Files.readString(dir.resolve(Manifest.FILE)));
-        assertEquals(lock, Files.readString(dir.resolve(Lock.FILE)));
+        assertEquals(manifest, Compat.readString(dir.resolve(Manifest.FILE)));
+        assertEquals(lock, Compat.readString(dir.resolve(Lock.FILE)));
     }
 
     @Test
@@ -154,13 +152,13 @@ class UpdateTest {
         betaVersions("1.21.4", "1.0");
         assertEquals(0, run("add", "beta"));
         api.bytes("/fabric/v2/versions/loader/1.21.5", "[]".getBytes());
-        String manifest = Files.readString(dir.resolve(Manifest.FILE)), lock = Files.readString(dir.resolve(Lock.FILE));
+        String manifest = Compat.readString(dir.resolve(Manifest.FILE)), lock = Compat.readString(dir.resolve(Lock.FILE));
 
         String err = Output.err(() -> assertEquals(1, run("upgrade", "1.21.5")));
 
         assertTrue(err.contains("fabric has no loader for 1.21.5"), err);
-        assertEquals(manifest, Files.readString(dir.resolve(Manifest.FILE)));
-        assertEquals(lock, Files.readString(dir.resolve(Lock.FILE)));
+        assertEquals(manifest, Compat.readString(dir.resolve(Manifest.FILE)));
+        assertEquals(lock, Compat.readString(dir.resolve(Lock.FILE)));
     }
 
     @Test

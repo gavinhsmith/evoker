@@ -59,7 +59,7 @@ final class FakeApi implements AutoCloseable {
         String text;
         try (InputStream in = FakeApi.class.getResourceAsStream("/fixtures/" + fixture)) {
             if (in == null) throw new IllegalArgumentException("no fixture " + fixture);
-            text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            text = new String(Compat.readAllBytes(in), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -71,7 +71,7 @@ final class FakeApi implements AutoCloseable {
     /** The path Modrinth's client requests for a project's versions on a game version. */
     static String modrinthVersions(String projectId, String gameVersion) {
         return "/modrinth/v2/project/" + projectId + "/version?game_versions="
-                + java.net.URLEncoder.encode("[\"" + gameVersion + "\"]", StandardCharsets.UTF_8);
+                + Http.enc("[\"" + gameVersion + "\"]");
     }
 
     @Override

@@ -1,19 +1,69 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import java.beans.ConstructorProperties;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
 
 /** A published pack, as servers and clients fetch it: evoker.json, evoker.lock and maybe an icon. */
-record Pack(Manifest manifest, Lock lock) {
+final class Pack extends Value {
+    private final Manifest manifest;
+    private final Lock lock;
+
+    Pack(Manifest manifest, Lock lock) {
+        this.manifest = manifest;
+        this.lock = lock;
+    }
+
+    Manifest manifest() {
+        return manifest;
+    }
+
+    Lock lock() {
+        return lock;
+    }
+
+    @Override
+    Object[] values() {
+        return new Object[] {manifest, lock};
+    }
+
     /** Where a pack comes from: a pack URL or a local pack folder; either may be a .zip of the pack folder. */
-    record Source(String url, String path) {
+    static final class Source extends Value {
+        private final String url;
+        private final String path;
+
+        @ConstructorProperties({"url", "path"})
+        Source(String url, String path) {
+            this.url = url;
+            this.path = path;
+        }
+
+        String url() {
+            return url;
+        }
+
+        String path() {
+            return path;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {url, path};
+        }
+
         /** A URL or path ending in evoker.json means its folder. */
         static Source of(String url, String path) {
             if (url != null) {
@@ -21,7 +71,7 @@ record Pack(Manifest manifest, Lock lock) {
                 if (url.endsWith("/" + Manifest.FILE)) url = url.substring(0, url.length() - Manifest.FILE.length());
                 return new Source(url.endsWith("/") ? url : url + "/", null);
             }
-            Path p = Path.of(path).toAbsolutePath().normalize();
+            Path p = Paths.get(path).toAbsolutePath().normalize();
             if (path.endsWith(".zip")) return new Source(null, p.toString());
             if (p.getFileName() != null && p.getFileName().toString().equals(Manifest.FILE)) p = p.getParent();
             return new Source(null, p.toString());
@@ -43,8 +93,8 @@ record Pack(Manifest manifest, Lock lock) {
                 if (f == null) return null;
                 zip = new Zip(f.file(), Http.hash("SHA-256", f.sha256()), f.etag());
             } else {
-                if (!Files.isRegularFile(Path.of(path))) throw new EvokerException("no pack zip at " + path);
-                zip = new Zip(Path.of(path), Http.hash(Path.of(path), "SHA-256"), null);
+                if (!Files.isRegularFile(Paths.get(path))) throw new EvokerException("no pack zip at " + path);
+                zip = new Zip(Paths.get(path), Http.hash(Paths.get(path), "SHA-256"), null);
             }
             http.zips.put(toString(), zip);
             return zip;
@@ -63,18 +113,17 @@ record Pack(Manifest manifest, Lock lock) {
         private static Path unzip(Path zip, Source source) {
             Path root = tempDir();
             try (ZipFile z = new ZipFile(zip.toFile())) {
-                for (var it = z.entries().asIterator(); it.hasNext(); ) {
-                    var e = it.next();
+                for (ZipEntry e : Collections.list(z.entries())) {
                     if (e.isDirectory()) continue;
                     Path target = Overrides.inside(root, e.getName());
                     Files.createDirectories(target.getParent());
-                    try (var in = z.getInputStream(e)) {
+                    try (InputStream in = z.getInputStream(e)) {
                         Files.copy(in, target);
                     }
                 }
                 if (Files.exists(root.resolve(Manifest.FILE))) return root;
                 try (Stream<Path> top = Files.list(root)) {
-                    List<Path> dirs = top.toList();
+                    List<Path> dirs = top.collect(Collectors.toList());
                     if (dirs.size() == 1 && Files.exists(dirs.get(0).resolve(Manifest.FILE))) return dirs.get(0);
                 }
                 throw new EvokerException("no " + Manifest.FILE + " in " + source);
@@ -109,10 +158,59 @@ record Pack(Manifest manifest, Lock lock) {
     }
 
     /** A pack icon: its bytes and extension. */
-    record Icon(byte[] data, String extension) {}
+    static final class Icon extends Value {
+        private final byte[] data;
+        private final String extension;
+
+        Icon(byte[] data, String extension) {
+            this.data = data;
+            this.extension = extension;
+        }
+
+        byte[] data() {
+            return data;
+        }
+
+        String extension() {
+            return extension;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {data, extension};
+        }
+    }
 
     /** A zipped pack: its local file, SHA-256 (lock format) and, for a URL, the server's ETag (or null). */
-    record Zip(Path file, String sha256, String etag) {}
+    static final class Zip extends Value {
+        private final Path file;
+        private final String sha256;
+        private final String etag;
+
+        @ConstructorProperties({"file", "sha256", "etag"})
+        Zip(Path file, String sha256, String etag) {
+            this.file = file;
+            this.sha256 = sha256;
+            this.etag = etag;
+        }
+
+        Path file() {
+            return file;
+        }
+
+        String sha256() {
+            return sha256;
+        }
+
+        String etag() {
+            return etag;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {file, sha256, etag};
+        }
+    }
 
     /** Where an install keeps the hash and ETag of the zip its pack came from. */
     static final String ZIP_STATE = "pack-zip.json";
@@ -127,7 +225,7 @@ record Pack(Manifest manifest, Lock lock) {
             Zip before;
             try {
                 before = Json.MAPPER.readValue(saved.toFile(), Zip.class);
-            } catch (JacksonException e) {
+            } catch (IOException e) {
                 return fetch(http, source);
             }
             Zip now = source.zip(http, before.etag());
@@ -152,7 +250,7 @@ record Pack(Manifest manifest, Lock lock) {
             if (lock == null) throw new EvokerException("the pack at " + source.url() + " has no " + Lock.FILE);
             return new Pack(Manifest.of(manifest, source.url() + Manifest.FILE), Lock.of(lock, source.url() + Lock.FILE));
         }
-        Path pack = Path.of(source.path());
+        Path pack = Paths.get(source.path());
         if (!Files.exists(pack.resolve(Lock.FILE))) throw new EvokerException("the pack in " + pack + " has no " + Lock.FILE);
         return new Pack(Manifest.read(pack), Lock.read(pack));
     }
@@ -160,12 +258,12 @@ record Pack(Manifest manifest, Lock lock) {
     /** icon.png or icon.jpg next to evoker.json, or null. */
     static Icon icon(Http http, Source source) {
         source = source.local(http);
-        for (String extension : List.of("png", "jpg")) {
+        for (String extension : listOf("png", "jpg")) {
             byte[] data;
             if (source.url() != null) {
                 data = http.bytesOrNull(source.url() + "icon." + extension);
             } else {
-                Path file = Path.of(source.path(), "icon." + extension);
+                Path file = Paths.get(source.path(), "icon." + extension);
                 try {
                     data = Files.exists(file) ? Files.readAllBytes(file) : null;
                 } catch (IOException e) {

@@ -1,8 +1,10 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
+import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
-import tools.jackson.databind.JsonNode;
 
 /** Hangar (https://hangar.papermc.io/api-docs): Paper plugins. */
 final class Hangar implements Source {
@@ -16,12 +18,12 @@ final class Hangar implements Source {
 
     @Override
     public Resolution resolve(String ref, Manifest.Content wanted, String exactVersionId, Manifest.Game game) {
-        if (!List.of("paper", "purpur").contains(game.loader())) {
+        if (!listOf("paper", "purpur").contains(game.loader())) {
             throw new EvokerException("hangar:" + ref + ": Hangar plugins need paper or purpur, not " + game.loader());
         }
         JsonNode project = http.jsonOrNull(api + "/projects/" + Http.enc(ref));
         if (project == null) throw new EvokerException("no Hangar project \"" + ref + "\"");
-        String slug = project.path("namespace").path("slug").asString();
+        String slug = project.path("namespace").path("slug").asText("");
         String key = "hangar:" + slug;
 
         JsonNode chosen;
@@ -39,29 +41,29 @@ final class Hangar implements Source {
             chosen = http.jsonOrNull(api + "/projects/" + Http.enc(slug) + "/versions/" + Http.enc(wanted.version()));
             if (chosen == null) throw new EvokerException(key + " has no version " + wanted.version());
             if (chosen.path("platformDependencies").path("PAPER").valueStream()
-                    .noneMatch(v -> v.asString().equals(game.version()))) Main.warn(key + " " + wanted.version() + " is not marked compatible with paper " + game.version());
+                    .noneMatch(v -> v.asText("").equals(game.version()))) Main.warn(key + " " + wanted.version() + " is not marked compatible with paper " + game.version());
         }
 
         JsonNode download = chosen.path("downloads").path("PAPER");
-        if (download.isMissingNode()) throw new EvokerException(key + " " + chosen.path("name").asString() + " has no Paper download");
-        String url = download.path("downloadUrl").asString(null);
-        if (url == null) url = download.path("externalUrl").asString();
-        String sha256 = download.path("fileInfo").path("sha256Hash").asString(null);
+        if (download.isMissingNode()) throw new EvokerException(key + " " + chosen.path("name").asText("") + " has no Paper download");
+        String url = download.path("downloadUrl").asText(null);
+        if (url == null) url = download.path("externalUrl").asText("");
+        String sha256 = download.path("fileInfo").path("sha256Hash").asText(null);
 
-        var dependencies = new ArrayList<Dependency>();
+        List<Source.Dependency> dependencies = new ArrayList<>();
         for (JsonNode d : chosen.path("pluginDependencies").path("PAPER")) {
             if (!d.path("required").asBoolean()) continue;
             if (d.path("projectId").isNumber()) {
-                dependencies.add(new Dependency(d.path("projectId").asString(), null, false));
+                dependencies.add(new Dependency(d.path("projectId").asText(""), null, false));
             } else {
-                Main.warn(key + " requires " + d.path("name").asString() + " from outside Hangar ("
-                        + d.path("externalUrl").asString("no link") + "); add it yourself");
+                Main.warn(key + " requires " + d.path("name").asText("") + " from outside Hangar ("
+                        + d.path("externalUrl").asText("no link") + "); add it yourself");
             }
         }
 
-        var entry = new Lock.Entry("plugin", List.of("server"), null, project.path("name").asString(null),
-                project.path("description").asString(null), project.path("id").asString(), chosen.path("id").asString(),
-                chosen.path("name").asString(), url, sha256 == null ? null : "sha256:" + sha256, null, null);
-        return new Resolution(slug, entry, chosen.path("createdAt").asString(), dependencies);
+        Lock.Entry entry = new Lock.Entry("plugin", listOf("server"), null, project.path("name").asText(null),
+                project.path("description").asText(null), project.path("id").asText(""), chosen.path("id").asText(""),
+                chosen.path("name").asText(""), url, sha256 == null ? null : "sha256:" + sha256, null, null);
+        return new Resolution(slug, entry, chosen.path("createdAt").asText(""), dependencies);
     }
 }

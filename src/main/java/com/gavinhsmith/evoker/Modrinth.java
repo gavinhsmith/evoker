@@ -1,5 +1,9 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+import static com.gavinhsmith.evoker.Compat.mapOf;
+
+import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -7,7 +11,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import tools.jackson.databind.JsonNode;
 
 /** Modrinth (https://docs.modrinth.com/api/): mods, plugins, data packs, resource packs and shaders. */
 final class Modrinth implements Source {
@@ -23,14 +26,14 @@ final class Modrinth implements Source {
     public Resolution resolve(String ref, Manifest.Content wanted, String exactVersionId, Manifest.Game game) {
         JsonNode project = http.jsonOrNull(api + "/project/" + Http.enc(ref));
         if (project == null) throw new EvokerException("no Modrinth project \"" + ref + "\"");
-        String slug = project.path("slug").asString();
+        String slug = project.path("slug").asText("");
         JsonNode chosen = exactVersionId != null
                 ? http.json(api + "/version/" + Http.enc(exactVersionId))
-                : choose(slug, project.path("id").asString(), wanted, game);
+                : choose(slug, project.path("id").asText(""), wanted, game);
 
         String type = type(chosen, game.loader(), wanted.type());
         if (type == null) {
-            throw new EvokerException("modrinth:" + slug + " " + chosen.path("version_number").asString()
+            throw new EvokerException("modrinth:" + slug + " " + chosen.path("version_number").asText("")
                     + (wanted.type() == null ? " does not run on " + game.loader() : " is not a " + wanted.type()));
         }
         JsonNode file = chosen.path("files").get(0);
@@ -39,18 +42,18 @@ final class Modrinth implements Source {
         }
         if (file == null) throw new EvokerException("modrinth:" + slug + " version has no files");
 
-        var dependencies = new ArrayList<Dependency>();
+        List<Source.Dependency> dependencies = new ArrayList<>();
         for (JsonNode d : chosen.path("dependencies")) {
-            String kind = d.path("dependency_type").asString();
-            String projectId = d.path("project_id").asString(null);
-            String versionId = d.path("version_id").asString(null);
+            String kind = d.path("dependency_type").asText("");
+            String projectId = d.path("project_id").asText(null);
+            String versionId = d.path("version_id").asText(null);
             if (!kind.equals("required") && !kind.equals("incompatible")) continue; // optional, embedded
             if (projectId == null && versionId != null) {
-                projectId = http.json(api + "/version/" + Http.enc(versionId)).path("project_id").asString();
+                projectId = http.json(api + "/version/" + Http.enc(versionId)).path("project_id").asText("");
             }
             if (projectId == null) {
                 if (kind.equals("required")) {
-                    Main.warn("modrinth:" + slug + " requires " + d.path("file_name").asString("a file")
+                    Main.warn("modrinth:" + slug + " requires " + d.path("file_name").asText("a file")
                             + " from outside Modrinth; add it yourself");
                 }
                 continue;
@@ -58,14 +61,14 @@ final class Modrinth implements Source {
             dependencies.add(new Dependency(projectId, versionId, kind.equals("incompatible")));
         }
 
-        String sha512 = file.path("hashes").path("sha512").asString(null);
-        var entry = new Lock.Entry(type,
-                sides(type, project.path("client_side").asString(""), project.path("server_side").asString("")), null,
-                project.path("title").asString(null), project.path("description").asString(null),
-                project.path("id").asString(), chosen.path("id").asString(), chosen.path("version_number").asString(),
-                file.path("url").asString(), sha512 == null ? null : "sha512:" + sha512,
-                type.equals("resourcepack") ? file.path("hashes").path("sha1").asString(null) : null, null);
-        return new Resolution(slug, entry, chosen.path("date_published").asString(), dependencies);
+        String sha512 = file.path("hashes").path("sha512").asText(null);
+        Lock.Entry entry = new Lock.Entry(type,
+                sides(type, project.path("client_side").asText(""), project.path("server_side").asText("")), null,
+                project.path("title").asText(null), project.path("description").asText(null),
+                project.path("id").asText(""), chosen.path("id").asText(""), chosen.path("version_number").asText(""),
+                file.path("url").asText(""), sha512 == null ? null : "sha512:" + sha512,
+                type.equals("resourcepack") ? file.path("hashes").path("sha1").asText(null) : null, null);
+        return new Resolution(slug, entry, chosen.path("date_published").asText(""), dependencies);
     }
 
     /**
@@ -77,27 +80,27 @@ final class Modrinth implements Source {
         List<String> byType = Manifest.defaultSides(type);
         if (byType != null) return byType;
         boolean c = !client.equals("unsupported"), s = !server.equals("unsupported");
-        if (c && !s) return List.of("client");
-        if (s && !c) return List.of("server");
-        return List.of("client", "server");
+        if (c && !s) return listOf("client");
+        if (s && !c) return listOf("server");
+        return listOf("client", "server");
     }
 
     /** Modrinth versions by the sha512 of one of their files, for the hashes Modrinth knows. */
     Map<String, JsonNode> versionsByHash(List<String> sha512) {
-        var found = new HashMap<String, JsonNode>();
+        Map<String, JsonNode> found = new HashMap<>();
         if (sha512.isEmpty()) return found;
-        http.postJson(api + "/version_files", Map.of("hashes", sha512, "algorithm", "sha512"))
+        http.postJson(api + "/version_files", mapOf("hashes", sha512, "algorithm", "sha512"))
                 .properties().forEach(e -> found.put(e.getKey(), e.getValue()));
         return found;
     }
 
     /** Project slugs by project id. */
     Map<String, String> slugs(Collection<String> projectIds) {
-        var slugs = new HashMap<String, String>();
+        Map<String, String> slugs = new HashMap<>();
         if (projectIds.isEmpty()) return slugs;
         String ids = projectIds.stream().sorted().map(id -> "\"" + id + "\"").collect(Collectors.joining(",", "[", "]"));
         for (JsonNode p : http.json(api + "/projects?ids=" + Http.enc(ids))) {
-            slugs.put(p.path("id").asString(), p.path("slug").asString());
+            slugs.put(p.path("id").asText(""), p.path("slug").asText(""));
         }
         return slugs;
     }
@@ -108,7 +111,7 @@ final class Modrinth implements Source {
         if (versions == null || versions.isEmpty()) throw new EvokerException("no Modrinth modpack \"" + slug + "\"");
         JsonNode chosen = versions.get(0);
         for (JsonNode v : versions) {
-            if (v.path("version_type").asString().equals("release")) {
+            if (v.path("version_type").asText("").equals("release")) {
                 chosen = v;
                 break;
             }
@@ -125,9 +128,9 @@ final class Modrinth implements Source {
 
     private static String mrpack(JsonNode version, String name) {
         for (JsonNode f : version.path("files")) {
-            if (f.path("url").asString().endsWith(".mrpack")) return f.path("url").asString();
+            if (f.path("url").asText("").endsWith(".mrpack")) return f.path("url").asText("");
         }
-        throw new EvokerException(name + " " + version.path("version_number").asString() + " has no .mrpack file");
+        throw new EvokerException(name + " " + version.path("version_number").asText("") + " has no .mrpack file");
     }
 
     /** Pinned: that version (warning if not marked compatible). latest: newest compatible, preferring releases. */
@@ -142,7 +145,7 @@ final class Modrinth implements Source {
                 throw new EvokerException("modrinth:" + slug + " has no version for " + game.loader() + " "
                         + game.version());
             }
-            return compatible.stream().filter(v -> v.path("version_type").asString().equals("release"))
+            return compatible.stream().filter(v -> v.path("version_type").asText("").equals("release"))
                     .findFirst().orElse(compatible.get(0));
         }
         for (JsonNode v : compatible) {
@@ -159,7 +162,7 @@ final class Modrinth implements Source {
     }
 
     private static boolean matches(JsonNode v, String version) {
-        return v.path("version_number").asString().equals(version) || v.path("id").asString().equals(version);
+        return v.path("version_number").asText("").equals(version) || v.path("id").asText("").equals(version);
     }
 
     /**
@@ -168,14 +171,14 @@ final class Modrinth implements Source {
      * kept, so a project published both as a mod and as a data pack installs as the mod.
      */
     private static List<JsonNode> byPreference(JsonNode versions, String loader, String wantedType) {
-        var sorted = new ArrayList<JsonNode>();
+        List<JsonNode> sorted = new ArrayList<>();
         versions.forEach(sorted::add);
-        sorted.sort(Comparator.comparing((JsonNode v) -> v.path("date_published").asString()).reversed());
-        for (String type : wantedType != null ? List.of(wantedType) : Manifest.TYPES) {
-            List<JsonNode> group = sorted.stream().filter(v -> types(v, loader).contains(type)).toList();
+        sorted.sort(Comparator.comparing((JsonNode v) -> v.path("date_published").asText("")).reversed());
+        for (String type : wantedType != null ? listOf(wantedType) : Manifest.TYPES) {
+            List<JsonNode> group = sorted.stream().filter(v -> types(v, loader).contains(type)).collect(Collectors.toList());
             if (!group.isEmpty()) return group;
         }
-        return List.of();
+        return listOf();
     }
 
     /** What a version is with this loader (the wanted type, if it can be that), or null if unusable. */
@@ -187,9 +190,9 @@ final class Modrinth implements Source {
 
     /** Every type a version can be with this loader, best first. */
     private static List<String> types(JsonNode version, String loader) {
-        var loaders = new ArrayList<String>();
-        version.path("loaders").forEach(l -> loaders.add(l.asString()));
-        var types = new ArrayList<String>();
+        List<String> loaders = new ArrayList<>();
+        version.path("loaders").forEach(l -> loaders.add(l.asText("")));
+        List<String> types = new ArrayList<>();
         if (loaders(loader).stream().anyMatch(loaders::contains)) types.add(modded(loader) ? "mod" : "plugin");
         if (loaders.contains("datapack")) types.add("datapack");
         if (loaders.contains("minecraft")) types.add("resourcepack");
@@ -199,18 +202,25 @@ final class Modrinth implements Source {
 
     /** Modrinth loaders whose mods or plugins run with this loader. */
     static List<String> loaders(String loader) {
-        return switch (loader) {
-            case "fabric" -> List.of("fabric");
-            case "quilt" -> List.of("quilt", "fabric");
-            case "neoforge" -> List.of("neoforge");
-            case "spigot" -> List.of("spigot", "bukkit");
-            case "paper" -> List.of("paper", "spigot", "bukkit");
-            case "purpur" -> List.of("purpur", "paper", "spigot", "bukkit");
-            default -> List.of();
-        };
+        switch (loader) {
+            case "fabric":
+                return listOf("fabric");
+            case "quilt":
+                return listOf("quilt", "fabric");
+            case "neoforge":
+                return listOf("neoforge");
+            case "spigot":
+                return listOf("spigot", "bukkit");
+            case "paper":
+                return listOf("paper", "spigot", "bukkit");
+            case "purpur":
+                return listOf("purpur", "paper", "spigot", "bukkit");
+            default:
+                return listOf();
+        }
     }
 
     private static boolean modded(String loader) {
-        return List.of("fabric", "quilt", "neoforge").contains(loader);
+        return listOf("fabric", "quilt", "neoforge").contains(loader);
     }
 }

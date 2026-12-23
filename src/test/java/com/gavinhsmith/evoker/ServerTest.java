@@ -1,5 +1,6 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -33,7 +34,7 @@ class ServerTest {
     @Test
     void vanillaUnknownVersion() {
         api.json("/mojang/mc/game/version_manifest_v2.json", "mojang-manifest.json");
-        var e = assertThrows(EvokerException.class,
+        EvokerException e = assertThrows(EvokerException.class,
                 () -> server.resolve(new Manifest.Game("9.9", "vanilla", null)));
         assertTrue(e.getMessage().contains("unknown Minecraft version"), e.getMessage());
     }
@@ -56,7 +57,7 @@ class ServerTest {
 
     @Test
     void paperUnknownVersion() {
-        var e = assertThrows(EvokerException.class, () -> server.resolve(spec("paper", "latest")));
+        EvokerException e = assertThrows(EvokerException.class, () -> server.resolve(spec("paper", "latest")));
         assertTrue(e.getMessage().contains("paper has no builds"), e.getMessage());
     }
 
@@ -112,19 +113,19 @@ class ServerTest {
 
     @Test
     void spigotUnknownVersion() {
-        var e = assertThrows(EvokerException.class, () -> server.resolve(spec("spigot", "latest")));
+        EvokerException e = assertThrows(EvokerException.class, () -> server.resolve(spec("spigot", "latest")));
         assertTrue(e.getMessage().contains("spigot has no build for 1.21.4"), e.getMessage());
     }
 
     @Test
     void launchCommands(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
-        List<String> jvm = List.of("-Xmx4G");
-        assertEquals(List.of("/opt/java", "-Xmx4G", "-jar", "server.jar", "nogui"),
+        List<String> jvm = listOf("-Xmx4G");
+        assertEquals(listOf("/opt/java", "-Xmx4G", "-jar", "server.jar", "nogui"),
                 Server.command("paper", "232", "/opt/java", jvm, dir));
         assertEquals("fabric-server-launch.jar", Server.command("fabric", "0.19.5", "/opt/java", jvm, dir).get(3));
         assertEquals("quilt-server-launch.jar", Server.command("quilt", "0.29.2", "/opt/java", jvm, dir).get(3));
         String args = System.getProperty("os.name").startsWith("Windows") ? "win_args.txt" : "unix_args.txt";
-        assertEquals(List.of("/opt/java", "-Xmx4G", "@libraries/net/neoforged/neoforge/21.4.158/" + args, "nogui"),
+        assertEquals(listOf("/opt/java", "-Xmx4G", "@libraries/net/neoforged/neoforge/21.4.158/" + args, "nogui"),
                 Server.command("neoforge", "21.4.158", "/opt/java", jvm, dir));
     }
 }

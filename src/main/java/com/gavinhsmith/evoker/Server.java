@@ -1,5 +1,8 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -8,12 +11,46 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import tools.jackson.databind.JsonNode;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Resolves and launches each server software. */
 final class Server {
     /** A resolved server download. algo/hash are the upstream's own checksum, if it publishes one. */
-    record Resolved(String build, String url, String algo, String hash) {}
+    static final class Resolved extends Value {
+        private final String build;
+        private final String url;
+        private final String algo;
+        private final String hash;
+
+        Resolved(String build, String url, String algo, String hash) {
+            this.build = build;
+            this.url = url;
+            this.algo = algo;
+            this.hash = hash;
+        }
+
+        String build() {
+            return build;
+        }
+
+        String url() {
+            return url;
+        }
+
+        String algo() {
+            return algo;
+        }
+
+        String hash() {
+            return hash;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {build, url, algo, hash};
+        }
+    }
 
     private final Http http;
     private final Apis apis;
@@ -25,16 +62,24 @@ final class Server {
 
     /** The exact build (null for vanilla) and the server download for a game version and loader. */
     Resolved resolve(Manifest.Game game) {
-        return switch (game.loader()) {
-            case "vanilla" -> vanilla(game.version());
-            case "paper" -> paper(game.version(), game.build());
-            case "purpur" -> purpur(game.version(), game.build());
-            case "fabric" -> fabric(game.version(), game.build());
-            case "quilt" -> quilt(game.version(), game.build());
-            case "neoforge" -> neoforge(game.version(), game.build());
-            case "spigot" -> spigot(game.version(), game.build());
-            default -> throw new EvokerException("unknown loader: " + game.loader());
-        };
+        switch (game.loader()) {
+            case "vanilla":
+                return vanilla(game.version());
+            case "paper":
+                return paper(game.version(), game.build());
+            case "purpur":
+                return purpur(game.version(), game.build());
+            case "fabric":
+                return fabric(game.version(), game.build());
+            case "quilt":
+                return quilt(game.version(), game.build());
+            case "neoforge":
+                return neoforge(game.version(), game.build());
+            case "spigot":
+                return spigot(game.version(), game.build());
+            default:
+                throw new EvokerException("unknown loader: " + game.loader());
+        }
     }
 
     /**
@@ -42,13 +87,18 @@ final class Server {
      * Fabric's launcher and the Quilt installer put vanilla into server.jar themselves.
      */
     static String jarName(String software) {
-        return switch (software) {
-            case "fabric" -> "fabric-server-launch.jar";
-            case "quilt" -> "quilt-installer.jar";
-            case "neoforge" -> "neoforge-installer.jar";
-            case "spigot" -> "BuildTools.jar";
-            default -> "server.jar";
-        };
+        switch (software) {
+            case "fabric":
+                return "fabric-server-launch.jar";
+            case "quilt":
+                return "quilt-installer.jar";
+            case "neoforge":
+                return "neoforge-installer.jar";
+            case "spigot":
+                return "BuildTools.jar";
+            default:
+                return "server.jar";
+        }
     }
 
     static final String STAMP = ".evoker/installer.stamp";
@@ -63,24 +113,31 @@ final class Server {
     static void runInstaller(Path dir, String software, String version, String build, String installerHash,
                              String java) {
         Path cwd = dir;
-        List<String> args = switch (software) {
-            case "quilt" -> List.of("install", "server", version, build, "--download-server", "--install-dir=.");
-            case "neoforge" -> List.of("--installServer", ".");
-            case "spigot" -> {
+        List<String> args;
+        switch (software) {
+            case "quilt":
+                args = listOf("install", "server", version, build, "--download-server", "--install-dir=.");
+                break;
+            case "neoforge":
+                args = listOf("--installServer", ".");
+                break;
+            case "spigot":
                 // BuildTools clones and compiles in its own folder, then writes server.jar into the server folder.
                 cwd = dir.resolve(BUILDTOOLS_DIR);
-                yield List.of("--rev", build, "--compile", "spigot", "--output-dir",
+                args = listOf("--rev", build, "--compile", "spigot", "--output-dir",
                         dir.toAbsolutePath().toString(), "--final-name", "server.jar", "--nogui");
-            }
-            default -> null;
-        };
+                break;
+            default:
+                args = null;
+                break;
+        }
         if (args == null) return;
         String stamp = software + " " + version + " " + build + " " + installerHash;
         Path stampFile = dir.resolve(STAMP);
         try {
-            if (Files.exists(stampFile) && Files.readString(stampFile).equals(stamp)) return;
+            if (Files.exists(stampFile) && Compat.readString(stampFile).equals(stamp)) return;
             Files.createDirectories(cwd);
-            var command = new ArrayList<>(List.of(java, "-jar", dir.resolve(jarName(software)).toAbsolutePath().toString()));
+            List<String> command = new ArrayList<>(listOf(java, "-jar", dir.resolve(jarName(software)).toAbsolutePath().toString()));
             command.addAll(args);
             Main.log("running the " + software + " installer (output also saved to " + INSTALLER_LOG + ")"
                     + (software.equals("spigot") ? "; building spigot takes several minutes" : ""));
@@ -99,7 +156,7 @@ final class Server {
             if (exit != 0) {
                 throw new EvokerException(software + " installer failed (exit " + exit + "); see " + INSTALLER_LOG);
             }
-            Files.writeString(stampFile, stamp);
+            Compat.writeString(stampFile, stamp);
         } catch (IOException e) {
             throw new EvokerException("cannot run the " + software + " installer: " + e.getMessage(), e);
         } catch (InterruptedException e) {
@@ -109,19 +166,26 @@ final class Server {
     }
 
     static List<String> command(String software, String build, String java, List<String> jvmArgs, Path dir) {
-        var command = new ArrayList<String>();
+        List<String> command = new ArrayList<>();
         command.add(java);
         command.addAll(jvmArgs);
         switch (software) {
-            case "quilt" -> command.addAll(List.of("-jar", "quilt-server-launch.jar"));
-            case "neoforge" -> {
+            case "quilt":
+                command.addAll(listOf("-jar", "quilt-server-launch.jar"));
+                break;
+            case "neoforge": {
                 // What NeoForge's own run.sh / run.bat do.
                 if (Files.exists(dir.resolve("user_jvm_args.txt"))) command.add("@user_jvm_args.txt");
                 String args = System.getProperty("os.name").startsWith("Windows") ? "win_args.txt" : "unix_args.txt";
                 command.add("@libraries/net/neoforged/neoforge/" + build + "/" + args);
+                break;
             }
-            case "spigot" -> command.addAll(List.of("-jar", "server.jar"));
-            default -> command.addAll(List.of("-jar", jarName(software)));
+            case "spigot":
+                command.addAll(listOf("-jar", "server.jar"));
+                break;
+            default:
+                command.addAll(listOf("-jar", jarName(software)));
+                break;
         }
         command.add("nogui");
         return command;
@@ -129,16 +193,16 @@ final class Server {
 
     /** The newest Minecraft release, e.g. for evoker create. */
     String latestRelease() {
-        return http.json(apis.mojang() + "/mc/game/version_manifest_v2.json").path("latest").path("release").asString();
+        return http.json(apis.mojang() + "/mc/game/version_manifest_v2.json").path("latest").path("release").asText("");
     }
 
     private Resolved vanilla(String version) {
         JsonNode manifest = http.json(apis.mojang() + "/mc/game/version_manifest_v2.json");
         for (JsonNode v : manifest.path("versions")) {
-            if (v.path("id").asString().equals(version)) {
-                JsonNode server = http.json(v.path("url").asString()).path("downloads").path("server");
+            if (v.path("id").asText("").equals(version)) {
+                JsonNode server = http.json(v.path("url").asText("")).path("downloads").path("server");
                 if (server.isMissingNode()) throw new EvokerException("vanilla " + version + " has no server jar");
-                return new Resolved(null, server.path("url").asString(), "SHA-1", server.path("sha1").asString());
+                return new Resolved(null, server.path("url").asText(""), "SHA-1", server.path("sha1").asText(""));
             }
         }
         throw new EvokerException("unknown Minecraft version: " + version);
@@ -152,7 +216,7 @@ final class Server {
             if (builds == null || builds.isEmpty()) throw new EvokerException("paper has no builds for " + version);
             chosen = builds.get(0);
             for (JsonNode b : builds) {
-                String channel = b.path("channel").asString();
+                String channel = b.path("channel").asText("");
                 if (channel.equals("STABLE") || channel.equals("RECOMMENDED")) {
                     chosen = b;
                     break;
@@ -163,8 +227,8 @@ final class Server {
             if (chosen == null) throw new EvokerException("paper has no build " + build + " for " + version);
         }
         JsonNode download = chosen.path("downloads").path("server:default");
-        return new Resolved(chosen.path("id").asString(), download.path("url").asString(),
-                "SHA-256", download.path("checksums").path("sha256").asString());
+        return new Resolved(chosen.path("id").asText(""), download.path("url").asText(""),
+                "SHA-256", download.path("checksums").path("sha256").asText(""));
     }
 
     private Resolved purpur(String version, String build) {
@@ -172,11 +236,11 @@ final class Server {
         if (build.equals("latest")) {
             JsonNode info = http.jsonOrNull(base);
             if (info == null) throw new EvokerException("purpur has no builds for " + version);
-            build = info.path("builds").path("latest").asString();
+            build = info.path("builds").path("latest").asText("");
         }
         JsonNode info = http.jsonOrNull(base + "/" + build);
         if (info == null) throw new EvokerException("purpur has no build " + build + " for " + version);
-        return new Resolved(build, base + "/" + build + "/download", "MD5", info.path("md5").asString());
+        return new Resolved(build, base + "/" + build + "/download", "MD5", info.path("md5").asText(""));
     }
 
     private Resolved fabric(String version, String loader) {
@@ -184,9 +248,9 @@ final class Server {
         if (loader.equals("latest")) {
             JsonNode loaders = http.json(base + "/loader/" + version);
             if (loaders.isEmpty()) throw new EvokerException("fabric has no loader for " + version);
-            loader = stableOrFirst(loaders.valueStream().map(l -> l.path("loader")).toList()).path("version").asString();
+            loader = stableOrFirst(loaders.valueStream().map(l -> l.path("loader")).collect(Collectors.toList())).path("version").asText("");
         }
-        String installer = stableOrFirst(http.json(base + "/installer").valueStream().toList()).path("version").asString();
+        String installer = stableOrFirst(http.json(base + "/installer").valueStream().collect(Collectors.toList())).path("version").asText("");
         // Fabric publishes no checksum for the launcher jar; evoker's own sha256 still pins it.
         return new Resolved(loader, base + "/loader/" + version + "/" + loader + "/" + installer + "/server/jar",
                 null, null);
@@ -195,14 +259,14 @@ final class Server {
     /** Quilt: the loader version, installed by the Quilt installer (which also fetches vanilla). */
     private Resolved quilt(String version, String loader) {
         String base = apis.quilt() + "/v3/versions";
-        var available = new HashSet<String>();
-        http.json(base + "/loader/" + version).forEach(l -> available.add(l.path("loader").path("version").asString()));
+        Set<String> available = new HashSet<>();
+        http.json(base + "/loader/" + version).forEach(l -> available.add(l.path("loader").path("version").asText("")));
         if (available.isEmpty()) throw new EvokerException("quilt has no loader for " + version);
         if (loader.equals("latest")) {
             // The per-version list is unordered; the global list is newest first.
             String newest = null;
             for (JsonNode l : http.json(base + "/loader")) {
-                String v = l.path("version").asString();
+                String v = l.path("version").asText("");
                 if (!available.contains(v)) continue;
                 if (newest == null) newest = v;
                 if (!v.contains("-")) {
@@ -215,7 +279,7 @@ final class Server {
         // Quilt meta's installer "hashes" don't match the published jar (checked 2026-10), so they aren't verified;
         // evoker's own sha256 still pins the installer in the lock.
         JsonNode installer = http.json(base + "/installer").get(0);
-        return new Resolved(loader, installer.path("url").asString(), null, null);
+        return new Resolved(loader, installer.path("url").asText(""), null, null);
     }
 
     /** NeoForge: versions are named after the game version (1.21.4 → 21.4.x, 26.1 → 26.1.0.x). */
@@ -225,7 +289,7 @@ final class Server {
             String newest = null, newestStable = null;
             for (JsonNode v : http.json(apis.neoforge() + "/api/maven/versions/releases/net/neoforged/neoforge")
                     .path("versions")) {
-                String name = v.asString();
+                String name = v.asText("");
                 if (!name.startsWith(prefix)) continue;
                 newest = name; // oldest first, so the last match is the newest
                 if (!name.contains("-")) newestStable = name;
@@ -243,10 +307,10 @@ final class Server {
         if (build.equals("latest")) {
             JsonNode info = http.jsonOrNull(apis.spigot() + "/versions/" + version + ".json");
             if (info == null) throw new EvokerException("spigot has no build for " + version);
-            build = info.path("name").asString();
+            build = info.path("name").asText("");
         }
         String jenkins = apis.spigot() + "/jenkins/job/BuildTools/";
-        String tools = http.json(jenkins + "lastSuccessfulBuild/api/json").path("number").asString();
+        String tools = http.json(jenkins + "lastSuccessfulBuild/api/json").path("number").asText("");
         // ponytail: no upstream checksum (Jenkins publishes none); evoker's own sha256 pins BuildTools
         return new Resolved(build, jenkins + tools + "/artifact/target/BuildTools.jar", null, null);
     }

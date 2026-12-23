@@ -1,14 +1,14 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
-import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,26 +18,24 @@ class ManifestTest {
 
     @Test
     void readsEveryField() throws IOException {
-        Files.writeString(dir.resolve(Manifest.FILE), """
-                {
-                  "name": "My Pack",
-                  "side": "both",
-                  "game": { "version": "1.21.1", "loader": "Fabric", "build": "0.16.5" },
-                  "content": {
-                    "sodium": "latest",
-                    "modrinth:distant-horizons": { "version": "latest", "optional": true },
-                    "hangar:ViaVersion": { "version": "5.0.3", "side": "server" },
-                    "url:geyser": { "url": "https://example.com/Geyser.jar", "type": "plugin" }
-                  }
-                }
-                """);
+        Compat.writeString(dir.resolve(Manifest.FILE), "{\n"
+                + "  \"name\": \"My Pack\",\n"
+                + "  \"side\": \"both\",\n"
+                + "  \"game\": { \"version\": \"1.21.1\", \"loader\": \"Fabric\", \"build\": \"0.16.5\" },\n"
+                + "  \"content\": {\n"
+                + "    \"sodium\": \"latest\",\n"
+                + "    \"modrinth:distant-horizons\": { \"version\": \"latest\", \"optional\": true },\n"
+                + "    \"hangar:ViaVersion\": { \"version\": \"5.0.3\", \"side\": \"server\" },\n"
+                + "    \"url:geyser\": { \"url\": \"https://example.com/Geyser.jar\", \"type\": \"plugin\" }\n"
+                + "  }\n"
+                + "}\n");
         Manifest m = Manifest.read(dir);
 
         assertEquals("My Pack", m.name());
-        assertEquals(List.of("client", "server"), m.sides());
+        assertEquals(listOf("client", "server"), m.sides());
         assertEquals(new Manifest.Game("1.21.1", "fabric", "0.16.5"), m.game());
-        assertEquals(List.of("modrinth:sodium", "modrinth:distant-horizons", "hangar:ViaVersion", "url:geyser"),
-                List.copyOf(m.content().keySet()));
+        assertEquals(listOf("modrinth:sodium", "modrinth:distant-horizons", "hangar:ViaVersion", "url:geyser"),
+                Compat.copyOf(m.content().keySet()));
         assertEquals(Manifest.Content.of("latest"), m.content().get("modrinth:sodium"));
         assertTrue(m.content().get("modrinth:distant-horizons").isOptional());
         assertEquals(new Manifest.Content("5.0.3", "server", null, null, null), m.content().get("hangar:ViaVersion"));
@@ -47,16 +45,16 @@ class ManifestTest {
 
     @Test
     void roundTripsWithTheShortFormForPlainVersions() throws IOException {
-        var content = new LinkedHashMap<String, Manifest.Content>();
+        Map<String, Manifest.Content> content = new LinkedHashMap<>();
         content.put("modrinth:sodium", Manifest.Content.of("latest"));
         content.put("modrinth:iris", new Manifest.Content("1.8.0", "client", true, null, null));
         content.put("url:x", new Manifest.Content(null, "server", false, "datapack", "https://example.com/x.zip"));
         content.put("hangar:forced", new Manifest.Content("latest", null, null, null, null, true));
-        var m = new Manifest("Pack", "server", new Manifest.Game("1.21.4", "paper", null), content);
+        Manifest m = new Manifest("Pack", "server", new Manifest.Game("1.21.4", "paper", null), content);
         m.write(dir);
 
         assertEquals(m, Manifest.read(dir));
-        String json = Files.readString(dir.resolve(Manifest.FILE));
+        String json = Compat.readString(dir.resolve(Manifest.FILE));
         assertTrue(json.contains("\"modrinth:sodium\": \"latest\""), json);
         assertTrue(json.contains("\"build\": \"latest\""), json);
         assertTrue(!json.contains("\"optional\": false"), json);
@@ -72,32 +70,28 @@ class ManifestTest {
 
     @Test
     void sides() {
-        assertEquals(List.of("server"), Manifest.sides(List.of("client", "server"), List.of("server")));
-        assertEquals(List.of("client", "server"), Manifest.sides(List.of("server", "client"), List.of("client", "server")));
-        assertEquals(List.of("server"), Manifest.defaultSides("plugin"));
-        assertEquals(List.of("client"), Manifest.defaultSides("shaderpack"));
+        assertEquals(listOf("server"), Manifest.sides(listOf("client", "server"), listOf("server")));
+        assertEquals(listOf("client", "server"), Manifest.sides(listOf("server", "client"), listOf("client", "server")));
+        assertEquals(listOf("server"), Manifest.defaultSides("plugin"));
+        assertEquals(listOf("client"), Manifest.defaultSides("shaderpack"));
         assertEquals(null, Manifest.defaultSides("mod"));
     }
 
     @Test
     void missingFileSuggestsCreate() {
-        var e = assertThrows(EvokerException.class, () -> Manifest.read(dir));
+        EvokerException e = assertThrows(EvokerException.class, () -> Manifest.read(dir));
         assertTrue(e.getMessage().contains("evoker create"), e.getMessage());
     }
 
     @Test
     void clearErrors() throws IOException {
-        Files.writeString(dir.resolve(Manifest.FILE), "{ \"name\": \"x\", \"side\": \"both\" }");
+        Compat.writeString(dir.resolve(Manifest.FILE), "{ \"name\": \"x\", \"side\": \"both\" }");
         assertTrue(assertThrows(EvokerException.class, () -> Manifest.read(dir)).getMessage().contains("\"game\""));
 
-        Files.writeString(dir.resolve(Manifest.FILE), """
-                { "name": "x", "side": "everywhere", "game": { "version": "1.21.4", "loader": "fabric" } }
-                """);
+        Compat.writeString(dir.resolve(Manifest.FILE), "{ \"name\": \"x\", \"side\": \"everywhere\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\" } }\n");
         assertTrue(assertThrows(EvokerException.class, () -> Manifest.read(dir)).getMessage().contains("client, server or both"));
 
-        Files.writeString(dir.resolve(Manifest.FILE), """
-                { "name": "x", "side": "both", "game": { "version": "1.21.4", "loader": "forge" } }
-                """);
+        Compat.writeString(dir.resolve(Manifest.FILE), "{ \"name\": \"x\", \"side\": \"both\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"forge\" } }\n");
         assertTrue(assertThrows(EvokerException.class, () -> Manifest.read(dir)).getMessage().contains("unknown loader"));
     }
 }

@@ -1,12 +1,13 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
+
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 
 /**
  * evoker serve: a plain-HTTP server for one pack folder, so its address is a pack URL. It serves what a pack URL
@@ -33,8 +34,10 @@ final class PackServer {
             throw new EvokerException("cannot serve on port " + port + ": " + e.getMessage(), e);
         }
         server.createContext("/", exchange -> {
-            try (exchange) {
+            try {
                 respond(pack, jar, exchange);
+            } finally {
+                exchange.close();
             }
         });
         server.start();
@@ -67,8 +70,8 @@ final class PackServer {
         String host = exchange.getRequestHeaders().getFirst("Host");
         if (host == null) host = exchange.getLocalAddress().getHostString() + ":" + exchange.getLocalAddress().getPort();
         try {
-            var http = new Http();
-            var local = Pack.Source.of(null, pack.toString());
+            Http http = new Http();
+            Pack.Source local = Pack.Source.of(null, pack.toString());
             Pack p = Pack.fetch(http, local);
             return Main.zip(PrismInstance.export(p.manifest(), p.lock(), Pack.Source.of("http://" + host + "/", null),
                     Pack.icon(http, local), jar));
@@ -79,7 +82,7 @@ final class PackServer {
 
     /** Is path part of the pack, as a pack URL serves it? */
     private static boolean served(Path pack, String path) {
-        if (List.of(Manifest.FILE, Lock.FILE, "icon.png", "icon.jpg").contains(path)) return true;
+        if (listOf(Manifest.FILE, Lock.FILE, "icon.png", "icon.jpg").contains(path)) return true;
         try {
             return Lock.read(pack).overrideFiles().containsKey(path);
         } catch (EvokerException e) {

@@ -1,5 +1,6 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.mapOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -12,6 +13,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -41,7 +43,7 @@ class InstallerTest {
         Path target = dir.resolve("mods/a.jar");
 
         assertEquals(hash("SHA-256", "v1"), installer().fetch("a", api.base + "/files/a.jar", target, null));
-        assertEquals("v1", Files.readString(target));
+        assertEquals("v1", Compat.readString(target));
     }
 
     @Test
@@ -51,13 +53,13 @@ class InstallerTest {
 
         installer().fetch("a", api.base + "/files/a.jar", target, hash("SHA-512", "v1"));
 
-        assertEquals("v1", Files.readString(target));
+        assertEquals("v1", Compat.readString(target));
     }
 
     @Test
     void fetchSkipsTheDownloadWhenTheFileMatches() throws IOException {
         Path target = dir.resolve("a.jar");
-        Files.writeString(target, "v1");
+        Compat.writeString(target, "v1");
 
         installer().fetch("a", api.base + "/files/a.jar", target, hash("SHA-512", "v1"));
 
@@ -68,25 +70,25 @@ class InstallerTest {
     void fetchNeverInstallsAMismatch() throws IOException {
         api.bytes("/files/a.jar", "v2".getBytes());
         Path kept = dir.resolve("kept.jar"), missing = dir.resolve("missing.jar");
-        Files.writeString(kept, "mine");
+        Compat.writeString(kept, "mine");
 
         String err = Output.err(() -> {
             installer().fetch("a", api.base + "/files/a.jar", kept, hash("SHA-512", "v1"));
             installer().fetch("b", api.base + "/files/a.jar", missing, hash("SHA-512", "v1"));
         });
 
-        assertEquals("mine", Files.readString(kept));
+        assertEquals("mine", Compat.readString(kept));
         assertFalse(Files.exists(missing));
         assertTrue(err.contains("keeping the existing file") && err.contains("not installing it"), err);
-        try (var files = Files.list(dir)) {
+        try (Stream<Path> files = Files.list(dir)) {
             assertEquals(1, files.count(), "temp files cleaned up");
         }
     }
 
     @Test
     void propertiesSetsOnlyListedKeys() throws IOException {
-        Files.writeString(dir.resolve("server.properties"), "motd=mine\nlevel-name=survival\n");
-        var wanted = new LinkedHashMap<String, String>();
+        Compat.writeString(dir.resolve("server.properties"), "motd=mine\nlevel-name=survival\n");
+        Map<String, String> wanted = new LinkedHashMap<>();
         wanted.put("resource-pack", "https://x/pack.zip");
         wanted.put("resource-pack-sha1", "abc");
 
@@ -101,11 +103,11 @@ class InstallerTest {
     @Test
     void propertiesLeavesTheFileAloneWhenNothingChanged() throws IOException {
         String original = "# hand written\nresource-pack=same\n";
-        Files.writeString(dir.resolve("server.properties"), original);
+        Compat.writeString(dir.resolve("server.properties"), original);
 
-        installer().properties(Map.of("resource-pack", "same"));
+        installer().properties(mapOf("resource-pack", "same"));
 
-        assertEquals(original, Files.readString(dir.resolve("server.properties")));
+        assertEquals(original, Compat.readString(dir.resolve("server.properties")));
     }
 
     @Test
@@ -113,7 +115,7 @@ class InstallerTest {
         assertFalse(installer().eulaAccepted());
         installer().acceptEula();
         assertTrue(installer().eulaAccepted());
-        assertTrue(Files.readString(dir.resolve("eula.txt")).contains("remain responsible"));
+        assertTrue(Compat.readString(dir.resolve("eula.txt")).contains("remain responsible"));
     }
 
     private Properties load() throws IOException {
