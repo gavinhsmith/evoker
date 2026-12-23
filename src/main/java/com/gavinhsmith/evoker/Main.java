@@ -987,7 +987,8 @@ public final class Main {
         boolean sameGame = have != null && have.loader().equals(want.loader()) && have.version().equals(want.version());
         boolean stale = !sameGame || (!want.build().equals("latest") && !want.build().equals(have.build()))
                 || serverSide != (before.server() != null);
-        if (!stale && !(refresh && want.build().equals("latest"))) return keep;
+        boolean gone = refresh && before.server() != null && Server.isGone(before.server().url());
+        if (!stale && !gone && !(refresh && want.build().equals("latest"))) return keep;
         Server.Resolved resolved;
         try {
             resolved = server.resolve(want);
@@ -1001,7 +1002,7 @@ public final class Main {
             return keep;
         }
         // Same build means nothing to update, even if a newer installer/launcher exists (rebuilding spigot takes minutes).
-        if (!stale && Objects.equals(resolved.build(), have.build())) return keep;
+        if (!stale && !gone && Objects.equals(resolved.build(), have.build())) return keep;
         return new GamePlan(new Lock.Game(want.version(), want.loader(), resolved.build()),
                 serverSide ? new Lock.Server(resolved.url(), Http.hash(resolved.algo(), resolved.hash())) : null);
     }

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.TreeMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -76,6 +77,19 @@ class UpdateTest {
         assertEquals(0, run("update"));
         assertEquals("2.0", locked());
         assertEquals("latest", wanted());
+    }
+
+    @Test
+    void updateReplacesABuildToolsUrlThatIsGone() {
+        api.json("/github/repos/SpigotMC/BuildTools/releases/latest", "buildtools-release.json", "digest", "\"sha256:abc\"");
+        String old = "https://hub.spigotmc.org/jenkins/job/BuildTools/195/artifact/target/BuildTools.jar";
+        new Manifest("P", "server", new Manifest.Game("1.21.4", "spigot", "4458"), null).write(dir);
+        new Lock(new Lock.Game("1.21.4", "spigot", "4458"), new Lock.Server(old, null), new TreeMap<>()).write(dir);
+
+        assertEquals(0, run("update"));
+
+        assertEquals("4458", Lock.read(dir).game().build());
+        assertEquals(new Lock.Server(api.base + "/files/BuildTools.jar", "sha256:abc"), Lock.read(dir).server());
     }
 
     @Test

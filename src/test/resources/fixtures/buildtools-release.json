@@ -1,0 +1,7 @@
+{
+  "tag_name": "build/b203",
+  "assets": [
+    { "name": "BuildTools.exe", "digest": "sha256:exe", "browser_download_url": "{base}/files/BuildTools.exe" },
+    { "name": "BuildTools.jar", "digest": {digest}, "browser_download_url": "{base}/files/BuildTools.jar" }
+  ]
+}

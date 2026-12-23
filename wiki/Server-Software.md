@@ -8,7 +8,7 @@
 | `fabric` | Fabric loader version | Fabric meta (server launcher) | none | `fabric-server-launch.jar` |
 | `quilt` | Quilt loader version | Quilt meta + Quilt installer | none | `quilt-installer.jar`, then runs it |
 | `neoforge` | NeoForge version (e.g. `21.4.158`) | NeoForged Maven installer | none | `neoforge-installer.jar`, then runs it |
-| `spigot` | Spigot build number (e.g. `4458`) | SpigotMC BuildTools (Jenkins) | none | `BuildTools.jar`, then builds Spigot locally |
+| `spigot` | Spigot build number (e.g. `4458`) | SpigotMC BuildTools (GitHub releases) | SHA-256 | `BuildTools.jar`, then builds Spigot locally |
 
 The pack's [evoker.lock](evoker-lock) records the exact build and the upstream checksum. Where the upstream publishes none, each server pins the file it first downloaded by its own SHA-256 in [`.evoker/installed.json`](Servers#evoker-folder).
 
@@ -22,6 +22,8 @@ For `paper`, `purpur` and `spigot` packs, clients run vanilla Minecraft; for `fa
 - **quilt**: the newest non-beta loader available for the game version, or the newest beta if there is none.
 - **neoforge**: the newest non-beta NeoForge for the game version, or the newest beta. NeoForge versions follow the game version: `1.21.4` → `21.4.x`, `1.21` → `21.0.x`, `26.1` → `26.1.0.x`.
 - **spigot**: the current Spigot build for the game version (from `hub.spigotmc.org/versions/<version>.json`).
+
+SpigotMC moved BuildTools to GitHub and removed the old downloads, so a `spigot` pack locked by evoker 0.9.0 or older can't be installed on a new server. Run `evoker update` in the pack and publish it again.
 
 A newer installer, launcher or BuildTools on its own never counts as an update: a server is only re-downloaded or rebuilt when the locked `build` changes.
 
