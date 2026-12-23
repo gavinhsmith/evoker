@@ -102,6 +102,20 @@ Required dependencies are resolved automatically and recursively. They go into `
 - A required dependency that can't be resolved (gone from Modrinth, or no version for the pack's game and loader) fails the `add`. `add --force` adds the entry anyway and leaves that dependency out: with a warning when you add it, quietly on later updates and other changes. Use it when you know the mod works without it, or add the dependency yourself (e.g. as a `url:` entry).
 - `remove` deletes an entry and every dependency nothing else needs anymore.
 
+### Leaving out a dependency
+
+An entry's `"exclude"` lists dependencies that aren't installed for it: ones it works without, or that something else in the pack provides. For example, SpellTrigger requires an unofficial port of TaCZ, and the pack has the official one:
+
+```sh
+evoker add timeless-and-classics-zero
+evoker add spelltrigger --exclude tacz-1.21.1     # several: --exclude a,b
+```
+
+- For an entry the pack already has, write it in [`evoker.json`](evoker-json#content) and run `evoker update`. Do the same after removing an exclusion.
+- It covers what the entry itself requires. For a dependency of a dependency, add the one in between to the pack, with its own `exclude`.
+- Another entry that requires it still brings it in: exclude it there too.
+- evoker doesn't check that the entry works without it. It warns about an exclusion the entry doesn't need (anymore).
+
 ## Resource packs
 
 Clients install resource packs into the instance. A **server** doesn't host one: `server.properties` points players at a URL. For a resource pack whose side includes `server`, `server install` and `server sync` set `resource-pack` to its download URL and `resource-pack-sha1` to its SHA-1, and nothing else in `server.properties`. `server.properties` holds a single pack: with more than one, evoker uses the first and warns.

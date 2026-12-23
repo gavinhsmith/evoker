@@ -41,6 +41,7 @@ public final class Main {
             + "  create <name> <loader> [game_version] [--side client|server|both] [--git]\n"
             + "                         start a pack (loader: vanilla, fabric, quilt, neoforge, paper, purpur, spigot)\n"
             + "  add <source:name>[@version]... [--type <type>] [--side <side>] [--optional] [--group <name>] [--force]\n"
+            + "      [--exclude <dependency>,...]\n"
             + "                         add content (sodium modrinth:lithium@0.14.3 hangar:ViaVersion); --force adds\n"
             + "                         it even if some of its dependencies can't be resolved\n"
             + "  add url:<name> <url> --type <type> [--side <side>] [--optional] [--group <name>]\n"
@@ -238,7 +239,7 @@ public final class Main {
         }
     }
 
-    private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--group");
+    private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--group", "--exclude");
     private static final Set<String> SWITCHES = setOf("--git", "--optional", "--pinned", "--keep-pinned",
             "--accept-eula", "--user", "--dry-run", "--options-txt", "--force");
 
@@ -330,7 +331,7 @@ public final class Main {
     }
 
     /**
-     * add <source:name>[@version]... [--type] [--side] [--optional] [--group], or add url:<name> <url> --type <type>. Several
+     * add <source:name>[@version]... [--type] [--side] [--optional] [--group] [--exclude], or add url:<name> <url> --type <type>. Several
      * entries are resolved together (fewer requests), get the same flags, and are added all or none.
      */
     void add(List<String> positional, Map<String, String> flags) {
@@ -352,7 +353,8 @@ public final class Main {
             if (version.isEmpty()) throw new EvokerException("usage: evoker add <source:name>[@version]...");
             String key = Manifest.key(at > 0 ? r.substring(0, at) : r);
             Manifest.Content entry = new Manifest.Content(version, flags.get("--side"), flags.containsKey("--optional"),
-                    flags.get("--type"), null, flags.containsKey("--force"), flags.get("--group"));
+                    flags.get("--type"), null, flags.containsKey("--force"), flags.get("--group"),
+                    flags.containsKey("--exclude") ? Arrays.asList(flags.get("--exclude").split("\\s*,\\s*")) : null);
             if (entries.put(key, entry) != null) throw new EvokerException(key + " is there twice");
         }
         change(content -> content.putAll(entries), entries::containsKey, entries.keySet());
@@ -365,6 +367,7 @@ public final class Main {
         String url = arg(positional, 1, usage), type = flags.get("--type");
         if (type == null || positional.size() > 2) throw new EvokerException("usage: evoker " + usage);
         if (flags.containsKey("--force")) throw new EvokerException("--force is for entries with dependencies; url entries have none");
+        if (flags.containsKey("--exclude")) throw new EvokerException("--exclude is for entries with dependencies; url entries have none");
         if (!name.matches("[A-Za-z0-9._-]+")) {
             throw new EvokerException("a url entry's name can only use letters, digits, '.', '_' and '-'");
         }
@@ -377,7 +380,7 @@ public final class Main {
         if (url.startsWith("http://")) warn("downloading over plain http; anyone on the network could swap the file");
         String key = "url:" + name;
         Manifest.Content entry = new Manifest.Content(null, side, flags.containsKey("--optional"), type, url, null,
-                flags.get("--group"));
+                flags.get("--group"), null);
         change(content -> content.put(key, entry), key::equals);
         log("added " + key);
     }

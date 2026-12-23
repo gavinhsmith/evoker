@@ -9,6 +9,7 @@ import java.beans.ConstructorProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -177,6 +178,7 @@ final class Manifest extends Value {
      * A content entry: a version ("latest" or pinned) plus optional settings; url entries have a url instead. force
      * (add --force): its dependencies that can't be resolved are left out, with a warning, instead of failing.
      * group: optional entries of the same group are one choice for players, shown by that name.
+     * exclude: keys of dependencies this entry says it needs, but that aren't installed for it.
      */
     static final class Content extends Value {
         private final String version;
@@ -186,8 +188,10 @@ final class Manifest extends Value {
         private final String url;
         private final Boolean force;
         private final String group;
+        private final List<String> exclude;
 
-        Content(String version, String side, Boolean optional, String type, String url, Boolean force, String group) {
+        Content(String version, String side, Boolean optional, String type, String url, Boolean force, String group,
+                List<String> exclude) {
             checkSide(side, "side");
             checkType(type);
             if (group != null) {
@@ -204,6 +208,7 @@ final class Manifest extends Value {
             this.url = url;
             this.force = force;
             this.group = group;
+            this.exclude = exclude == null ? listOf() : exclude.stream().map(Manifest::key).distinct().collect(Collectors.toList());
         }
 
         String version() {
@@ -234,9 +239,13 @@ final class Manifest extends Value {
             return group;
         }
 
+        List<String> exclude() {
+            return exclude;
+        }
+
         @Override
         Object[] values() {
-            return new Object[] {version, side, optional, type, url, force, group};
+            return new Object[] {version, side, optional, type, url, force, group, exclude};
         }
 
         Content(String version, String side, Boolean optional, String type, String url) {
@@ -244,7 +253,7 @@ final class Manifest extends Value {
         }
 
         Content(String version, String side, Boolean optional, String type, String url, Boolean force) {
-            this(version, side, optional, type, url, force, null);
+            this(version, side, optional, type, url, force, null, null);
         }
 
         static Content of(String version) {
@@ -264,7 +273,7 @@ final class Manifest extends Value {
         }
 
         Content withVersion(String version) {
-            return new Content(version, side, optional, type, url, force, group);
+            return new Content(version, side, optional, type, url, force, group, exclude);
         }
 
         @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
@@ -273,13 +282,21 @@ final class Manifest extends Value {
             return new Content(node.path("version").asText(null), node.path("side").asText(null),
                     node.path("optional").asBoolean(false), node.path("type").asText(null),
                     node.path("url").asText(null), node.path("force").asBoolean(false),
-                    node.path("group").asText(null));
+                    node.path("group").asText(null), strings(node.path("exclude")));
+        }
+
+        private static List<String> strings(JsonNode list) {
+            if (list.isMissingNode()) return null;
+            List<String> strings = new ArrayList<>();
+            for (JsonNode s : list) strings.add(s.asText(""));
+            if (!list.isArray() || strings.contains("")) throw new EvokerException("\"exclude\" must be a list of entries");
+            return strings;
         }
 
         /** Just the version when nothing else is set. */
         @JsonValue
         Object json() {
-            if (side == null && optional == null && type == null && url == null && force == null) return version;
+            if (side == null && optional == null && type == null && url == null && force == null && exclude.isEmpty()) return version;
             Map<String, Object> map = new LinkedHashMap<>();
             if (version != null) map.put("version", version);
             if (side != null) map.put("side", side);
@@ -288,6 +305,7 @@ final class Manifest extends Value {
             if (type != null) map.put("type", type);
             if (url != null) map.put("url", url);
             if (force != null) map.put("force", true);
+            if (!exclude.isEmpty()) map.put("exclude", exclude);
             return map;
         }
     }

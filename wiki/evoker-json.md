@@ -72,6 +72,7 @@ The short form is just the version: `"latest"`, or a pinned version (the version
 | `type` | `mod`, `plugin`, `datapack`, `resourcepack` or `shaderpack`. Required for `url` entries; for other sources only when the project is published as more than one type. |
 | `url` | `url` entries only: where the file is downloaded from. |
 | `force` | `true` (set by `add --force`): dependencies of this entry that can't be resolved (not on the source, or no version for this game and loader) are left out of the lock instead of failing (with a warning when the entry is added, quietly afterwards). The rest of its dependencies resolve as usual. Default `false`. |
+| `exclude` | A list of dependencies not to install for this entry, e.g. `["modrinth:tacz-1.21.1"]` (see [Leaving out a dependency](Content-Sources#leaving-out-a-dependency)). |
 
 Only list what you want; dependencies are resolved into `evoker.lock` automatically.
 
