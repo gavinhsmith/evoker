@@ -40,6 +40,8 @@ final class FakeApi implements AutoCloseable {
             hits.incrementAndGet();
             if (limited.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
                 limitedHeaders.forEach(exchange.getResponseHeaders()::set);
+                // Closing with the request unread can reset the connection on Windows before the client sees the 429.
+                Compat.readAllBytes(exchange.getRequestBody());
                 exchange.sendResponseHeaders(429, -1);
                 exchange.close();
                 return;
