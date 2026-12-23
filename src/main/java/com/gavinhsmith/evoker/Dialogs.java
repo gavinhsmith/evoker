@@ -2,9 +2,12 @@ package com.gavinhsmith.evoker;
 
 import static com.gavinhsmith.evoker.Compat.listOf;
 
+import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.GraphicsEnvironment;
+import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -16,14 +19,17 @@ import javax.swing.BoxLayout;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
+import javax.swing.JEditorPane;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
+import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.WindowConstants;
+import javax.swing.event.HyperlinkEvent;
 
 /** Windows evoker shows when Prism runs it before a launch: there is no console to ask in or print to there. */
 final class Dialogs {
@@ -83,7 +89,7 @@ final class Dialogs {
                 boxes.add(box);
                 panel.add(box);
                 if (c.description() != null) {
-                    JLabel description = new JLabel("<html><div style='width:320px'>" + html(c.description()) + "</div></html>");
+                    JLabel description = new JLabel("<html><div style='width:320px'>" + Markdown.escape(c.description()) + "</div></html>");
                     description.setBorder(BorderFactory.createEmptyBorder(0, 24, 0, 0));
                     panel.add(description);
                 }
@@ -103,40 +109,85 @@ final class Dialogs {
     }
 
     /** What evoker is and does, before it installs a pack for the first time; false to quit (or if closed). */
-    static boolean welcome(String pack) {
-        return onEdt(() -> buttons(welcomeText(pack), pack, "Install", "Quit")) == 0;
+    static boolean welcome(String pack, String readme) {
+        return onEdt(() -> buttons(welcomePanel(pack, readme), pack, "Install", "Quit")) == 0;
     }
 
-    static JLabel welcomeText(String pack) {
-        return new JLabel("<html><div style='width:320px'><b>" + html(pack) + "</b> is kept up to date by evoker."
+    /** readme: the pack's own words (Markdown), or null. */
+    static JPanel welcomePanel(String pack, String readme) {
+        JLabel evoker = new JLabel("<html><div style='width:320px'><b>" + Markdown.escape(pack) + "</b> is kept up to date by evoker."
                 + "<br><br>evoker will now download the pack's mods, resource packs, shaders and configs."
                 + "<br><br>Before later launches it checks for a new version of the pack, and asks you before updating."
                 + " Your worlds, and files you add yourself, are left alone.</div></html>");
+        return readme == null ? column(evoker) : column(evoker, markdown(readme));
+    }
+
+    /** components under each other, with space between. */
+    private static JPanel column(JComponent... components) {
+        JPanel panel = new JPanel();
+        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+        for (JComponent c : components) {
+            if (panel.getComponentCount() > 0) panel.add(Box.createVerticalStrut(10));
+            c.setAlignmentX(JComponent.LEFT_ALIGNMENT);
+            panel.add(c);
+        }
+        return panel;
+    }
+
+    /** A pack's text, as high as it needs up to a limit, then it scrolls. Links open in the browser. */
+    private static JComponent markdown(String text) {
+        JEditorPane pane = new JEditorPane();
+        pane.setContentType("text/html");
+        pane.setEditable(false);
+        pane.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true);
+        pane.setFont(UIManager.getFont("Label.font"));
+        pane.setText(Markdown.html(text));
+        pane.setCaretPosition(0);
+        pane.addHyperlinkListener(e -> {
+            if (e.getEventType() == HyperlinkEvent.EventType.ACTIVATED && e.getURL() != null) browse(e.getURL().toString());
+        });
+        int width = 440;
+        pane.setSize(width, Short.MAX_VALUE); // wraps the text, which tells its height
+        JScrollPane scroll = new JScrollPane(pane);
+        Dimension size = new Dimension(width + 24, Math.min(pane.getPreferredSize().height + 8, 260));
+        scroll.setPreferredSize(size);
+        scroll.setMaximumSize(size);
+        return scroll;
+    }
+
+    /** Opens url outside the window's thread, as some desktops take a while. */
+    private static void browse(String url) {
+        Thread thread = new Thread(() -> {
+            try {
+                Desktop.getDesktop().browse(URI.create(url));
+            } catch (IOException | RuntimeException e) {
+                Main.warn("cannot open " + url + ": " + e.getMessage());
+            }
+        });
+        thread.setDaemon(true);
+        thread.start();
     }
 
     /** Changes shown when a pack has an update; more than this are counted. */
     private static final int SHOWN = 15;
 
     /**
-     * The pack's changes, a note under them, and a button per entry of buttons (the first is the default); returns
-     * the index of the button pressed, or -1 if the window was closed.
+     * The author's message (Markdown, or null), the pack's changes, a note under them, and a button per entry of
+     * buttons (the first is the default); returns the index of the button pressed, or -1 if the window was closed.
      */
-    static int update(String pack, List<String> changes, String note, String... buttons) {
-        return onEdt(() -> {
-            JPanel panel = new JPanel();
-            panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-            panel.add(new JLabel(pack + " has an update:"));
-            StringBuilder list = new StringBuilder("<html><div style='width:320px'>");
-            changes.stream().limit(SHOWN).forEach(c -> list.append("&bull; ").append(html(c)).append("<br>"));
-            if (changes.size() > SHOWN) list.append("and ").append(changes.size() - SHOWN).append(" more");
-            panel.add(Box.createVerticalStrut(10));
-            JLabel label = new JLabel(list.append("</div></html>").toString());
-            label.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 0));
-            panel.add(label);
-            panel.add(Box.createVerticalStrut(10));
-            panel.add(new JLabel(note));
-            return buttons(panel, pack, buttons);
-        });
+    static int update(String pack, String message, List<String> changes, String note, String... buttons) {
+        return onEdt(() -> buttons(updatePanel(pack, message, changes, note), pack, buttons));
+    }
+
+    static JPanel updatePanel(String pack, String message, List<String> changes, String note) {
+        StringBuilder list = new StringBuilder("<html><div style='width:320px'>");
+        changes.stream().limit(SHOWN).forEach(c -> list.append("&bull; ").append(Markdown.escape(c)).append("<br>"));
+        if (changes.size() > SHOWN) list.append("and ").append(changes.size() - SHOWN).append(" more");
+        JLabel label = new JLabel(list.append("</div></html>").toString());
+        label.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 0));
+        JLabel title = new JLabel(pack + " has an update:"), under = new JLabel(note);
+        return message == null ? column(title, label, under)
+                : column(title, markdown(message), new JLabel("What changes:"), label, under);
     }
 
     /** content with buttons (the first is the default); returns the index of the one pressed, -1 if closed. */
@@ -290,9 +341,5 @@ final class Dialogs {
             throw new EvokerException("cannot show a window: " + e.getCause(), e);
         }
         return result.get(0);
-    }
-
-    private static String html(String text) {
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 }

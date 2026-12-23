@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.beans.ConstructorProperties;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -26,8 +27,7 @@ import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.function.BiFunction;
-import java.util.function.Predicate;
+import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -223,6 +223,7 @@ final class PrismInstance {
         DataFixer.write(instance.state.resolve("source.json"), source);
         instance.apply(pack, instance.ask(pack, setOf(), setOf()));
         Pack.saveZip(http, source, instance.state);
+        instance.seen(instance.message());
         Main.log("installed " + name + " as a Prism instance (" + dir + "); open Prism Launcher and launch it");
     }
 
@@ -233,17 +234,17 @@ final class PrismInstance {
      * file can't be downloaded, what is installed stays.
      */
     static int sync(Http http, String github, String ref) {
-        return sync(http, github, ref, pack -> !Dialogs.available() || Dialogs.welcome(pack), PrismInstance::askToUpdate);
+        return sync(http, github, ref, (pack, readme) -> !Dialogs.available() || Dialogs.welcome(pack, readme),
+                PrismInstance::askToUpdate);
     }
 
     /**
-     * sync, with askToUpdate (pack name, changes) deciding what happens when the pack changed: update, play the
+     * sync, with askToUpdate (pack name, its new UPDATE.md or null, changes) deciding what happens when the pack changed: update, play the
      * installed version, or stop the launch. An instance that has nothing installed yet (an exported one, on its
-     * first launch) asks askToInstall (pack name) instead, false stopping the launch, which also stops if the pack
+     * first launch) asks askToInstall (pack name, its README.md or null) instead, false stopping the launch, which also stops if the pack
      * can't be fetched.
      */
-    static int sync(Http http, String github, String ref, Predicate<String> askToInstall,
-                    BiFunction<String, List<String>, Answer> askToUpdate) {
+    static int sync(Http http, String github, String ref, BiPredicate<String, String> askToInstall, AskToUpdate askToUpdate) {
         PrismInstance instance = find(http, ref);
         instance.hook();
         boolean evokerUpdated = instance.selfUpdate(http, github, Main.jar(), Main.VERSION, false);
@@ -265,10 +266,11 @@ final class PrismInstance {
             pack = installed;
         }
         boolean fresh = installed == null;
-        if (fresh && !askToInstall.test(pack.manifest().name())) {
+        if (fresh && !askToInstall.test(pack.manifest().name(), Pack.text(http, instance.source(), Pack.README))) {
             Main.log("launch cancelled; nothing was installed, and the next launch asks again");
             return 1;
         }
+        String message = fresh ? instance.message() : null;
         if (fresh) installed = new Pack(pack.manifest().withContent(mapOf()), Lock.empty());
         // Earlier answers stay; optional entries that are new in this version of the pack are asked about.
         Set<String> known = new TreeSet<>();
@@ -283,10 +285,12 @@ final class PrismInstance {
         if (!fresh) {
             List<String> changes = updates(installed, pack, chosen, known);
             if (!changes.isEmpty()) {
-                switch (askToUpdate.apply(pack.manifest().name(), changes)) {
+                message = instance.message();
+                switch (askToUpdate.ask(pack.manifest().name(), message, changes)) {
                     case UPDATE:
                         break;
                     case PLAY:
+                        message = null;
                         Main.log("playing the installed version; the update is offered again on the next launch");
                         pack = installed;
                         break;
@@ -300,22 +304,23 @@ final class PrismInstance {
         instance.apply(pack, asked);
         // Not when playing the installed version: a zip that counts as installed isn't looked at again.
         if (pack != installed) Pack.saveZip(http, instance.source(), instance.state);
+        instance.seen(message);
         Main.printChanges(clientSide(installed.lock()), clientSide(pack.lock()), pack.manifest().withContent(mapOf()),
                 setOf(), "text");
 
         Lock.Game game = pack.lock().game();
         if (instance.components(game)) {
-            String message = pack.manifest().name() + " was updated to Minecraft " + game.version()
+            String relaunch = pack.manifest().name() + " was updated to Minecraft " + game.version()
                     + (loaderUid(game.loader()) == null ? "" : " (" + game.loader() + " " + game.build() + ")")
                     + ". Press Launch again.";
-            Main.log(message);
+            Main.log(relaunch);
             // Under Prism: guard the change while the player reads the message.
             Thread guard = null;
             if (System.getenv("INST_ID") != null) {
                 guard = new Thread(() -> instance.guardComponents(game));
                 guard.start();
             }
-            if (Dialogs.available()) Dialogs.message(pack.manifest().name(), message);
+            if (Dialogs.available()) Dialogs.message(pack.manifest().name(), relaunch);
             if (guard != null) {
                 try {
                     guard.join();
@@ -365,9 +370,12 @@ final class PrismInstance {
      * Asks the player in a window when Prism runs us; elsewhere (a console, or no display) updates without asking,
      * as running sync yourself means you want the update.
      */
-    static Answer askToUpdate(String pack, List<String> changes) {
-        if (!Dialogs.available()) return Answer.UPDATE;
-        switch (Dialogs.update(pack, changes, "Servers may require the newest version to join.",
+    static Answer askToUpdate(String pack, String message, List<String> changes) {
+        if (!Dialogs.available()) {
+            if (message != null) Main.log("a message from the pack:\n" + message);
+            return Answer.UPDATE;
+        }
+        switch (Dialogs.update(pack, message, changes, "Servers may require the newest version to join.",
                 "Update", "Play current version", "Exit")) {
             case 0:
                 return Answer.UPDATE;
@@ -376,6 +384,27 @@ final class PrismInstance {
             default:
                 return Answer.EXIT;
         }
+    }
+
+    /** Decides what happens when a pack changed; message is what its author says about it, or null. */
+    interface AskToUpdate {
+        Answer ask(String pack, String message, List<String> changes);
+    }
+
+    /** The pack's UPDATE.md, or null if there is none or the player had it with an earlier version. */
+    private String message() {
+        String message = Pack.text(http, source(), Pack.UPDATE);
+        try {
+            Path last = state.resolve(Pack.UPDATE);
+            return message != null && Files.exists(last) && message.equals(Compat.readString(last)) ? null : message;
+        } catch (IOException e) {
+            return message;
+        }
+    }
+
+    /** Remembers that message (null: nothing) came with the version installed now. */
+    private void seen(String message) {
+        if (message != null) write(state.resolve(Pack.UPDATE), message.getBytes(StandardCharsets.UTF_8));
     }
 
     /** Stops this launch with message (also in a window under Prism): returns the exit code that does it. */

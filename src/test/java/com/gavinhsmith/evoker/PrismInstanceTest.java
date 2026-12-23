@@ -460,7 +460,7 @@ class PrismInstanceTest {
         group("modrinth:bsl", "Shaders");
         writePack("My Pack", "both");
         List<String> asked = new java.util.ArrayList<>();
-        String out = Output.out(() -> assertEquals(0, sync(instance("My Pack"), (name, changes) -> {
+        String out = Output.out(() -> assertEquals(0, sync(instance("My Pack"), (name, message, changes) -> {
             asked.addAll(changes);
             return PrismInstance.Answer.UPDATE;
         })));
@@ -602,12 +602,12 @@ class PrismInstanceTest {
         return dir;
     }
 
-    private static PrismInstance.Answer neverAsked(String pack, List<String> changes) {
+    private static PrismInstance.Answer neverAsked(String pack, String message, List<String> changes) {
         throw new AssertionError("asked about an update: " + changes);
     }
 
-    private int sync(Path dir, java.util.function.BiFunction<String, List<String>, PrismInstance.Answer> ask) {
-        return PrismInstance.sync(new Http(), api.base + "/github", dir.toString(), pack -> true, ask);
+    private int sync(Path dir, PrismInstance.AskToUpdate ask) {
+        return PrismInstance.sync(new Http(), api.base + "/github", dir.toString(), (pack, readme) -> true, ask);
     }
 
     @Test
@@ -617,16 +617,52 @@ class PrismInstanceTest {
         List<String> asked = new java.util.ArrayList<>();
 
         String out = Output.out(() -> assertEquals(1, PrismInstance.sync(new Http(), api.base + "/github", dir.toString(),
-                pack -> !asked.add(pack), PrismInstanceTest::neverAsked), "quit: the launch stops"));
+                (pack, readme) -> !asked.add(pack), PrismInstanceTest::neverAsked), "quit: the launch stops"));
 
         assertTrue(out.contains("nothing was installed"), out);
         assertFalse(Files.exists(dir.resolve("minecraft/mods")));
         for (int launch = 0; launch < 2; launch++) {
             Output.out(() -> assertEquals(0, PrismInstance.sync(new Http(), api.base + "/github", dir.toString(),
-                    asked::add, PrismInstanceTest::neverAsked)));
+                    (pack, readme) -> asked.add(pack), PrismInstanceTest::neverAsked)));
         }
         assertEquals(listOf("My Pack", "My Pack"), asked, "again after quitting, not once it is installed");
         assertTrue(Files.exists(dir.resolve("minecraft/mods/modrinth-sodium.jar")));
+    }
+
+    @Test
+    void theFirstLaunchShowsTheReadmeAndAnUpdateItsNewMessageOnce() throws IOException {
+        fabricPack();
+        Compat.writeString(pack().resolve("README.md"), "# Hello\n");
+        Compat.writeString(pack().resolve("UPDATE.md"), "First version");
+        Path dir = exportAndImport(zipPack(), "Imported");
+        List<String> shown = new java.util.ArrayList<>();
+        Output.out(() -> PrismInstance.sync(new Http(), api.base + "/github", dir.toString(),
+                (pack, readme) -> shown.add(readme), PrismInstanceTest::neverAsked));
+        assertEquals(listOf("# Hello"), shown);
+        shown.clear();
+        PrismInstance.Answer[] answer = {PrismInstance.Answer.UPDATE};
+        PrismInstance.AskToUpdate ask = (name, message, changes) -> {
+            shown.add(message);
+            return answer[0];
+        };
+
+        entry("modrinth:one", "mod", "client", null);
+        writePack("My Pack", "both");
+        zipPack();
+        Output.out(() -> sync(dir, ask));
+        assertEquals(java.util.Collections.singletonList(null), shown, "the message from the first install isn't news");
+        shown.clear();
+
+        entry("modrinth:two", "mod", "client", null);
+        writePack("My Pack", "both");
+        Compat.writeString(pack().resolve("UPDATE.md"), "**Two** is new");
+        zipPack();
+        answer[0] = PrismInstance.Answer.PLAY;
+        Output.out(() -> sync(dir, ask));
+        answer[0] = PrismInstance.Answer.UPDATE;
+        Output.out(() -> sync(dir, ask));
+        assertEquals(listOf("**Two** is new", "**Two** is new"), shown, "again after playing the old version");
+        assertEquals(0, sync(dir, PrismInstanceTest::neverAsked));
     }
 
     @Test
@@ -721,7 +757,7 @@ class PrismInstanceTest {
         writePack("My Pack", "both");
         List<List<String>> asked = new java.util.ArrayList<>();
 
-        String out = Output.out(() -> assertEquals(0, sync(dir, (name, changes) -> {
+        String out = Output.out(() -> assertEquals(0, sync(dir, (name, message, changes) -> {
             assertEquals("My Pack", name);
             asked.add(changes);
             return PrismInstance.Answer.PLAY;
@@ -730,10 +766,10 @@ class PrismInstanceTest {
         assertFalse(Files.exists(added), "played the installed version");
         assertTrue(out.contains("offered again on the next launch"), out);
 
-        Output.out(() -> assertEquals(1, sync(dir, (name, changes) -> PrismInstance.Answer.EXIT)));
+        Output.out(() -> assertEquals(1, sync(dir, (name, message, changes) -> PrismInstance.Answer.EXIT)));
         assertFalse(Files.exists(added), "the launch stopped, nothing changed");
 
-        Output.out(() -> assertEquals(0, sync(dir, (name, changes) -> PrismInstance.Answer.UPDATE)));
+        Output.out(() -> assertEquals(0, sync(dir, (name, message, changes) -> PrismInstance.Answer.UPDATE)));
         assertTrue(Files.exists(added));
 
         assertEquals(0, sync(dir, PrismInstanceTest::neverAsked), "nothing new: nothing asked");
@@ -760,7 +796,7 @@ class PrismInstanceTest {
         entry("modrinth:distant-horizons", "mod", "client", "Distant Horizons");
         writePack("My Pack", "both");
         List<String> asked = new java.util.ArrayList<>();
-        Output.out(() -> sync(dir, (name, changes) -> {
+        Output.out(() -> sync(dir, (name, message, changes) -> {
             asked.addAll(changes);
             return PrismInstance.Answer.UPDATE;
         }));
@@ -779,7 +815,7 @@ class PrismInstanceTest {
         List<String> asked = new java.util.ArrayList<>();
 
         for (PrismInstance.Answer answer : listOf(PrismInstance.Answer.PLAY, PrismInstance.Answer.UPDATE)) {
-            Output.out(() -> assertEquals(0, sync(instance("My Pack"), (name, changes) -> {
+            Output.out(() -> assertEquals(0, sync(instance("My Pack"), (name, message, changes) -> {
                 asked.addAll(changes);
                 return answer;
             })));
@@ -796,7 +832,7 @@ class PrismInstanceTest {
         new Lock(new Lock.Game("1.21.5", "fabric", "0.20.0"), null, content).write(pack());
         List<String> asked = new java.util.ArrayList<>();
 
-        Output.out(() -> assertEquals(1, sync(instance("My Pack"), (name, changes) -> {
+        Output.out(() -> assertEquals(1, sync(instance("My Pack"), (name, message, changes) -> {
             asked.addAll(changes);
             return PrismInstance.Answer.UPDATE;
         })));

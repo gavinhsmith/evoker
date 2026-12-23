@@ -496,15 +496,17 @@ public final class Main {
     }
 
     /**
-     * zip [file.zip]: the pack as a zip to install from disk or a zip URL: evoker.json, evoker.lock, the icon and the
-     * override files (recorded in evoker.lock first, if they changed). The same pack always makes the same bytes.
+     * zip [file.zip]: the pack as a zip to install from disk or a zip URL: evoker.json, evoker.lock, the icon, README.md,
+     * UPDATE.md and the override files (recorded in evoker.lock first, if they changed). The same pack always makes the same bytes.
      */
     void zip(String file) {
         Manifest manifest = Manifest.read(dir);
         Lock lock = lockForExport();
         Path zip = output(file, manifest, ".zip");
         TreeMap<String, byte[]> entries = new TreeMap<>();
-        for (String name : listOf(Manifest.FILE, Lock.FILE, "icon.png", "icon.jpg")) {
+        List<String> names = new ArrayList<>(listOf(Manifest.FILE, Lock.FILE));
+        names.addAll(Pack.EXTRAS);
+        for (String name : names) {
             if (Files.exists(dir.resolve(name))) entries.put(name, read(dir.resolve(name)));
         }
         lock.overrideFiles().keySet().forEach(path -> entries.put(path, read(Overrides.inside(dir, path))));
