@@ -10,6 +10,8 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /** Modrinth (https://docs.modrinth.com/api/): mods, plugins, data packs, resource packs and shaders. */
@@ -17,18 +19,86 @@ final class Modrinth implements Source {
     private final Http http;
     private final String api;
 
+    /** Looked up in this run: projects by id and slug, versions by id. */
+    private final Map<String, JsonNode> projects = new HashMap<>();
+    private final Map<String, JsonNode> versions = new HashMap<>();
+
     Modrinth(Http http, String base) {
         this.http = http;
         this.api = base + "/v2";
     }
 
+    /** Modrinth takes a few hundred ids at once; this many keep the URL below 8 KB. */
+    private static final int BATCH = 100;
+
+    /** Fetches the projects, and the versions known by id, in batches. A batch that fails leaves it to resolve. */
+    @Override
+    public void prepare(List<Lookup> lookups, Manifest.Game game) {
+        Set<String> projectIds = new TreeSet<>(), versionIds = new TreeSet<>();
+        for (Lookup l : lookups) {
+            projectIds.add(l.ref());
+            if (l.exactVersionId() != null) versionIds.add(l.exactVersionId());
+            else if (l.wanted().pinned() && l.locked() != null) versionIds.add(l.locked().versionId());
+        }
+        try {
+            fetchProjects(projectIds);
+            fetchVersions(versionIds);
+        } catch (RateLimitedException e) {
+            throw e;
+        } catch (EvokerException e) {
+            // resolve asks for each one, and knows what to do about those that fail
+        }
+    }
+
+    private void fetchProjects(Collection<String> refs) {
+        batches("/projects?ids=", refs, projects).forEach(p -> {
+            projects.put(p.path("id").asText(""), p);
+            projects.put(p.path("slug").asText(""), p);
+        });
+    }
+
+    private void fetchVersions(Collection<String> ids) {
+        batches("/versions?ids=", ids, versions).forEach(this::remember);
+    }
+
+    private void remember(JsonNode version) {
+        versions.put(version.path("id").asText(""), version);
+    }
+
+    /** What path answers for the ids that aren't known yet. */
+    private List<JsonNode> batches(String path, Collection<String> ids, Map<String, JsonNode> known) {
+        List<String> missing = ids.stream().filter(id -> !known.containsKey(id)).distinct().sorted().collect(Collectors.toList());
+        List<JsonNode> found = new ArrayList<>();
+        for (int i = 0; i < missing.size(); i += BATCH) {
+            String batch = missing.subList(i, Math.min(i + BATCH, missing.size())).stream().map(id -> "\"" + id + "\"")
+                    .collect(Collectors.joining(",", "[", "]"));
+            http.json(api + path + Http.enc(batch)).forEach(found::add);
+        }
+        return found;
+    }
+
+    /** A project by id or slug, or null. */
+    private JsonNode project(String ref) {
+        JsonNode project = projects.get(ref);
+        return project != null ? project : http.jsonOrNull(api + "/project/" + Http.enc(ref));
+    }
+
+    private JsonNode version(String id) {
+        JsonNode version = versions.get(id);
+        if (version == null) {
+            version = http.json(api + "/version/" + Http.enc(id));
+            versions.put(id, version);
+        }
+        return version;
+    }
+
     @Override
     public Resolution resolve(String ref, Manifest.Content wanted, String exactVersionId, Manifest.Game game) {
-        JsonNode project = http.jsonOrNull(api + "/project/" + Http.enc(ref));
+        JsonNode project = project(ref);
         if (project == null) throw new EvokerException("no Modrinth project \"" + ref + "\"");
         String slug = project.path("slug").asText("");
         JsonNode chosen = exactVersionId != null
-                ? http.json(api + "/version/" + Http.enc(exactVersionId))
+                ? version(exactVersionId)
                 : choose(slug, project.path("id").asText(""), wanted, game);
 
         String type = type(chosen, game.loader(), wanted.type());
@@ -49,7 +119,7 @@ final class Modrinth implements Source {
             String versionId = d.path("version_id").asText(null);
             if (!kind.equals("required") && !kind.equals("incompatible")) continue; // optional, embedded
             if (projectId == null && versionId != null) {
-                projectId = http.json(api + "/version/" + Http.enc(versionId)).path("project_id").asText("");
+                projectId = version(versionId).path("project_id").asText("");
             }
             if (projectId == null) {
                 if (kind.equals("required")) {
@@ -90,17 +160,19 @@ final class Modrinth implements Source {
         Map<String, JsonNode> found = new HashMap<>();
         if (sha512.isEmpty()) return found;
         http.postJson(api + "/version_files", mapOf("hashes", sha512, "algorithm", "sha512"))
-                .properties().forEach(e -> found.put(e.getKey(), e.getValue()));
+                .properties().forEach(e -> {
+                    found.put(e.getKey(), e.getValue());
+                    remember(e.getValue());
+                });
         return found;
     }
 
     /** Project slugs by project id. */
     Map<String, String> slugs(Collection<String> projectIds) {
         Map<String, String> slugs = new HashMap<>();
-        if (projectIds.isEmpty()) return slugs;
-        String ids = projectIds.stream().sorted().map(id -> "\"" + id + "\"").collect(Collectors.joining(",", "[", "]"));
-        for (JsonNode p : http.json(api + "/projects?ids=" + Http.enc(ids))) {
-            slugs.put(p.path("id").asText(""), p.path("slug").asText(""));
+        fetchProjects(projectIds);
+        for (String id : projectIds) {
+            if (projects.containsKey(id)) slugs.put(id, projects.get(id).path("slug").asText(""));
         }
         return slugs;
     }
@@ -136,6 +208,9 @@ final class Modrinth implements Source {
     /** Pinned: that version (warning if not marked compatible). latest: newest compatible, preferring releases. */
     private JsonNode choose(String slug, String projectId, Manifest.Content wanted, Manifest.Game game) {
         String version = wanted.version();
+        // A pinned version seen already (the pack's lock or an imported file has it) saves asking for the project's list.
+        JsonNode known = wanted.pinned() ? known(projectId, wanted, game) : null;
+        if (known != null && lists(known, game.version())) return known;
         String versions = api + "/project/" + projectId + "/version";
         List<JsonNode> compatible = byPreference(
                 http.json(versions + "?game_versions=" + Http.enc("[\"" + game.version() + "\"]")), game.loader(),
@@ -151,7 +226,7 @@ final class Modrinth implements Source {
         for (JsonNode v : compatible) {
             if (matches(v, version)) return v;
         }
-        for (JsonNode v : http.json(versions)) {
+        for (JsonNode v : known != null ? listOf(known) : http.json(versions)) {
             if (matches(v, version) && type(v, game.loader(), wanted.type()) != null) {
                 Main.warn("modrinth:" + slug + " " + version + " is not marked compatible with "
                         + game.loader() + " " + game.version());
@@ -159,6 +234,21 @@ final class Modrinth implements Source {
             }
         }
         throw new EvokerException("modrinth:" + slug + " has no version " + version + " for " + game.loader());
+    }
+
+    /** The pinned version among those looked up by id or hash, if it runs on this loader; preferably for this game version. */
+    private JsonNode known(String projectId, Manifest.Content wanted, Manifest.Game game) {
+        JsonNode known = null;
+        for (JsonNode v : versions.values()) {
+            if (!v.path("project_id").asText("").equals(projectId) || !matches(v, wanted.version())
+                    || type(v, game.loader(), wanted.type()) == null) continue;
+            if (known == null || lists(v, game.version())) known = v;
+        }
+        return known;
+    }
+
+    private static boolean lists(JsonNode version, String gameVersion) {
+        return version.path("game_versions").valueStream().anyMatch(g -> g.asText("").equals(gameVersion));
     }
 
     private static boolean matches(JsonNode v, String version) {

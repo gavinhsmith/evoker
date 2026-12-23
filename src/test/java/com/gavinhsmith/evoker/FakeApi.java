@@ -6,10 +6,15 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** An in-process HTTP server standing in for every upstream API. Unknown paths return 404. */
 final class FakeApi implements AutoCloseable {
@@ -36,6 +41,7 @@ final class FakeApi implements AutoCloseable {
                 return;
             }
             byte[] body = routes.get(exchange.getRequestURI().toString());
+            if (body == null) body = modrinthBatch(exchange.getRequestURI());
             String etag = body == null ? null : "\"" + FakeServer.hash("SHA-256", body) + "\"";
             if (body == null) {
                 exchange.sendResponseHeaders(404, -1);
@@ -50,6 +56,19 @@ final class FakeApi implements AutoCloseable {
         });
         server.start();
         base = "http://127.0.0.1:" + server.getAddress().getPort();
+    }
+
+    /** Modrinth's /projects and /versions: whichever of the ids have a route of their own; null for other paths. */
+    private byte[] modrinthBatch(URI uri) {
+        Matcher path = Pattern.compile("/modrinth/v2/(project|version)s").matcher(uri.getPath());
+        if (!path.matches()) return null;
+        List<String> found = new ArrayList<>();
+        Matcher id = Pattern.compile("\"([^\"]+)\"").matcher(uri.getQuery());
+        while (id.find()) {
+            byte[] one = routes.get("/modrinth/v2/" + path.group(1) + "/" + id.group(1));
+            if (one != null) found.add(new String(one, StandardCharsets.UTF_8));
+        }
+        return ("[" + String.join(",", found) + "]").getBytes(StandardCharsets.UTF_8);
     }
 
     Apis apis() {
