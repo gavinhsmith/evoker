@@ -32,7 +32,8 @@ Running a modded server usually means hunting down jars, matching versions by ha
 - **Reproducible.** `evoker.lock` pins every file to an exact version and hash, like `package-lock.json` or `Cargo.lock`. Every server and every player ends up with the same files.
 - **Updates reach everyone.** Push a change to the pack's repo: servers pick it up on their next `evoker server start`, and players are offered it on their next launch, because evoker runs before Prism starts the game. A new game version stops that launch once, with a message, and the next one plays.
 - **Dependencies handled.** Required dependencies are resolved recursively and dropped again when nothing needs them.
-- **Optional content.** Mark something optional and players choose whether they want it.
+- **Messages to players.** A `README.md` before the first install, an `UPDATE.md` with an update.
+- **Optional content.** Mark something optional and players choose whether they want it. Group several into one choice, like "Shaders".
 - **Configs that stay yours.** Packs can ship config files. Once a server owner or player changes one, evoker never overwrites it.
 - **Safe upgrades.** `evoker upgrade 1.21.5 --dry-run` shows what a new game version would change. Anything without a compatible release keeps its current version instead of breaking the pack.
 - **Bring your modpack, or take it with you.** `evoker import` turns a Modrinth `.mrpack`, a packwiz pack or a Prism Launcher instance into an evoker pack, configs included; `evoker export` writes one back.
@@ -69,7 +70,7 @@ This installs the latest release and an `evoker` command. You can also download 
 evoker create "My Pack" fabric 1.21.4 --git
 evoker add lithium                       # server-side
 evoker add sodium                        # client-side: evoker works the sides out
-evoker add distant-horizons --optional   # players choose
+evoker add distanthorizons --optional   # players choose
 evoker list
 ```
 
@@ -79,7 +80,7 @@ Commit `evoker.json` and `evoker.lock` (and an `icon.png`, and any configs in `o
 
 ```sh
 evoker server install https://raw.githubusercontent.com/you/my-pack/main/
-evoker config jvmArgs '["-Xmx4G"]'
+evoker config memory 4G
 evoker server start
 ```
 
@@ -100,7 +101,7 @@ evoker export prism https://raw.githubusercontent.com/you/my-pack/main/
 | Pack (in the pack folder) | |
 |---|---|
 | `evoker create <name> <loader> [version] [--side client\|server\|both]` | Start a pack |
-| `evoker add <source:name>[@version]... [--optional] [--force]` | Add content (one or more) with its dependencies (`--force`: even if some can't be resolved) |
+| `evoker add <source:name>[@version]... [--optional] [--group <name>] [--force]` | Add content (one or more) with its dependencies (`--force`: even if some can't be resolved) |
 | `evoker add url:<name> <url> --type <type>` | Add a file from a URL |
 | `evoker remove <name>` | Remove it and whatever only it needed |
 | `evoker list [--type <type>] [--output=json]` | Show versions, pins, sides and dependencies |

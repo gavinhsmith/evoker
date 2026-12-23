@@ -135,11 +135,11 @@ final class Http {
 
     /** Downloads url into a temp file in dir, hashing it with SHA-256, SHA-1 and algo (if not null). */
     Fetched download(String url, Path dir, String algo) {
-        return download(url, dir, algo, null);
+        return download(url, dir, algo, null, Progress.NONE);
     }
 
     /** download, but with an etag, null when the server answers that url hasn't changed since (HTTP 304). */
-    Fetched download(String url, Path dir, String algo, String etag) {
+    Fetched download(String url, Path dir, String algo, String etag, Progress progress) {
         HttpURLConnection response = send(url, etag, null);
         if (status(response) == 304) {
             response.disconnect();
@@ -158,6 +158,7 @@ final class Http {
                 for (int n; (n = in.read(buf)) > 0; ) {
                     out.write(buf, 0, n);
                     total += n;
+                    progress.bytes(total, response.getContentLengthLong());
                     sha256.update(buf, 0, n);
                     sha1.update(buf, 0, n);
                     if (other != null) other.update(buf, 0, n);

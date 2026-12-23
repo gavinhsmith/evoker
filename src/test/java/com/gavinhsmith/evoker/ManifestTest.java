@@ -13,6 +13,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class ManifestTest {
+    @Test
+    void excludeIsAListOfEntries() {
+        assertEquals(java.util.Collections.singletonList("modrinth:lib"), new Manifest.Content("latest", null, null, null, null,
+                null, null, java.util.Arrays.asList("lib", "modrinth:lib")).exclude());
+        for (String bad : java.util.Arrays.asList("\"lib\"", "[\"\"]")) {
+            EvokerException e = org.junit.jupiter.api.Assertions.assertThrows(EvokerException.class, () -> Manifest.of(
+                    Json.MAPPER.readTree("{\"format\": " + DataFixer.FORMAT + ", \"name\": \"x\", \"side\": \"both\", \"game\":"
+                            + " {\"version\": \"1.21.4\", \"loader\": \"fabric\"}, \"content\": {\"a\": {\"version\": \"latest\","
+                            + " \"exclude\": " + bad + "}}}"), "evoker.json"));
+            assertTrue(e.getMessage().contains("must be a list"), e.getMessage());
+        }
+    }
+
     @TempDir
     Path dir;
 
@@ -49,6 +62,8 @@ class ManifestTest {
         content.put("modrinth:sodium", Manifest.Content.of("latest"));
         content.put("modrinth:iris", new Manifest.Content("1.8.0", "client", true, null, null));
         content.put("url:x", new Manifest.Content(null, "server", false, "datapack", "https://example.com/x.zip"));
+        content.put("modrinth:grouped", new Manifest.Content("latest", null, null, null, null, null, " Extra Visuals ", null));
+        content.put("modrinth:excluding", new Manifest.Content("latest", null, null, null, null, null, null, listOf("lib", "modrinth:lib")));
         content.put("hangar:forced", new Manifest.Content("latest", null, null, null, null, true));
         Manifest m = new Manifest("Pack", "server", new Manifest.Game("1.21.4", "paper", null), content);
         m.write(dir);

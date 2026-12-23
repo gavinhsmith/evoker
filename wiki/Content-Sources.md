@@ -50,6 +50,19 @@ Data packs have no client side: Minecraft loads them per world, and client world
 
 An optional entry that isn't chosen brings none of its dependencies.
 
+### Groups
+
+Optional entries with the same `"group"` are one choice for players: all of them or none.
+
+```sh
+evoker add iris complementary-reimagined bsl-shaders --group "Shaders"
+```
+
+- `--group` makes the entries optional. The group's name is what players see, with the titles of what is in it. Names must match exactly: `Shaders` and `shaders` are two groups.
+- To group entries the pack already has, give them the same `"group"` in [`evoker.json`](evoker-json#content), then run `evoker update`.
+- An entry added to a group later follows the answer the player gave for the group, without asking again. Players are asked again when a group is made of entries they had answered differently.
+- Only what runs on the client is part of the choice; servers install all of it.
+
 ## Modrinth
 
 Mods, plugins, data packs, resource packs and shaders from [modrinth.com](https://modrinth.com). No account or API key needed.
@@ -88,6 +101,21 @@ Required dependencies are resolved automatically and recursively. They go into `
 - A dependency hosted outside Modrinth can't be added automatically; evoker warns so you can add it yourself.
 - A required dependency that can't be resolved (gone from Modrinth, or no version for the pack's game and loader) fails the `add`. `add --force` adds the entry anyway and leaves that dependency out: with a warning when you add it, quietly on later updates and other changes. Use it when you know the mod works without it, or add the dependency yourself (e.g. as a `url:` entry).
 - `remove` deletes an entry and every dependency nothing else needs anymore.
+
+### Leaving out a dependency
+
+An entry's `"exclude"` lists dependencies that aren't installed for it: ones it works without, or that something else in the pack provides. For example, SpellTrigger requires an unofficial port of TaCZ, and the pack has the official one:
+
+```sh
+evoker add timeless-and-classics-zero
+evoker add spelltrigger --exclude tacz-1.21.1     # several: --exclude a,b
+```
+
+- For an entry the pack already has, write it in [`evoker.json`](evoker-json#content) and run `evoker update`. Do the same after removing an exclusion.
+- It covers what the entry itself requires. For a dependency of a dependency, add the one in between to the pack, with its own `exclude`.
+- Another entry that requires it still brings it in: exclude it there too.
+- To find such clashes, evoker warns when two jars in `mods/` declare the same mod id. It looks when a server or client installs or syncs the pack, as pack commands don't download mods.
+- evoker doesn't check that the entry works without it. It warns about an exclusion the entry doesn't need (anymore).
 
 ## Resource packs
 
@@ -190,7 +218,7 @@ evoker export packwiz ../my-pack-pw   # somewhere else
 
 - Only `vanilla`, `fabric`, `quilt` and `neoforge` packs: the formats can't describe a plugin server.
 - Mods, resource packs and shaders are exported with their locked versions, named as evoker installs them (`mods/modrinth-<projectId>.jar`). Plugins and data packs are left out, with a warning.
-- **mrpack:** each entry's `env` comes from its sides: `required` where it runs, `unsupported` where it doesn't, and `optional` on the client for optional entries. The format needs each file's sha1, sha512 and size, so every file is downloaded once and checked against its locked hash; a file that changed upstream fails the export. The override folders go in as they are.
-- **packwiz:** a `.pw.toml` per entry with its side, locked hash, `[option]` for optional entries and `[update.modrinth]` for Modrinth ones; nothing is downloaded. `overrides/` become plain files. packwiz's plain files have no side, so `client-overrides/` and `server-overrides/` are left out, with a warning.
+- **mrpack:** each entry's `env` comes from its sides: `required` where it runs, `unsupported` where it doesn't, and `optional` on the client for optional entries (without their groups, which the format doesn't have). The format needs each file's sha1, sha512 and size, so every file is downloaded once and checked against its locked hash; a file that changed upstream fails the export. The override folders go in as they are.
+- **packwiz:** a `.pw.toml` per entry with its side, locked hash, `[option]` for optional entries (without their groups) and `[update.modrinth]` for Modrinth ones; nothing is downloaded. `overrides/` become plain files. packwiz's plain files have no side, so `client-overrides/` and `server-overrides/` are left out, with a warning.
 - The version (`versionId`, packwiz `version`) is the start of `evoker.lock`'s sha256, so it changes exactly when the pack does.
 - Exporting packwiz into a folder that holds an earlier export replaces it (other files there, like `.git` or a README, stay). Any other non-empty folder is refused.

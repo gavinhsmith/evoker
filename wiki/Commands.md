@@ -11,13 +11,16 @@ Pack commands only change `evoker.json` and `evoker.lock`. They resolve versions
 | Command | What it does |
 |---|---|
 | `create <name> <loader> [game_version] [--side client\|server\|both] [--git]` | Writes a new `evoker.json` and `evoker.lock` (with the game's exact loader build) in the current folder. Refuses if one exists. `game_version` defaults to the newest release. `--side` defaults to `server` for `paper`, `purpur` and `spigot`, and `both` otherwise. `--git` also runs `git init`. |
-| `add <source:name>[@version]... [--type <type>] [--side <side>] [--optional] [--force]` | Adds content: `latest` unless a version is given, which pins it. Several at once (`add sodium lithium@0.14.3`) are looked up together, which takes fewer requests than one by one; the options go for all of them, and if one can't be added, none is. `sodium` means `modrinth:sodium`. `--type` only when the project is published as more than one type; `--side` only to override the [inferred side](Content-Sources#sides). `--optional` lets players choose. `--force` adds it even when some of its dependencies can't be resolved: those are left out, with a warning while you add it, and quietly on every later command (it's saved as [`force`](evoker-json#content)). Adding an existing entry replaces its settings, `--force` included. |
-| `add url:<name> <url> --type <type> [--side <side>] [--optional]` | Adds a file from a URL as `url:<name>` (the name: letters, digits, `.`, `_`, `-`). `--type` is required. `--side` is required unless the type implies it (`plugin`, `datapack`: server; `shaderpack`: client). See [Content Sources](Content-Sources#url). |
+| `add <source:name>[@version]... [--type <type>] [--side <side>] [--optional] [--group <name>] [--force] [--exclude <dependency>,...]` | Adds content: `latest` unless a version is given, which pins it. `--group "Shaders"` makes it optional, as part of a [group](Content-Sources#groups) players choose as one. `--exclude` [leaves out](Content-Sources#leaving-out-a-dependency) dependencies the entry says it needs. Several at once (`add sodium lithium@0.14.3`) are looked up together, which takes fewer requests than one by one; the options go for all of them, and if one can't be added, none is. `sodium` means `modrinth:sodium`. `--type` only when the project is published as more than one type; `--side` only to override the [inferred side](Content-Sources#sides). `--optional` lets players choose. `--force` adds it even when some of its dependencies can't be resolved: those are left out, with a warning while you add it, and quietly on every later command (it's saved as [`force`](evoker-json#content)). Adding an existing entry replaces its settings, `--force` included. |
+| `add url:<name> <url> --type <type> [--side <side>] [--optional] [--group <name>]` | Adds a file from a URL as `url:<name>` (the name: letters, digits, `.`, `_`, `-`). `--type` is required. `--side` is required unless the type implies it (`plugin`, `datapack`: server; `shaderpack`: client). See [Content Sources](Content-Sources#url). |
+| `jvm [client\|server]` | Shows the memory and Java flags the pack suggests. See [`jvm`](evoker-json#jvm). |
+| `jvm <client\|server> memory <size>` | Suggests how much memory to give the game, e.g. `evoker jvm server memory 6G`. `default` removes the suggestion. |
+| `jvm <client\|server> args <flag>...` | Suggests these Java flags, replacing the ones before, e.g. `evoker jvm server args -XX:+UseZGC`. `default` removes them. |
 | `remove <name>` | Removes the entry, and every dependency nothing else needs anymore. |
 | `list [--type <type>] [--output=text\|json]` | Lists the game, loader and content (or one type of content): locked version, `latest` / `pinned`, side, `optional`, and what each dependency is required by. See [list --output=json](#list---outputjson). |
 | `update [name] [--dry-run]` | Moves `latest` entries (and the build, if `latest`) to their newest versions for the current game version. Pinned entries stay. With a name, updates only that entry, moving its pin if it has one. Re-downloads `url` entries to accept changed files. `--dry-run` prints what would change (`name: old -> new`), changing nothing. |
 | `upgrade [game_version] [--dry-run]` | Moves the pack to `game_version` (default: the newest release) and everything to its newest version for it. If there are pinned entries, asks whether to upgrade them too (`--pinned` / `--keep-pinned` answer without asking). `--dry-run` prints what would change, changing nothing: pinned entries are included as if upgraded, and marked; with `--keep-pinned` they show as `kept`. |
-| `zip [file.zip]` | Zips the pack (default: `<pack name>.zip` here) to install from disk or publish as a [zip URL](#pack-urls): `evoker.json`, `evoker.lock`, the icon and the [override](Overrides) files, nothing else. First records any changed override files in `evoker.lock`. The same pack always makes the same zip, so zipping an unchanged pack again doesn't make clients and servers update. |
+| `zip [file.zip]` | Zips the pack (default: `<pack name>.zip` here) to install from disk or publish as a [zip URL](#pack-urls): `evoker.json`, `evoker.lock`, the icon, `README.md`, `UPDATE.md` and the [override](Overrides) files, nothing else. First records any changed override files in `evoker.lock`. The same pack always makes the same zip, so zipping an unchanged pack again doesn't make clients and servers update. |
 | `migrate` | Rewrites `evoker.json` and `evoker.lock` from an older evoker's format in the current one. Servers and players then need this evoker or newer to read the published pack. See [Formats](Formats). |
 | `serve [--port <port>]` | Hosts the pack over plain HTTP until Ctrl+C (default port `8080`), so `http://<this computer>:<port>/` is a [pack URL](#pack-urls). It also serves `/prism.zip`, the pack as a Prism instance like `export prism` makes, fetching the pack from the address it was downloaded from. See [Hosting a pack](Getting-Started#hosting-it-yourself). |
 | `export mrpack [file.mrpack]` / `export packwiz [folder]` | Writes the pack as a Modrinth modpack (default: `<pack name>.mrpack`) or a packwiz pack (default: `packwiz/`), for other launchers and tools. See [Exporting](Content-Sources#exporting). |
@@ -41,7 +44,7 @@ When Modrinth, Hangar or a loader's API answers that there were too many request
 | `server install <pack> [--accept-eula]` | Installs the pack as a server in the **current folder**: the server jar, every server-side entry, and the [`.evoker` folder](Servers#evoker-folder). Asks you to accept the Minecraft EULA unless `--accept-eula` is given. |
 | `server sync [--dry-run]` | Fetches the pack again from where it was installed from, and applies the changes. `--dry-run` prints what would change, changing nothing. |
 | `server start` | Runs `server sync` (unless `syncOnStart` is off), then runs the server as a child process. The console is passed through; evoker exits with the server's exit code. |
-| `server command` | Prints the command `server start` runs, on one line (arguments containing spaces are double-quoted). Offline. |
+| `server command` | Prints the command `server start` runs, on one line (quoted for a shell where needed). Offline. |
 
 See [Servers](Servers).
 
@@ -49,9 +52,9 @@ See [Servers](Servers).
 
 | Command | What it does |
 |---|---|
-| `install <pack>` | Installs the pack as a new Prism Launcher instance: client-side entries, asks about optional ones, and sets up updating before every launch. `client install <pack>` is the same. |
+| `install <pack>` | Creates a Prism Launcher instance for the pack, which updates before every launch. Its [first launch](Clients#the-first-launch) asks about optional entries and downloads the content. `client install <pack>` is the same. |
 | `client sync <pack>` | Checks for a newer version of the pack and installs it. This is what Prism runs before every launch; there, it asks first (see [Updates on launch](Clients#updates-on-launch)). |
-| `client options <pack>` | Asks about the optional entries again and installs or removes them to match. |
+| `client options <pack>` | Asks about the optional entries and groups again and installs or removes them to match. |
 
 `<pack>` is the pack's name or its instance folder. See [Clients](Clients).
 
@@ -66,7 +69,7 @@ See [Servers](Servers).
 
 ## Pack URLs
 
-A pack URL is the folder that holds `evoker.json`, e.g. `https://raw.githubusercontent.com/me/pack/main/`. A URL ending in `/evoker.json` works too. evoker fetches `evoker.json`, `evoker.lock` and, if present, `icon.png` or `icon.jpg` from it. A pack without `evoker.lock` can't be installed.
+A pack URL is the folder that holds `evoker.json`, e.g. `https://raw.githubusercontent.com/me/pack/main/`. A URL ending in `/evoker.json` works too. evoker fetches `evoker.json`, `evoker.lock` and, if present, `icon.png` or `icon.jpg` from it; Prism instances also `README.md` and `UPDATE.md`. A pack without `evoker.lock` can't be installed.
 
 A URL (or path) ending in `.zip` is the pack folder zipped, e.g. `https://example.com/pack-live.zip` or a GitHub source zip (`https://github.com/me/pack/archive/refs/heads/main.zip`). `evoker.json` sits at the zip's root or in its one top folder. Every update checks whether the zip changed since the last install or update. For a URL, evoker sends the zip's saved ETag, and if the server answers that it hasn't changed, nothing is downloaded. Otherwise evoker hashes the zip and compares it with the saved hash. Unchanged: the installed pack is used and the zip isn't unpacked. A new hash: the zip is unpacked and installed as a pack folder would be.
 
@@ -82,7 +85,7 @@ Only the JSON goes to stdout. Content is a flat list sorted by `key`; every fiel
   "game": { "version": "1.21.4", "loader": "fabric", "build": "0.16.10", "pinned": false },
   "content": [
     { "key": "modrinth:fabric-api", "type": "mod", "projectId": "P7dR8mSH", "version": "0.110.0",
-      "pinned": null, "sides": ["client", "server"], "optional": false, "requiredBy": ["modrinth:sodium"] }
+      "pinned": null, "sides": ["client", "server"], "optional": false, "group": null, "requiredBy": ["modrinth:sodium"] }
   ]
 }
 ```
@@ -91,7 +94,7 @@ Only the JSON goes to stdout. Content is a flat list sorted by `key`; every fiel
 |---|---|
 | `format` | Version of this output. Changes only when fields are removed or change meaning. |
 | `game.pinned` | `build` in `evoker.json` is something other than `latest`. |
-| `key`, `type`, `projectId`, `version`, `sides`, `optional` | As in [evoker.lock](evoker-lock). URL entries have no `version`. |
+| `key`, `type`, `projectId`, `version`, `sides`, `optional`, `group` | As in [evoker.lock](evoker-lock). URL entries have no `version`. |
 | `pinned` | `true` / `false` for entries in `evoker.json`; `null` for dependencies and URL entries. |
 | `requiredBy` | Keys of the entries that need this one. Empty for entries only you asked for. |
 

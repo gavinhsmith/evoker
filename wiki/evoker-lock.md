@@ -22,7 +22,7 @@ Authoring commands (`add`, `update`, `upgrade`, ...) resolve and write the lock 
       "url": "https://cdn.modrinth.com/…",
       "hash": "sha512:…"
     },
-    "modrinth:distant-horizons": {
+    "modrinth:distanthorizons": {
       "type": "mod",
       "sides": ["client"],
       "optional": true,
@@ -47,7 +47,7 @@ The resolved game version, loader and exact build. Clients set these in the Pris
 
 ## `server`
 
-Present when the pack's `side` includes `server`: where the server jar or installer comes from, and its upstream hash. Some upstreams publish no checksum (Fabric, Quilt, NeoForge, Spigot's BuildTools); then `hash` is `null` and each server pins the file it first downloads in its own state (see [Servers](Servers#evoker-folder)).
+Present when the pack's `side` includes `server`: where the server jar or installer comes from, and its upstream hash. Some upstreams publish no checksum (Fabric, Quilt, NeoForge); then `hash` is `null` and each server pins the file it first downloads in its own state (see [Servers](Servers#evoker-folder)).
 
 ## Content entries
 
@@ -56,6 +56,7 @@ Present when the pack's `side` includes `server`: where the server jar or instal
 | `type` | `mod`, `plugin`, `datapack`, `resourcepack` or `shaderpack`; decides where the file goes |
 | `sides` | Where it is installed: `client`, `server` or both |
 | `optional` | Players choose whether to install it (clients only; servers always install it) |
+| `group` | Optional entries only: entries with the same one are chosen together |
 | `title`, `description` | Optional entries only: shown when players are asked |
 | `projectId` | Stable upstream id; installed files are named `<source>-<projectId>.<ext>` |
 | `versionId`, `version` | Exact upstream version (id and readable number) |

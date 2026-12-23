@@ -96,12 +96,13 @@ class PackTest {
         Files.write(dir.resolve("icon.png"), new byte[] {1});
         Files.createDirectories(dir.resolve(".git/objects"));
         Compat.writeString(dir.resolve(".git/HEAD"), "ref");
+        Compat.writeString(dir.resolve("notes.txt"), "notes");
         Compat.writeString(dir.resolve("README.md"), "readme");
 
         String out = Output.out(() -> assertEquals(0, run("zip")));
 
         Path zip = dir.resolve("My Pack.zip");
-        List<String> pack = listOf("evoker.json", "evoker.lock", "icon.png", "overrides/config/a.toml");
+        List<String> pack = listOf("README.md", "evoker.json", "evoker.lock", "icon.png", "overrides/config/a.toml");
         assertEquals(pack, entries(zip));
         assertTrue(out.contains("recorded the changed override files"), out);
         assertTrue(Lock.read(dir).overrideFiles().containsKey("overrides/config/a.toml"), "edited without an update");
@@ -337,6 +338,34 @@ class PackTest {
         assertEquals(new Manifest.Content("latest", null, true, null, null), content.get("modrinth:alpha"));
         assertEquals(new Manifest.Content("1.0", null, true, null, null), content.get("modrinth:beta"));
         assertEquals(listOf("modrinth:alpha"), Lock.read(dir).content().get("modrinth:beta").requiredBy());
+    }
+
+    @Test
+    void aGroupIsLockedListedAndChangedOffline() throws IOException {
+        fabricPack("both");
+        String err = Output.err(() -> assertEquals(1, run("add", "beta", "--group", " ")));
+        assertTrue(err.contains("a group needs a name"), err);
+
+        assertEquals(0, run("add", "beta@1.0", "--group", "Extra Stuff"));
+
+        Lock.Entry beta = Lock.read(dir).content().get("modrinth:beta");
+        assertEquals("Extra Stuff", beta.group());
+        assertEquals(Boolean.TRUE, beta.optional(), "a group is optional");
+        assertTrue(Output.out(() -> run("list")).contains("optional (Extra Stuff)"));
+        assertTrue(Output.out(() -> run("list", "--output=json")).contains("\"group\": \"Extra Stuff\""));
+
+        Path file = dir.resolve(Manifest.FILE);
+        Compat.writeString(file, Compat.readString(file).replace("Extra Stuff", "Renamed"));
+        assertEquals(0, run("update"));
+        assertEquals("Renamed", Lock.read(dir).content().get("modrinth:beta").group());
+    }
+
+    @Test
+    void anExcludedDependencyIsNamedByItsSlug() {
+        fabricPack("both");
+        Output.err(() -> assertEquals(0, run("add", "alpha", "--exclude", "beta, nothing")));
+        assertEquals(setOf("modrinth:alpha"), Lock.read(dir).content().keySet(), "alpha depends on BBBB, which is beta");
+        assertEquals(listOf("modrinth:beta", "modrinth:nothing"), Manifest.read(dir).content().get("modrinth:alpha").exclude());
     }
 
     @Test

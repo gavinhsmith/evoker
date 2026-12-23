@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.beans.ConstructorProperties;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -17,7 +18,7 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-/** A published pack, as servers and clients fetch it: evoker.json, evoker.lock and maybe an icon. */
+/** A published pack, as servers and clients fetch it: evoker.json, evoker.lock, and maybe an icon and messages. */
 final class Pack extends Value {
     private final Manifest manifest;
     private final Lock lock;
@@ -89,7 +90,7 @@ final class Pack extends Value {
             Zip zip = http.zips.get(toString());
             if (zip != null) return zip;
             if (url != null) {
-                Http.Fetched f = http.download(url, tempDir(), null, etag);
+                Http.Fetched f = http.download(url, tempDir(), null, etag, Progress.NONE);
                 if (f == null) return null;
                 zip = new Zip(f.file(), Http.hash("SHA-256", f.sha256()), f.etag());
             } else {
@@ -255,21 +256,40 @@ final class Pack extends Value {
         return new Pack(Manifest.read(pack), Lock.read(pack));
     }
 
+    /** What players read, in Markdown: the first before the pack is installed, the second with an update. */
+    static final String README = "README.md", UPDATE = "UPDATE.md";
+
+    /** The files of a pack besides evoker.json, evoker.lock and its overrides; all optional. */
+    static final List<String> EXTRAS = listOf("icon.png", "icon.jpg", README, UPDATE);
+
+    /** README or UPDATE next to evoker.json, or null: missing, empty or, with a warning, unreadable. */
+    static String text(Http http, Source source, String name) {
+        try {
+            byte[] data = file(http, source.local(http), name);
+            String text = data == null ? "" : new String(data, StandardCharsets.UTF_8).trim();
+            return text.isEmpty() ? null : text;
+        } catch (EvokerException e) {
+            Main.warn("cannot read the pack's " + name + " (" + e.getMessage() + ")");
+            return null;
+        }
+    }
+
+    /** The bytes of a file next to evoker.json, or null if there is none. */
+    private static byte[] file(Http http, Source source, String name) {
+        if (source.url() != null) return http.bytesOrNull(source.url() + name);
+        Path file = Paths.get(source.path(), name);
+        try {
+            return Files.exists(file) ? Files.readAllBytes(file) : null;
+        } catch (IOException e) {
+            throw new EvokerException("cannot read " + file + ": " + e.getMessage(), e);
+        }
+    }
+
     /** icon.png or icon.jpg next to evoker.json, or null. */
     static Icon icon(Http http, Source source) {
         source = source.local(http);
         for (String extension : listOf("png", "jpg")) {
-            byte[] data;
-            if (source.url() != null) {
-                data = http.bytesOrNull(source.url() + "icon." + extension);
-            } else {
-                Path file = Paths.get(source.path(), "icon." + extension);
-                try {
-                    data = Files.exists(file) ? Files.readAllBytes(file) : null;
-                } catch (IOException e) {
-                    throw new EvokerException("cannot read " + file + ": " + e.getMessage(), e);
-                }
-            }
+            byte[] data = file(http, source, "icon." + extension);
             if (data != null) return new Icon(data, extension);
         }
         return null;

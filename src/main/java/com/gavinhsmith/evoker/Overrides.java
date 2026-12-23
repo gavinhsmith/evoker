@@ -57,12 +57,13 @@ final class Overrides {
      * deleted when the pack drops it); one that was there before evoker, or that was changed, stays.
      */
     static Map<String, String> apply(Path root, String side, Map<String, String> overrides, Map<String, String> before,
-                                     Pack.Source source, Http http) {
-        Installer installer = new Installer(root, http);
+                                     Pack.Source source, Http http, Progress progress) {
+        Installer installer = new Installer(root, http, progress);
         TreeMap<String, String> installed = new TreeMap<>();
         forSide(overrides, side).forEach((target, packPath) -> {
             String hash = overrides.get(packPath), old = before.get(target);
             Path file = inside(root, target);
+            progress.next();
             if (!Files.exists(file)) {
                 if (fetch(installer, source, http, packPath, file, hash)) installed.put(target, hash);
                 return;

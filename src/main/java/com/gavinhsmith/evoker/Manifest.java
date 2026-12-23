@@ -9,6 +9,7 @@ import java.beans.ConstructorProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,10 +26,11 @@ final class Manifest extends Value {
     private final String name;
     private final String side;
     private final Game game;
+    private final Jvm jvm;
     private final Map<String, Content> content;
 
-    @ConstructorProperties({"name", "side", "game", "content"})
-    Manifest(String name, String side, Game game, Map<String, Content> content) {
+    @ConstructorProperties({"name", "side", "game", "jvm", "content"})
+    Manifest(String name, String side, Game game, Jvm jvm, Map<String, Content> content) {
         if (name == null || name.trim().isEmpty()) throw new EvokerException(FILE + " is missing \"name\"");
         side = checkSide(side, "\"side\"");
         if (side == null) throw new EvokerException(FILE + " is missing \"side\" (client, server or both)");
@@ -39,7 +41,12 @@ final class Manifest extends Value {
         this.name = name;
         this.side = side;
         this.game = game;
+        this.jvm = jvm == null || jvm.client() == null && jvm.server() == null ? null : jvm;
         this.content = content;
+    }
+
+    Manifest(String name, String side, Game game, Map<String, Content> content) {
+        this(name, side, game, null, content);
     }
 
     String name() {
@@ -54,13 +61,18 @@ final class Manifest extends Value {
         return game;
     }
 
+    /** The author's suggestions for running the game, or null. */
+    Jvm jvm() {
+        return jvm;
+    }
+
     Map<String, Content> content() {
         return content;
     }
 
     @Override
     Object[] values() {
-        return new Object[] {name, side, game, content};
+        return new Object[] {name, side, game, jvm, content};
     }
 
     /** "sodium" means "modrinth:sodium". */
@@ -128,11 +140,15 @@ final class Manifest extends Value {
     }
 
     Manifest withContent(Map<String, Content> content) {
-        return new Manifest(name, side, game, content);
+        return new Manifest(name, side, game, jvm, content);
+    }
+
+    Manifest withJvm(Jvm jvm) {
+        return new Manifest(name, side, game, jvm, content);
     }
 
     Manifest withGame(Game game) {
-        return new Manifest(name, side, game, content);
+        return new Manifest(name, side, game, jvm, content);
     }
 
     void write(Path dir) {
@@ -176,6 +192,8 @@ final class Manifest extends Value {
     /**
      * A content entry: a version ("latest" or pinned) plus optional settings; url entries have a url instead. force
      * (add --force): its dependencies that can't be resolved are left out, with a warning, instead of failing.
+     * group: optional entries of the same group are one choice for players, shown by that name.
+     * exclude: keys of dependencies this entry says it needs, but that aren't installed for it.
      */
     static final class Content extends Value {
         private final String version;
@@ -184,10 +202,18 @@ final class Manifest extends Value {
         private final String type;
         private final String url;
         private final Boolean force;
+        private final String group;
+        private final List<String> exclude;
 
-        Content(String version, String side, Boolean optional, String type, String url, Boolean force) {
+        Content(String version, String side, Boolean optional, String type, String url, Boolean force, String group,
+                List<String> exclude) {
             checkSide(side, "side");
             checkType(type);
+            if (group != null) {
+                group = group.trim();
+                if (group.isEmpty()) throw new EvokerException("a group needs a name");
+                optional = true;
+            }
             if (Boolean.FALSE.equals(optional)) optional = null;
             if (Boolean.FALSE.equals(force)) force = null;
             this.version = version;
@@ -196,6 +222,8 @@ final class Manifest extends Value {
             this.type = type;
             this.url = url;
             this.force = force;
+            this.group = group;
+            this.exclude = exclude == null ? listOf() : exclude.stream().map(Manifest::key).distinct().collect(Collectors.toList());
         }
 
         String version() {
@@ -222,13 +250,25 @@ final class Manifest extends Value {
             return force;
         }
 
+        String group() {
+            return group;
+        }
+
+        List<String> exclude() {
+            return exclude;
+        }
+
         @Override
         Object[] values() {
-            return new Object[] {version, side, optional, type, url, force};
+            return new Object[] {version, side, optional, type, url, force, group, exclude};
         }
 
         Content(String version, String side, Boolean optional, String type, String url) {
             this(version, side, optional, type, url, null);
+        }
+
+        Content(String version, String side, Boolean optional, String type, String url, Boolean force) {
+            this(version, side, optional, type, url, force, null, null);
         }
 
         static Content of(String version) {
@@ -248,7 +288,7 @@ final class Manifest extends Value {
         }
 
         Content withVersion(String version) {
-            return new Content(version, side, optional, type, url, force);
+            return new Content(version, side, optional, type, url, force, group, exclude);
         }
 
         @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
@@ -256,20 +296,31 @@ final class Manifest extends Value {
             if (node.isTextual()) return of(node.asText(""));
             return new Content(node.path("version").asText(null), node.path("side").asText(null),
                     node.path("optional").asBoolean(false), node.path("type").asText(null),
-                    node.path("url").asText(null), node.path("force").asBoolean(false));
+                    node.path("url").asText(null), node.path("force").asBoolean(false),
+                    node.path("group").asText(null), strings(node.path("exclude")));
+        }
+
+        private static List<String> strings(JsonNode list) {
+            if (list.isMissingNode()) return null;
+            List<String> strings = new ArrayList<>();
+            for (JsonNode s : list) strings.add(s.asText(""));
+            if (!list.isArray() || strings.contains("")) throw new EvokerException("\"exclude\" must be a list of entries");
+            return strings;
         }
 
         /** Just the version when nothing else is set. */
         @JsonValue
         Object json() {
-            if (side == null && optional == null && type == null && url == null && force == null) return version;
+            if (side == null && optional == null && type == null && url == null && force == null && exclude.isEmpty()) return version;
             Map<String, Object> map = new LinkedHashMap<>();
             if (version != null) map.put("version", version);
             if (side != null) map.put("side", side);
             if (optional != null) map.put("optional", true);
+            if (group != null) map.put("group", group);
             if (type != null) map.put("type", type);
             if (url != null) map.put("url", url);
             if (force != null) map.put("force", true);
+            if (!exclude.isEmpty()) map.put("exclude", exclude);
             return map;
         }
     }

@@ -41,12 +41,15 @@ final class DataFixer {
             },
             // 1 → 2: evoker.json entries may say "force" (add --force). Nothing to change; the new number keeps
             // 0.7.0 from rewriting a pack and silently dropping the key it doesn't know.
+            (name, json) -> { },
+            // 2 → 3: optional entries may have a "group" (add --group), entries an "exclude" (add --exclude).
+            // evoker.json a "jvm", a server's config.json a "memory". Nothing to change; 0.9.0 would drop them.
             (name, json) -> { });
 
     static final int FORMAT = FIXERS.size();
 
     /** The evoker version that introduced each format: SINCE.get(n) for format n. Add one with every fixer. */
-    static final List<String> SINCE = listOf("0.6.0", "0.7.0", "0.8.0");
+    static final List<String> SINCE = listOf("0.6.0", "0.7.0", "0.8.0", "0.10.0");
 
     /** A file from a newer evoker than this one: updating evoker is the fix. */
     static final class NewerFormat extends EvokerException {

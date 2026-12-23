@@ -18,7 +18,7 @@ import java.util.Map;
  * own configuration or a game's settings.
  */
 final class Config {
-    static final Map<String, JsonNode> SERVER = defaults("java", "java", "jvmArgs", listOf(), "syncOnStart", true);
+    static final Map<String, JsonNode> SERVER = defaults("java", "java", "memory", "", "jvmArgs", listOf(), "syncOnStart", true);
     /** An empty instanceDir means Prism's usual folder. */
     static final Map<String, JsonNode> USER = defaults("instanceDir", "");
 
@@ -61,6 +61,20 @@ final class Config {
         return value != null ? value : defaults.get(key);
     }
 
+    /** Was it set, or is it the default? */
+    boolean isSet(String key) {
+        check(key);
+        return stored().has(key);
+    }
+
+    /** Back to the default. */
+    void unset(String key) {
+        check(key);
+        ObjectNode stored = stored();
+        stored.remove(key);
+        DataFixer.write(file, stored);
+    }
+
     String string(String key) {
         return get(key).asText("");
     }
@@ -78,6 +92,7 @@ final class Config {
     /** Sets key from what was typed: JSON for list and true/false settings, the text itself for the others. */
     void set(String key, String text) {
         check(key);
+        if (key.equals("memory")) text = Jvm.checkMemory(text);
         JsonNode kind = defaults.get(key), value;
         if (kind.isTextual()) {
             value = Json.MAPPER.valueToTree(text);

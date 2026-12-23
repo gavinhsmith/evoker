@@ -156,6 +156,38 @@ class ResolverTest {
         assertEquals("", err, "adding something else: left out quietly");
     }
 
+    private static Manifest excluding(String key, String exclude, String... others) {
+        Manifest m = forced(key, false, others);
+        m.content().put("modrinth:" + key, new Manifest.Content("latest", null, null, null, null, null, null, listOf(exclude)));
+        return m;
+    }
+
+    @Test
+    void anExcludedDependencyIsNotInstalledForThatEntryOnly() {
+        source.version("a", "1", dep("port"), dep("lib")).version("lib", "1").version("port", "1", dep("portlib"))
+                .version("portlib", "1").version("official", "1").version("other", "1", dep("port"));
+
+        assertEquals(setOf("modrinth:a", "modrinth:lib", "modrinth:official"),
+                resolve(excluding("a", "port", "official")).keySet());
+        assertTrue(!source.calls.contains("port"));
+
+        Map<String, Lock.Entry> entries = resolve(excluding("a", "port", "other"));
+        assertEquals(listOf("modrinth:other"), entries.get("modrinth:port").requiredBy());
+
+        // Locked before it was excluded, and the entry itself keeps its version.
+        assertEquals(setOf("modrinth:a", "modrinth:lib"),
+                resolve(excluding("a", "port"), resolve(manifest("a", "latest")), k -> false).keySet());
+    }
+
+    @Test
+    void warnsAboutAnExclusionThatDoesNothing() {
+        source.version("a", "1", dep("lib")).version("lib", "1", dep("deep")).version("deep", "1");
+
+        String err = Output.err(() -> assertEquals(3, resolve(excluding("a", "deep")).size()));
+
+        assertTrue(err.contains("modrinth:a excludes modrinth:deep, which it doesn't need"), err);
+    }
+
     @Test
     void anEntryThatIsntForcedStillFailsOnTheSameDependency() {
         source.version("a", "1").version("c", "1", dep("gone"));

@@ -149,7 +149,7 @@ class DataFixerTest {
         Map<String, Manifest.Content> content = new java.util.LinkedHashMap<>(m.content());
         content.put("modrinth:lambdynamiclights", new Manifest.Content("latest", null, null, null, null, true));
         m.withContent(content).write(dir);
-        assertEquals(2, Json.MAPPER.readTree(dir.resolve(Manifest.FILE).toFile()).path("format").asInt(),
+        assertEquals(DataFixer.FORMAT, Json.MAPPER.readTree(dir.resolve(Manifest.FILE).toFile()).path("format").asInt(),
                 "a newer format, so evoker 0.7.0 refuses the pack instead of dropping force");
         assertTrue(Manifest.read(dir).content().get("modrinth:lambdynamiclights").forced());
     }

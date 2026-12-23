@@ -13,10 +13,16 @@ import java.util.Properties;
 final class Installer {
     private final Path dir;
     private final Http http;
+    private final Progress progress;
 
     Installer(Path dir, Http http) {
+        this(dir, http, Progress.NONE);
+    }
+
+    Installer(Path dir, Http http, Progress progress) {
         this.dir = dir;
         this.http = http;
+        this.progress = progress;
     }
 
     /**
@@ -30,7 +36,8 @@ final class Installer {
         String algo = hash == null ? "SHA-256" : Http.algo(hash);
         if (hash != null && Files.exists(target) && hash.equals(Http.hash(target, algo))) return hash;
         Main.log("downloading " + label);
-        Http.Fetched fetched = http.download(url, target.getParent(), algo);
+        progress.file(label);
+        Http.Fetched fetched = http.download(url, target.getParent(), algo, null, progress);
         try {
             if (hash != null && !hash.equals(fetched.hash())) {
                 Main.warn(label + ": download does not match " + Lock.FILE + " (upstream file changed?), "

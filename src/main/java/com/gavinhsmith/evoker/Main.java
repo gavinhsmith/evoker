@@ -40,11 +40,14 @@ public final class Main {
             + "pack commands (in the pack folder; they never install anything):\n"
             + "  create <name> <loader> [game_version] [--side client|server|both] [--git]\n"
             + "                         start a pack (loader: vanilla, fabric, quilt, neoforge, paper, purpur, spigot)\n"
-            + "  add <source:name>[@version]... [--type <type>] [--side <side>] [--optional] [--force]\n"
+            + "  add <source:name>[@version]... [--type <type>] [--side <side>] [--optional] [--group <name>] [--force]\n"
+            + "      [--exclude <dependency>,...]\n"
             + "                         add content (sodium modrinth:lithium@0.14.3 hangar:ViaVersion); --force adds\n"
             + "                         it even if some of its dependencies can't be resolved\n"
-            + "  add url:<name> <url> --type <type> [--side <side>] [--optional]\n"
+            + "  add url:<name> <url> --type <type> [--side <side>] [--optional] [--group <name>]\n"
             + "                         add a file from a URL\n"
+            + "  jvm [client|server] [memory <size> | args <flag>...]\n"
+            + "                         suggest memory and Java flags for running the pack\n"
             + "  remove <name>          remove content and whatever only it needed\n"
             + "  list [--type <type>] [--output=text|json]\n"
             + "                         show the game and content: versions, pins, sides, dependencies\n"
@@ -73,7 +76,7 @@ public final class Main {
             + "\n"
             + "client commands:\n"
             + "  install <pack>         install a pack (URL, folder or .zip) as a new Prism Launcher instance\n"
-            + "                         (same as client install)\n"
+            + "                         (same as client install); its first launch downloads the pack\n"
             + "  client sync <pack>     install the pack's newest version (Prism runs this before every launch)\n"
             + "  client options <pack>  choose the pack's optional content again\n"
             + "\n"
@@ -122,7 +125,9 @@ public final class Main {
         Main main = new Main(dir, apis);
         try {
             List<String> rest = new ArrayList<>();
-            Map<String, String> flags = flags(Arrays.asList(args).subList(1, args.length), rest);
+            Map<String, String> flags = new HashMap<>();
+            if (args[0].equals("jvm")) rest.addAll(Arrays.asList(args).subList(1, args.length)); // Java's flags, not ours
+            else flags = flags(Arrays.asList(args).subList(1, args.length), rest);
             String output = flags.getOrDefault("--output", "text");
             if (!output.equals("text") && !output.equals("json")) throw new EvokerException("--output must be text or json");
             boolean dryRun = flags.containsKey("--dry-run");
@@ -157,6 +162,9 @@ public final class Main {
                     main.upgrade(rest.isEmpty() ? null : rest.get(0), pinned, dryRun, output);
                     break;
                 }
+                case "jvm":
+                    System.out.println(main.jvm(rest));
+                    break;
                 case "zip":
                     main.zip(rest.isEmpty() ? null : rest.get(0));
                     break;
@@ -189,7 +197,7 @@ public final class Main {
                             break;
                         case "command":
                             System.out.println(folder.command().stream()
-                                .map(a -> a.matches(".*\\s.*") ? '"' + a + '"' : a).collect(Collectors.joining(" ")));
+                                    .map(a -> shellQuote(a, System.getProperty("os.name").startsWith("Windows"))).collect(Collectors.joining(" ")));
                             break;
                         default:
                             throw new EvokerException("usage: evoker server install | start | sync | command");
@@ -238,7 +246,7 @@ public final class Main {
         }
     }
 
-    private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port");
+    private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--group", "--exclude");
     private static final Set<String> SWITCHES = setOf("--git", "--optional", "--pinned", "--keep-pinned",
             "--accept-eula", "--user", "--dry-run", "--options-txt", "--force");
 
@@ -330,7 +338,7 @@ public final class Main {
     }
 
     /**
-     * add <source:name>[@version]... [--type] [--side] [--optional], or add url:<name> <url> --type <type>. Several
+     * add <source:name>[@version]... [--type] [--side] [--optional] [--group] [--exclude], or add url:<name> <url> --type <type>. Several
      * entries are resolved together (fewer requests), get the same flags, and are added all or none.
      */
     void add(List<String> positional, Map<String, String> flags) {
@@ -352,19 +360,21 @@ public final class Main {
             if (version.isEmpty()) throw new EvokerException("usage: evoker add <source:name>[@version]...");
             String key = Manifest.key(at > 0 ? r.substring(0, at) : r);
             Manifest.Content entry = new Manifest.Content(version, flags.get("--side"), flags.containsKey("--optional"),
-                    flags.get("--type"), null, flags.containsKey("--force"));
+                    flags.get("--type"), null, flags.containsKey("--force"), flags.get("--group"),
+                    flags.containsKey("--exclude") ? Arrays.asList(flags.get("--exclude").split("\\s*,\\s*")) : null);
             if (entries.put(key, entry) != null) throw new EvokerException(key + " is there twice");
         }
         change(content -> content.putAll(entries), entries::containsKey, entries.keySet());
         entries.keySet().forEach(key -> log("added " + key));
     }
 
-    /** add url:<name> <url> --type <type> [--side] [--optional] */
+    /** add url:<name> <url> --type <type> [--side] [--optional] [--group] */
     private void url(String name, List<String> positional, Map<String, String> flags) {
-        String usage = "add url:<name> <url> --type <type> [--side <side>] [--optional]";
+        String usage = "add url:<name> <url> --type <type> [--side <side>] [--optional] [--group <name>]";
         String url = arg(positional, 1, usage), type = flags.get("--type");
         if (type == null || positional.size() > 2) throw new EvokerException("usage: evoker " + usage);
         if (flags.containsKey("--force")) throw new EvokerException("--force is for entries with dependencies; url entries have none");
+        if (flags.containsKey("--exclude")) throw new EvokerException("--exclude is for entries with dependencies; url entries have none");
         if (!name.matches("[A-Za-z0-9._-]+")) {
             throw new EvokerException("a url entry's name can only use letters, digits, '.', '_' and '-'");
         }
@@ -376,9 +386,41 @@ public final class Main {
         }
         if (url.startsWith("http://")) warn("downloading over plain http; anyone on the network could swap the file");
         String key = "url:" + name;
-        Manifest.Content entry = new Manifest.Content(null, side, flags.containsKey("--optional"), type, url);
+        Manifest.Content entry = new Manifest.Content(null, side, flags.containsKey("--optional"), type, url, null,
+                flags.get("--group"), null);
         change(content -> content.put(key, entry), key::equals);
         log("added " + key);
+    }
+
+    /** jvm [client|server] [memory <size> | args <flag>...]: the pack's suggestions for running the game. */
+    String jvm(List<String> args) {
+        String usage = "usage: evoker jvm [client | server] [memory <size|default> | args <flag...|default>]";
+        Manifest manifest = Manifest.read(dir);
+        if (args.size() == 2 || args.size() > 3 && !args.get(1).equals("args")) throw new EvokerException(usage);
+        if (!args.isEmpty()) {
+            String side = args.get(0);
+            if (!side.equals("client") && !side.equals("server")) throw new EvokerException(usage);
+            if (!manifest.sides().contains(side)) throw new EvokerException("this is a " + manifest.side() + " pack");
+            if (args.size() > 1) {
+                Jvm.Options have = Jvm.of(manifest, side), options;
+                List<String> values = args.get(2).equals("default") ? listOf() : args.subList(2, args.size());
+                if (args.get(1).equals("args")) options = new Jvm.Options(have.memory(), values);
+                else if (args.get(1).equals("memory")) options = new Jvm.Options(values.isEmpty() ? null : values.get(0), have.args());
+                else throw new EvokerException(usage);
+                manifest = manifest.withJvm(new Jvm(side.equals("client") ? options : Jvm.of(manifest, "client"),
+                        side.equals("server") ? options : Jvm.of(manifest, "server")));
+                manifest.write(dir);
+            }
+        }
+        Manifest m = manifest;
+        return (args.isEmpty() ? m.sides() : listOf(args.get(0))).stream()
+                .map(side -> side + ": " + Jvm.of(m, side).describe()).collect(Collectors.joining("\n"));
+    }
+
+    /** arg so that a shell takes it as one word and runs nothing in it: flags may come from a pack. */
+    static String shellQuote(String arg, boolean windows) {
+        if (arg.matches("[\\w@%+=:,./\\\\-]+") && (windows || arg.indexOf('\\') < 0)) return arg;
+        return windows ? '"' + arg + '"' : "'" + arg.replace("'", "'\\''") + "'";
     }
 
     void remove(String ref) {
@@ -495,15 +537,17 @@ public final class Main {
     }
 
     /**
-     * zip [file.zip]: the pack as a zip to install from disk or a zip URL: evoker.json, evoker.lock, the icon and the
-     * override files (recorded in evoker.lock first, if they changed). The same pack always makes the same bytes.
+     * zip [file.zip]: the pack as a zip to install from disk or a zip URL: evoker.json, evoker.lock, the icon, README.md,
+     * UPDATE.md and the override files (recorded in evoker.lock first, if they changed). The same pack always makes the same bytes.
      */
     void zip(String file) {
         Manifest manifest = Manifest.read(dir);
         Lock lock = lockForExport();
         Path zip = output(file, manifest, ".zip");
         TreeMap<String, byte[]> entries = new TreeMap<>();
-        for (String name : listOf(Manifest.FILE, Lock.FILE, "icon.png", "icon.jpg")) {
+        List<String> names = new ArrayList<>(listOf(Manifest.FILE, Lock.FILE));
+        names.addAll(Pack.EXTRAS);
+        for (String name : names) {
             if (Files.exists(dir.resolve(name))) entries.put(name, read(dir.resolve(name)));
         }
         lock.overrideFiles().keySet().forEach(path -> entries.put(path, read(Overrides.inside(dir, path))));
@@ -703,7 +747,8 @@ public final class Main {
         String key = positional.get(0);
         if (positional.size() > 2) throw new EvokerException("usage: evoker config [setting] [value] [--user]");
         if (positional.size() == 1) return key + " = " + config.get(key);
-        config.set(key, positional.get(1));
+        if (positional.get(1).equals("default")) config.unset(key);
+        else config.set(key, positional.get(1));
         return key + " = " + config.get(key) + "\n" + config.where();
     }
 
@@ -942,7 +987,8 @@ public final class Main {
         boolean sameGame = have != null && have.loader().equals(want.loader()) && have.version().equals(want.version());
         boolean stale = !sameGame || (!want.build().equals("latest") && !want.build().equals(have.build()))
                 || serverSide != (before.server() != null);
-        if (!stale && !(refresh && want.build().equals("latest"))) return keep;
+        boolean gone = refresh && before.server() != null && Server.isGone(before.server().url());
+        if (!stale && !gone && !(refresh && want.build().equals("latest"))) return keep;
         Server.Resolved resolved;
         try {
             resolved = server.resolve(want);
@@ -956,7 +1002,7 @@ public final class Main {
             return keep;
         }
         // Same build means nothing to update, even if a newer installer/launcher exists (rebuilding spigot takes minutes).
-        if (!stale && Objects.equals(resolved.build(), have.build())) return keep;
+        if (!stale && !gone && Objects.equals(resolved.build(), have.build())) return keep;
         return new GamePlan(new Lock.Game(want.version(), want.loader(), resolved.build()),
                 serverSide ? new Lock.Server(resolved.url(), Http.hash(resolved.algo(), resolved.hash())) : null);
     }
@@ -1169,10 +1215,11 @@ public final class Main {
         private final Boolean pinned;
         private final List<String> sides;
         private final boolean optional;
+        private final String group;
         private final List<String> requiredBy;
 
         Listed(String key, String type, String projectId, String version, Boolean pinned, List<String> sides,
-                boolean optional, List<String> requiredBy) {
+                boolean optional, String group, List<String> requiredBy) {
             this.key = key;
             this.type = type;
             this.projectId = projectId;
@@ -1180,6 +1227,7 @@ public final class Main {
             this.pinned = pinned;
             this.sides = sides;
             this.optional = optional;
+            this.group = group;
             this.requiredBy = requiredBy;
         }
 
@@ -1211,13 +1259,17 @@ public final class Main {
             return optional;
         }
 
+        String group() {
+            return group;
+        }
+
         List<String> requiredBy() {
             return requiredBy;
         }
 
         @Override
         Object[] values() {
-            return new Object[] {key, type, projectId, version, pinned, sides, optional, requiredBy};
+            return new Object[] {key, type, projectId, version, pinned, sides, optional, group, requiredBy};
         }
     }
 
@@ -1273,9 +1325,10 @@ public final class Main {
             Lock.Entry entry = lock.content().get(key);
             Boolean pinned = wanted == null || wanted.url() != null ? null : wanted.pinned();
             Listed row = entry == null
-                    ? new Listed(key, wanted.type(), null, wanted.version(), pinned, null, wanted.isOptional(), listOf())
+                    ? new Listed(key, wanted.type(), null, wanted.version(), pinned, null, wanted.isOptional(),
+                            wanted.group(), listOf())
                     : new Listed(key, entry.type(), entry.projectId(), entry.version(), pinned, entry.sides(),
-                            Boolean.TRUE.equals(entry.optional()),
+                            Boolean.TRUE.equals(entry.optional()), entry.group(),
                             entry.requiredBy() == null ? listOf() : entry.requiredBy());
             if (type == null || type.equals(row.type())) rows.add(row);
         }
@@ -1305,7 +1358,7 @@ public final class Main {
                         : "url";
                 out.append(String.format("  %-" + keyWidth + "s  %-" + versionWidth + "s  %-6s  %s%s%n",
                         r.key(), Compat.orElse(r.version(), "-"), sides, status,
-                        r.optional() ? ", optional" : ""));
+                        (r.optional() ? ", optional" : "") + (r.group() == null ? "" : " (" + r.group() + ")")));
             }
         });
         return Compat.stripTrailing(out.toString());

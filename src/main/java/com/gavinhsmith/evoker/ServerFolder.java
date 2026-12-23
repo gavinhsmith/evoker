@@ -8,6 +8,7 @@ import java.beans.ConstructorProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -146,6 +147,7 @@ final class ServerFolder {
 
         String levelName = installer.levelName();
         String resourcePack = null;
+        Map<String, String> keys = new HashMap<>();
         for (Map.Entry<String, Lock.Entry> e : lock.content().entrySet()) {
             String key = e.getKey();
             Lock.Entry entry = e.getValue();
@@ -168,13 +170,15 @@ final class ServerFolder {
                 Main.warn(ex.getMessage() + "; keeping what is installed");
             }
             files.add(relative(path));
+            keys.put(path.getFileName().toString(), key);
         }
         for (String old : before.files()) {
             if (!files.contains(old)) installer.delete("no longer in the pack", dir.resolve(old));
         }
 
+        ModIds.warnAboutDuplicates(dir.resolve("mods"), game.loader(), keys);
         Map<String, String> overrides = Overrides.apply(dir, "server", lock.overrideFiles(), before.overrides(),
-                requireSource(), http);
+                requireSource(), http, Progress.NONE);
         DataFixer.write(state.resolve("installed.json"), new Installed(new Lock.Server(lock.server().url(), hash),
                 Compat.copyOf(files), overrides));
         pack.manifest().write(state);
@@ -226,12 +230,14 @@ final class ServerFolder {
         }
     }
 
-    /** The launch command for what is installed, from the server's java / jvmArgs settings. Offline. */
+    /** The launch command for what is installed, from this server's settings and the pack's "jvm". Offline. */
     List<String> command() {
         Lock lock = installedLock();
         if (lock.game() == null) throw new EvokerException("nothing is installed here yet (run evoker server install)");
         Config config = Config.server(dir);
-        return Server.command(lock.game().loader(), lock.game().build(), config.string("java"), config.strings("jvmArgs"), dir);
+        return Server.command(lock.game().loader(), lock.game().build(), config.string("java"),
+                Jvm.serverArgs(Jvm.of(Manifest.read(state), "server"), config.string("memory"),
+                        config.isSet("jvmArgs") ? config.strings("jvmArgs") : null), dir);
     }
 
     private Pack.Source source() {

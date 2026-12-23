@@ -30,11 +30,20 @@ evoker install ./my-pack                 # a pack folder or .zip on disk
 1. Fetches `evoker.json`, `evoker.lock` and the icon (see [Pack URLs](Commands#pack-urls)). The pack's `side` must include `client`.
 2. Creates a Prism instance named after the pack. An instance with that name already managed by evoker is an error (use `client sync`); an unrelated one with the same name gets a number appended.
 3. Sets the instance's Minecraft and loader versions to the pack's.
-4. Downloads every entry whose `sides` include `client` into the instance, checking each file against its locked hash, and the pack's client [overrides](Overrides).
-5. Asks about each optional entry, showing its title and description. Without a console to ask in, optional entries are left out.
-6. Sets the instance's pre-launch command to `evoker client sync`.
+4. Sets the instance's pre-launch command to `evoker client sync`.
 
-Then launch the instance from Prism. A running Prism picks the new instance up by itself.
+Nothing in the pack is downloaded yet. Launch the instance from Prism for that; a running Prism picks the new instance up by itself.
+
+## The first launch
+
+A window says what evoker does and shows the pack's [`README.md`](#messages-from-the-pack), with **Install** and **Quit**.
+
+- **Install** asks about each optional entry, showing its title and description; entries in a [group](Content-Sources#groups) are one question. Then it downloads every entry whose `sides` include `client`, checking each file against its locked hash, and the pack's client [overrides](Overrides), and the game starts.
+- **Quit** (or closing the window) stops the launch with nothing installed; the next launch asks again.
+
+With no display, evoker installs without asking, and leaves optional entries out. If the pack can't be fetched, the launch stops with a message (there's nothing to play yet); press Launch again once you're online.
+
+To download everything without launching, run `evoker client sync "My Pack"` in a terminal.
 
 ## Sharing an instance (export prism)
 
@@ -58,7 +67,7 @@ The zip holds the instance without its content:
 | `.evoker/evoker.jar` | A copy of the evoker that exported it. |
 | `.evoker/source.json` | The pack URL. |
 
-**The first launch** installs the pack: client content, client overrides, and a window asking about optional entries. If the pack can't be fetched then, the launch stops with a message (there's nothing to play yet); press Launch again once you're online.
+[The first launch](#the-first-launch) downloads the pack, as for an instance made with `evoker install`.
 
 **The instance's evoker updates itself.** At most once a day, before a launch, it checks for a newer evoker release and installs it (checked against the sha256 GitHub publishes), as [`self-update`](Commands#everywhere) does. A failed check is only a warning. When the pack moves to a [newer evoker's format](Formats#a-newer-pack), it updates evoker right away and asks the player to press Launch again. An instance exported from a development build can't update its evoker.
 
@@ -70,16 +79,18 @@ Before every launch, Prism runs `evoker client sync`:
 
 1. Fetches the pack again from where it was installed from.
 2. **Nothing changed:** the launch continues.
-3. **Something you'd play with changed:** a window lists the changes (the game version, mods, resource and shader packs you have or would get, new optional entries, client configs) and asks:
+3. **Something you'd play with changed:** a window lists the changes (the game version, mods, resource and shader packs you have or would get, new optional entries, client configs), with the author's [message](#messages-from-the-pack) if there is a new one, and asks:
    - **Update:** downloads and deletes files to match, then the launch continues with the new content.
    - **Play current version:** the launch continues with what's installed. The window comes back on the next launch.
    - **Exit:** the launch stops (Prism reports the pre-launch command failed). Closing the window does the same.
 
    The window notes that servers may require the newest version to join. Changes to server-only entries, and to optional entries you didn't choose, don't count. Run outside Prism (`evoker client sync` in a terminal), or with no display, evoker updates without asking.
-4. **New optional entries:** after you choose Update, a window asks whether to install them. The answers are remembered. An entry that was installed and is now optional starts out chosen.
+4. **New optional entries:** after you choose Update, a window asks whether to install them. The answers are remembered. An entry that was installed and is now optional starts out chosen. An entry added to a [group](Content-Sources#groups) follows your answer for the group.
 5. **The game version or loader changed:** after you choose Update, evoker updates the instance, then **stops the launch** (by exiting with an error, which Prism treats as "don't launch") and shows a message, e.g. *"My Pack was updated to Minecraft 1.21.5. Press Launch again."* Prism reads the instance's versions before it runs the pre-launch command, so the new ones only take effect on the next launch.
 
 Prism saves its own copy of `mmc-pack.json` about five seconds after loading it, which would undo the change. So when the versions change, evoker keeps the launch waiting about seven seconds and redoes the change if Prism saved over it. Every update also compares the instance's versions with the pack, not only what changed upstream, so anything that slips through is corrected on the next launch.
+
+**While files download**, a window shows two bars: the whole pack (file 41 of 128) and the file being downloaded, by name and size. It opens only when something has to be downloaded.
 
 **Launching is never blocked by updates:** if the pack can't be fetched (offline, the URL is gone) or a file can't be downloaded, evoker warns and the game launches with what's installed. A file that doesn't match its locked hash is never installed.
 
@@ -89,13 +100,26 @@ Run it yourself any time:
 evoker client sync "My Pack"
 ```
 
+## Messages from the pack
+
+A pack's author can tell players something with two Markdown files next to `evoker.json`:
+
+- **`README.md`** is shown in the [first-launch](#the-first-launch) window, under what evoker says about itself.
+- **`UPDATE.md`** is shown in the update window, above the list of changes. Rewrite it when you publish something worth telling. Players see it with the next update that changes something for them, once: a message they already had isn't shown again, so it can stay there. Someone who skipped versions sees only the current one.
+
+Headings, paragraphs, lists, bold, italics, code and `http(s)` links are shown; links open in the browser. Images and HTML are left out. A long text scrolls. `evoker client sync` in a terminal prints the update message.
+
 ## Optional content
 
 ```sh
 evoker client options "My Pack"
 ```
 
-Asks about every optional entry again, and installs or removes files to match.
+Asks about every optional entry and [group](Content-Sources#groups) again, and installs or removes files to match.
+
+## Memory and Java flags
+
+A pack can [suggest](evoker-json#jvm) how much memory and which Java flags to use. A new instance starts with them, in Prism's own settings for it (Edit, Settings, Java). From then on they are yours: evoker doesn't change them again. When the pack's suggestion changes, the update window tells you what it is now.
 
 ## Your own files
 
@@ -110,7 +134,7 @@ In the instance folder:
 | `instance.cfg` | Name, icon, and `PreLaunchCommand` (with `OverrideCommands=true`): `"$INST_JAVA" -jar "<path to evoker.jar>" client sync "$INST_DIR"`. Older instances run `client update`, which still works and switches them to `client sync`. Prism fills in `$INST_JAVA` (the instance's own Java, so nothing else is needed on `PATH`) and `$INST_DIR` itself, on every OS, and runs it in the instance's `minecraft/` folder. On Windows that Java is `javaw.exe`, which has no console: questions and messages during an update need a window. |
 | `mmc-pack.json` | The Minecraft and loader components: `net.minecraft`, plus `net.fabricmc.fabric-loader`, `org.quiltmc.quilt-loader` or `net.neoforged`. Prism adds the rest (LWJGL, intermediary mappings) itself on the first launch. Later version changes edit the `version` fields in place. |
 | `minecraft/` | The game folder: `mods/`, `resourcepacks/`, `shaderpacks/`. |
-| `.evoker/` | evoker's state: `source.json` (where the pack came from), `evoker.json` / `evoker.lock` (the pack as last installed), `options.json` (your optional choices), `installed.json` (files evoker installed), `pack-zip.json` (for a zipped pack: the hash and ETag of the zip last installed). An [exported instance](#sharing-an-instance-export-prism) also has `evoker.jar` and `self-update.json` (when its evoker last looked for a newer release). |
+| `.evoker/` | evoker's state: `source.json` (where the pack came from), `evoker.json` / `evoker.lock` (the pack as last installed), `options.json` (your optional choices), `UPDATE.md` (the last update message you had), `installed.json` (files evoker installed), `pack-zip.json` (for a zipped pack: the hash and ETag of the zip last installed). An [exported instance](#sharing-an-instance-export-prism) also has `evoker.jar` and `self-update.json` (when its evoker last looked for a newer release). |
 
 The pack icon is copied to Prism's icons folder as `evoker-<instance>.png` (icon key `evoker-<instance>`).
 

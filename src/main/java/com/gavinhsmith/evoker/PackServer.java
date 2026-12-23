@@ -11,7 +11,7 @@ import java.nio.file.Path;
 
 /**
  * evoker serve: a plain-HTTP server for one pack folder, so its address is a pack URL. It serves what a pack URL
- * needs and nothing else: evoker.json, evoker.lock, the icon, and the override files the lock lists, read from disk
+ * needs and nothing else: evoker.json, evoker.lock, the icon, README.md, UPDATE.md, and the override files the lock lists, read from disk
  * on every request, so edits show without a restart. One request at a time; GET and HEAD only.
  * <p>
  * With evoker.jar, it also serves {@value #PRISM_ZIP}: the pack as a Prism instance (see export prism) fetching the
@@ -82,7 +82,7 @@ final class PackServer {
 
     /** Is path part of the pack, as a pack URL serves it? */
     private static boolean served(Path pack, String path) {
-        if (listOf(Manifest.FILE, Lock.FILE, "icon.png", "icon.jpg").contains(path)) return true;
+        if (listOf(Manifest.FILE, Lock.FILE).contains(path) || Pack.EXTRAS.contains(path)) return true;
         try {
             return Lock.read(pack).overrideFiles().containsKey(path);
         } catch (EvokerException e) {

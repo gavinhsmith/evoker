@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,21 @@ class PrismInstanceTest {
 
     private int run(String... args) {
         return Main.run(packs, api.apis(), args);
+    }
+
+    /** install, then what Prism runs before the new instance's first launch. */
+    private int installAndLaunch(String pack) {
+        int exit = run("install", pack);
+        try (java.util.stream.Stream<Path> dirs = Files.list(prism.resolve("instances"))) {
+            for (Path dir : dirs.collect(java.util.stream.Collectors.toList())) {
+                if (Files.exists(dir.resolve(".evoker/source.json")) && !Files.exists(dir.resolve(".evoker/evoker.lock"))) {
+                    exit += run("client", "sync", dir.toString());
+                }
+            }
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        return exit;
     }
 
     private Path pack() {
@@ -101,7 +117,7 @@ class PrismInstanceTest {
         fabricPack();
         Files.write(pack().resolve("icon.png"), new byte[] {1, 2, 3});
 
-        String out = Output.out(() -> assertEquals(0, run("install", "pack")));
+        String out = Output.out(() -> assertEquals(0, installAndLaunch("pack")));
 
         Path dir = instance("My Pack");
         String cfg = Compat.readString(dir.resolve("instance.cfg"));
@@ -127,6 +143,64 @@ class PrismInstanceTest {
     }
 
     @Test
+    void installLeavesTheDownloadsToTheFirstLaunch() throws IOException {
+        fabricPack();
+
+        String out = Output.out(() -> assertEquals(0, run("client", "install", "pack")));
+
+        Path dir = instance("My Pack");
+        assertTrue(out.contains("launch it in Prism Launcher to download the pack"), out);
+        assertFalse(Files.exists(dir.resolve("minecraft/mods")));
+        assertFalse(Files.exists(dir.resolve(".evoker/evoker.lock")), "so the first launch asks to install");
+        String err = Output.err(() -> assertEquals(1, run("client", "options", "My Pack")));
+        assertTrue(err.contains("nothing is installed yet"), err);
+        err = Output.err(() -> assertEquals(1, run("install", "pack")));
+        assertTrue(err.contains("already installed"), err);
+
+        String[] asked = {null};
+        assertEquals(1, PrismInstance.sync(new Http(), api.apis().github(), dir.toString(), (name, readme) -> {
+            asked[0] = name;
+            return false;
+        }, (name, message, changes) -> PrismInstance.Answer.UPDATE));
+        assertEquals("My Pack", asked[0]);
+        assertFalse(Files.exists(dir.resolve("minecraft/mods")), "Quit installs nothing");
+    }
+
+    @Test
+    void aNewInstanceGetsThePacksJvmOptionsAndLaterOnesAreOnlyMentioned() throws IOException {
+        fabricPack();
+        assertEquals(0, Main.run(pack(), api.apis(), "jvm", "client", "memory", "6G"));
+        assertEquals(0, Main.run(pack(), api.apis(), "jvm", "client", "args", "-XX:+UseZGC", "-Dx=a b", "-Dy=it's"));
+        Output.out(() -> assertEquals(0, installAndLaunch("pack")));
+
+        Path file = instance("My Pack").resolve("instance.cfg");
+        Map<String, String> cfg = PrismInstance.readIni(file);
+        assertEquals("true", cfg.get("OverrideMemory"));
+        assertEquals("512", cfg.get("MinMemAlloc"));
+        assertEquals("6144", cfg.get("MaxMemAlloc"));
+        assertEquals("true", cfg.get("OverrideJavaArgs"));
+        assertTrue(Compat.readString(file).contains("JvmArgs=\"-XX:+UseZGC \\\"-Dx=a b\\\" \\\"-Dy=it's\\\"\""), Compat.readString(file));
+
+        assertEquals(0, Main.run(pack(), api.apis(), "jvm", "client", "memory", "8G"));
+        Output.out(() -> assertEquals(0, run("client", "sync", "My Pack")));
+        assertEquals("6144", PrismInstance.readIni(file).get("MaxMemAlloc"), "the player's from then on");
+    }
+
+    @Test
+    void changedJvmOptionsAreAnUpdate() {
+        fabricPack();
+        Manifest manifest = Manifest.read(pack());
+        Pack old = new Pack(manifest, Lock.read(pack()));
+        Pack now = new Pack(manifest.withJvm(new Jvm(new Jvm.Options("8G", null), new Jvm.Options("4G", null))), old.lock());
+        Pack serverOnly = new Pack(manifest.withJvm(new Jvm(null, new Jvm.Options("4G", null))), old.lock());
+
+        assertEquals(listOf("suggested Java settings: 8G of memory (yours to set in Prism: Edit, Settings, Java)"),
+                PrismInstance.updates(old, now, setOf(), setOf("modrinth:iris")));
+        assertEquals(listOf(), PrismInstance.updates(now, now, setOf(), setOf("modrinth:iris")));
+        assertEquals(listOf(), PrismInstance.updates(old, serverOnly, setOf(), setOf("modrinth:iris")));
+    }
+
+    @Test
     void clientOverridesGoIntoTheGameFolder() throws IOException {
         Files.createDirectories(pack().resolve("overrides/config"));
         Compat.writeString(pack().resolve("overrides/config/a.toml"), "both");
@@ -136,7 +210,7 @@ class PrismInstanceTest {
         Compat.writeString(pack().resolve("server-overrides/server.properties"), "motd=x");
         fabricPack();
 
-        Output.out(() -> assertEquals(0, run("install", "pack")));
+        Output.out(() -> assertEquals(0, installAndLaunch("pack")));
 
         Path game = instance("My Pack").resolve("minecraft");
         assertEquals("both", Compat.readString(game.resolve("config/a.toml")));
@@ -170,7 +244,7 @@ class PrismInstanceTest {
         fabricPack();
         String url = zipPack();
 
-        Output.out(() -> assertEquals(0, run("install", url)));
+        Output.out(() -> assertEquals(0, installAndLaunch(url)));
 
         Path game = instance("My Pack").resolve("minecraft");
         assertTrue(Files.exists(game.resolve("mods/modrinth-sodium.jar")));
@@ -198,7 +272,7 @@ class PrismInstanceTest {
         Path zip = packs.resolve("pack.zip");
         Files.write(zip, zip(pack(), ""));
 
-        Output.out(() -> assertEquals(0, run("install", "pack.zip")));
+        Output.out(() -> assertEquals(0, installAndLaunch("pack.zip")));
 
         Path game = instance("My Pack").resolve("minecraft");
         assertTrue(Files.exists(game.resolve("mods/modrinth-sodium.jar")));
@@ -226,7 +300,7 @@ class PrismInstanceTest {
     void aBrokenZippedPackDoesNotBlockTheLaunch() throws IOException {
         fabricPack();
         String url = zipPack();
-        Output.out(() -> assertEquals(0, run("install", url)));
+        Output.out(() -> assertEquals(0, installAndLaunch(url)));
         api.bytes("/pack.zip", "not a zip".getBytes());
 
         String err = Output.err(() -> assertEquals(0, update()));
@@ -249,7 +323,7 @@ class PrismInstanceTest {
     @Test
     void choosingAnOptionalEntryInstallsItAndItsDependencies() throws IOException {
         fabricPack();
-        Output.out(() -> assertEquals(0, run("install", "pack")));
+        Output.out(() -> assertEquals(0, installAndLaunch("pack")));
         PrismInstance instance = new PrismInstance(instance("My Pack"), new Http());
         Pack pack = instance.installedPack();
         Path mods = instance("My Pack").resolve("minecraft/mods");
@@ -268,7 +342,7 @@ class PrismInstanceTest {
     @Test
     void installingAgainIsAnErrorButAnotherPackWithTheSameNameGetsANumber() throws IOException {
         fabricPack();
-        Output.out(() -> assertEquals(0, run("install", "pack")));
+        Output.out(() -> assertEquals(0, installAndLaunch("pack")));
 
         String err = Output.err(() -> assertEquals(1, run("install", "pack")));
         assertTrue(err.contains("already installed"), err);
@@ -276,7 +350,7 @@ class PrismInstanceTest {
         Files.createDirectories(packs.resolve("other"));
         Files.copy(pack().resolve(Manifest.FILE), packs.resolve("other").resolve(Manifest.FILE));
         Files.copy(pack().resolve(Lock.FILE), packs.resolve("other").resolve(Lock.FILE));
-        Output.out(() -> assertEquals(0, run("client", "install", "other")));
+        Output.out(() -> assertEquals(0, installAndLaunch("other")));
         assertTrue(Files.exists(instance("My Pack (2)").resolve("instance.cfg")));
     }
 
@@ -298,7 +372,7 @@ class PrismInstanceTest {
     @Test
     void optionsNeedsAConsole() {
         fabricPack();
-        Output.out(() -> assertEquals(0, run("install", "pack")));
+        Output.out(() -> assertEquals(0, installAndLaunch("pack")));
         String err = Output.err(() -> assertEquals(1, run("client", "options", "My Pack")));
         assertTrue(err.contains("needs a console"), err);
         err = Output.err(() -> assertEquals(1, run("client", "options", "Nope")));
@@ -307,7 +381,7 @@ class PrismInstanceTest {
 
     private void installFabricPack() {
         fabricPack();
-        Output.out(() -> assertEquals(0, run("install", "pack")));
+        Output.out(() -> assertEquals(0, installAndLaunch("pack")));
     }
 
     private int update() {
@@ -407,6 +481,119 @@ class PrismInstanceTest {
         assertTrue(out.contains("1 optional entries left out"), out);
     }
 
+    /** Puts an entry that is in the pack into an optional group. */
+    private void group(String key, String group) {
+        content.put(key, content.get(key).withOptional(true, group));
+    }
+
+    private Set<String> chosen() {
+        return new TreeSet<>(new PrismInstance(instance("My Pack"), new Http()).options().chosen());
+    }
+
+    private void choose(String... keys) {
+        PrismInstance instance = new PrismInstance(instance("My Pack"), new Http());
+        Output.out(() -> instance.apply(instance.installedPack(), setOf(keys)));
+    }
+
+    @Test
+    void anEntryThatJoinsAGroupFollowsItsAnswer() throws IOException {
+        entry("modrinth:iris", "mod", "client", "Iris");
+        entry("modrinth:bsl", "shaderpack", "client", "BSL");
+        group("modrinth:iris", "Shaders");
+        group("modrinth:bsl", "Shaders");
+        writePack("My Pack", "both");
+        Output.out(() -> assertEquals(0, installAndLaunch("pack")));
+        assertEquals(setOf(), chosen());
+
+        entry("modrinth:photon", "shaderpack", "client", "Photon");
+        group("modrinth:photon", "Shaders");
+        writePack("My Pack", "both");
+        assertEquals(0, sync(instance("My Pack"), PrismInstanceTest::neverAsked), "said no to the group: not an update");
+        assertEquals(setOf(), chosen());
+
+        choose("modrinth:iris", "modrinth:bsl", "modrinth:photon");
+        entry("modrinth:solas", "shaderpack", "client", "Solas");
+        group("modrinth:solas", "Shaders");
+        writePack("My Pack", "both");
+        String out = Output.out(() -> assertEquals(0, update()));
+        assertTrue(!out.contains("left out"), out);
+        assertEquals(setOf("modrinth:iris", "modrinth:bsl", "modrinth:photon", "modrinth:solas"), chosen());
+        assertTrue(Files.exists(instance("My Pack").resolve("minecraft/shaderpacks/modrinth-solas.zip")));
+    }
+
+    @Test
+    void aGroupOfEntriesWithDifferentAnswersIsAskedAbout() throws IOException {
+        entry("modrinth:iris", "mod", "client", "Iris");
+        entry("modrinth:bsl", "shaderpack", "client", "BSL");
+        writePack("My Pack", "both");
+        Output.out(() -> assertEquals(0, installAndLaunch("pack")));
+        choose("modrinth:iris");
+
+        group("modrinth:iris", "Shaders");
+        group("modrinth:bsl", "Shaders");
+        writePack("My Pack", "both");
+        List<String> asked = new java.util.ArrayList<>();
+        String out = Output.out(() -> assertEquals(0, sync(instance("My Pack"), (name, message, changes) -> {
+            asked.addAll(changes);
+            return PrismInstance.Answer.UPDATE;
+        })));
+
+        assertEquals(listOf("modrinth:bsl: added 1.0"), asked);
+        assertTrue(out.contains("1 optional entries left out"), out);
+        assertEquals(setOf("modrinth:iris"), chosen(), "nobody to ask: what was installed stays");
+    }
+
+    @Test
+    void anUnchosenEntryThatAnotherNeedsStaysUnchosen() throws IOException {
+        entry("modrinth:iris", "mod", "client", "Iris");
+        entry("modrinth:lib", "mod", "client", "Lib");
+        content.put("modrinth:lib", content.get("modrinth:lib").withRequiredBy(listOf("modrinth:iris")));
+        writePack("My Pack", "both");
+        Output.out(() -> assertEquals(0, installAndLaunch("pack")));
+        choose("modrinth:iris");
+
+        Output.out(() -> assertEquals(0, update()));
+
+        assertEquals(setOf("modrinth:iris"), chosen());
+        assertTrue(Files.exists(instance("My Pack").resolve("minecraft/mods/modrinth-lib.jar")));
+    }
+
+    @Test
+    void installingReportsProgressForEveryFileAndNamesTheDownloads() throws IOException {
+        Files.createDirectories(pack().resolve("client-overrides"));
+        Compat.writeString(pack().resolve("client-overrides/options.txt"), "renderDistance:12");
+        installFabricPack();
+        PrismInstance instance = new PrismInstance(instance("My Pack"), new Http());
+        Files.delete(instance("My Pack").resolve("minecraft/mods/modrinth-sodium.jar"));
+        List<String> heard = new java.util.ArrayList<>();
+        Progress progress = new Progress() {
+            @Override
+            public void total(int files) {
+                heard.add("total " + files);
+            }
+
+            @Override
+            public void next() {
+                heard.add("next");
+            }
+
+            @Override
+            public void file(String name) {
+                heard.add(name);
+            }
+
+            @Override
+            public void bytes(long read, long length) {
+                heard.add(read + "/" + length);
+            }
+        };
+
+        Output.out(() -> instance.apply(instance.installedPack(), setOf(), progress));
+
+        // bsl, faithful, sodium, options.txt
+        assertEquals(listOf("total 4", "next", "next", "next", "modrinth:sodium 1.0", "6/6", "next"), heard);
+    }
+
     @Test
     void anEntryThatBecomesOptionalStaysInstalled() throws IOException {
         installFabricPack();
@@ -488,12 +675,67 @@ class PrismInstanceTest {
         return dir;
     }
 
-    private static PrismInstance.Answer neverAsked(String pack, List<String> changes) {
+    private static PrismInstance.Answer neverAsked(String pack, String message, List<String> changes) {
         throw new AssertionError("asked about an update: " + changes);
     }
 
-    private int sync(Path dir, java.util.function.BiFunction<String, List<String>, PrismInstance.Answer> ask) {
-        return PrismInstance.sync(new Http(), api.base + "/github", dir.toString(), ask);
+    private int sync(Path dir, PrismInstance.AskToUpdate ask) {
+        return PrismInstance.sync(new Http(), api.base + "/github", dir.toString(), (pack, readme) -> true, ask);
+    }
+
+    @Test
+    void theFirstLaunchAsksUntilThePackIsInstalled() throws IOException {
+        fabricPack();
+        Path dir = exportAndImport(zipPack(), "Imported");
+        List<String> asked = new java.util.ArrayList<>();
+
+        String out = Output.out(() -> assertEquals(1, PrismInstance.sync(new Http(), api.base + "/github", dir.toString(),
+                (pack, readme) -> !asked.add(pack), PrismInstanceTest::neverAsked), "quit: the launch stops"));
+
+        assertTrue(out.contains("nothing was installed"), out);
+        assertFalse(Files.exists(dir.resolve("minecraft/mods")));
+        for (int launch = 0; launch < 2; launch++) {
+            Output.out(() -> assertEquals(0, PrismInstance.sync(new Http(), api.base + "/github", dir.toString(),
+                    (pack, readme) -> asked.add(pack), PrismInstanceTest::neverAsked)));
+        }
+        assertEquals(listOf("My Pack", "My Pack"), asked, "again after quitting, not once it is installed");
+        assertTrue(Files.exists(dir.resolve("minecraft/mods/modrinth-sodium.jar")));
+    }
+
+    @Test
+    void theFirstLaunchShowsTheReadmeAndAnUpdateItsNewMessageOnce() throws IOException {
+        fabricPack();
+        Compat.writeString(pack().resolve("README.md"), "# Hello\n");
+        Compat.writeString(pack().resolve("UPDATE.md"), "First version");
+        Path dir = exportAndImport(zipPack(), "Imported");
+        List<String> shown = new java.util.ArrayList<>();
+        Output.out(() -> PrismInstance.sync(new Http(), api.base + "/github", dir.toString(),
+                (pack, readme) -> shown.add(readme), PrismInstanceTest::neverAsked));
+        assertEquals(listOf("# Hello"), shown);
+        shown.clear();
+        PrismInstance.Answer[] answer = {PrismInstance.Answer.UPDATE};
+        PrismInstance.AskToUpdate ask = (name, message, changes) -> {
+            shown.add(message);
+            return answer[0];
+        };
+
+        entry("modrinth:one", "mod", "client", null);
+        writePack("My Pack", "both");
+        zipPack();
+        Output.out(() -> sync(dir, ask));
+        assertEquals(java.util.Collections.singletonList(null), shown, "the message from the first install isn't news");
+        shown.clear();
+
+        entry("modrinth:two", "mod", "client", null);
+        writePack("My Pack", "both");
+        Compat.writeString(pack().resolve("UPDATE.md"), "**Two** is new");
+        zipPack();
+        answer[0] = PrismInstance.Answer.PLAY;
+        Output.out(() -> sync(dir, ask));
+        answer[0] = PrismInstance.Answer.UPDATE;
+        Output.out(() -> sync(dir, ask));
+        assertEquals(listOf("**Two** is new", "**Two** is new"), shown, "again after playing the old version");
+        assertEquals(0, sync(dir, PrismInstanceTest::neverAsked));
     }
 
     @Test
@@ -588,7 +830,7 @@ class PrismInstanceTest {
         writePack("My Pack", "both");
         List<List<String>> asked = new java.util.ArrayList<>();
 
-        String out = Output.out(() -> assertEquals(0, sync(dir, (name, changes) -> {
+        String out = Output.out(() -> assertEquals(0, sync(dir, (name, message, changes) -> {
             assertEquals("My Pack", name);
             asked.add(changes);
             return PrismInstance.Answer.PLAY;
@@ -597,10 +839,10 @@ class PrismInstanceTest {
         assertFalse(Files.exists(added), "played the installed version");
         assertTrue(out.contains("offered again on the next launch"), out);
 
-        Output.out(() -> assertEquals(1, sync(dir, (name, changes) -> PrismInstance.Answer.EXIT)));
+        Output.out(() -> assertEquals(1, sync(dir, (name, message, changes) -> PrismInstance.Answer.EXIT)));
         assertFalse(Files.exists(added), "the launch stopped, nothing changed");
 
-        Output.out(() -> assertEquals(0, sync(dir, (name, changes) -> PrismInstance.Answer.UPDATE)));
+        Output.out(() -> assertEquals(0, sync(dir, (name, message, changes) -> PrismInstance.Answer.UPDATE)));
         assertTrue(Files.exists(added));
 
         assertEquals(0, sync(dir, PrismInstanceTest::neverAsked), "nothing new: nothing asked");
@@ -627,7 +869,7 @@ class PrismInstanceTest {
         entry("modrinth:distant-horizons", "mod", "client", "Distant Horizons");
         writePack("My Pack", "both");
         List<String> asked = new java.util.ArrayList<>();
-        Output.out(() -> sync(dir, (name, changes) -> {
+        Output.out(() -> sync(dir, (name, message, changes) -> {
             asked.addAll(changes);
             return PrismInstance.Answer.UPDATE;
         }));
@@ -636,12 +878,34 @@ class PrismInstanceTest {
     }
 
     @Test
+    void aZippedPacksUpdateIsOfferedAgainAfterPlayingTheInstalledVersion() throws IOException {
+        fabricPack();
+        String url = zipPack();
+        Output.out(() -> assertEquals(0, installAndLaunch(url)));
+        entry("modrinth:entity-culling", "mod", "client", null);
+        writePack("My Pack", "both");
+        zipPack();
+        List<String> asked = new java.util.ArrayList<>();
+
+        for (PrismInstance.Answer answer : listOf(PrismInstance.Answer.PLAY, PrismInstance.Answer.UPDATE)) {
+            Output.out(() -> assertEquals(0, sync(instance("My Pack"), (name, message, changes) -> {
+                asked.addAll(changes);
+                return answer;
+            })));
+        }
+
+        assertEquals(listOf("modrinth:entity-culling: added 1.0", "modrinth:entity-culling: added 1.0"), asked);
+        assertTrue(Files.exists(instance("My Pack").resolve("minecraft/mods/modrinth-entity-culling.jar")));
+        assertEquals(0, sync(instance("My Pack"), PrismInstanceTest::neverAsked));
+    }
+
+    @Test
     void aNewGameVersionIsListedInTheUpdate() throws IOException {
         installFabricPack();
         new Lock(new Lock.Game("1.21.5", "fabric", "0.20.0"), null, content).write(pack());
         List<String> asked = new java.util.ArrayList<>();
 
-        Output.out(() -> assertEquals(1, sync(instance("My Pack"), (name, changes) -> {
+        Output.out(() -> assertEquals(1, sync(instance("My Pack"), (name, message, changes) -> {
             asked.addAll(changes);
             return PrismInstance.Answer.UPDATE;
         })));
