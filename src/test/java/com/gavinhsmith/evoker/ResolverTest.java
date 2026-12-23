@@ -42,7 +42,7 @@ class ResolverTest {
             calls.add(ref);
             List<V> versions = projects.get(ref);
             if (versions.isEmpty()) throw new EvokerException(ref + " has no version");
-            V v = versions.getLast();
+            V v = versions.get(versions.size() - 1);
             for (V candidate : versions) {
                 if (candidate.id().equals(exactVersionId) || candidate.version().equals(version)) v = candidate;
             }

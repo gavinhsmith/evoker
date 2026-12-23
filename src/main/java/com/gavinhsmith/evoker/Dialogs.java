@@ -120,7 +120,7 @@ final class Dialogs {
         } catch (InvocationTargetException e) {
             throw new EvokerException("cannot show a window: " + e.getCause(), e);
         }
-        return result.getFirst();
+        return result.get(0);
     }
 
     private static String html(String text) {
