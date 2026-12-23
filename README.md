@@ -11,7 +11,7 @@ evoker locks the exact versions and builds it on your server and on your players
 [![Downloads](https://img.shields.io/github/downloads/gavinhsmith/evoker/total)](https://github.com/gavinhsmith/evoker/releases)
 [![CI](https://github.com/gavinhsmith/evoker/actions/workflows/ci.yml/badge.svg)](https://github.com/gavinhsmith/evoker/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/gavinhsmith/evoker)](LICENSE.md)
-![Java 21+](https://img.shields.io/badge/java-21%2B-blue)
+![Java 8+](https://img.shields.io/badge/java-8%2B-blue)
 
 [Install](#install) · [Quick start](#quick-start) · [Documentation](https://github.com/gavinhsmith/evoker/wiki) · [Report a bug](https://github.com/gavinhsmith/evoker/issues)
 
@@ -45,7 +45,7 @@ Running a modded server usually means hunting down jars, matching versions by ha
 
 **Clients:** [Prism Launcher](https://prismlauncher.org)
 
-Runs on Windows, Linux and macOS with Java 21 or newer.
+Runs on Windows, Linux and macOS with Java 8 or newer (the servers it runs may need a newer one).
 
 ## Install
 
@@ -134,7 +134,7 @@ evoker is young (0.x). If something doesn't work with your pack, server, a mod, 
 
 ## Contributing
 
-**Prerequisites:** JDK 21 and git. Maven is not needed; use the wrapper.
+**Prerequisites:** JDK 8 or newer and git. Maven is not needed; use the wrapper. With [SDKMAN!](https://sdkman.io), `sdk env install` installs the JDK in `.sdkmanrc`.
 
 ```sh
 ./mvnw verify                  # build + unit and integration tests (offline)

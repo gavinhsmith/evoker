@@ -43,8 +43,8 @@ follow redirects between http and https; and `java -version` says `1.8.0`, which
 
 ## Steps
 
-Each is a commit that passes `./mvnw verify` on a newer JDK with `maven.compiler.release` at the level reached, so it can
-be bisected; the last ones pass on Java 8 itself.
+All done. Each is a commit that passes `./mvnw verify` on a newer JDK with `maven.compiler.release` at the level
+reached, so it can be bisected; from step 7 on it also passes on Java 8 itself.
 
 1. Jackson 3 → 2 and JUnit 6 → 5, the last lines that run on Java 8
 2. `release` 17: no `getFirst` / `getLast`
@@ -54,3 +54,11 @@ be bisected; the last ones pass on Java 8 itself.
 6. `release` 9: no `var` or Java 10 / 11 library calls
 7. `release` 8: no Java 9 library calls; then build and test on Java 8 itself
 8. CI, install scripts and documentation
+
+## What's different afterwards
+
+- An upstream answering with invalid JSON is an error message instead of a crash, and so is a redirect from https to http.
+- HTTP/2 is no longer used.
+- `evoker server start` runs the server with the `java` setting as before, so where that is Java 8, newer Minecraft
+  versions need it pointed at a newer Java.
+- On Java 8, the test that starts a NeoForge server is skipped: `java` reads its `@argument` files from version 9.

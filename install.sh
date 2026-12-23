@@ -40,11 +40,12 @@ chmod +x "$dir/evoker"
 
 java_cmd="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 if ! command -v "$java_cmd" >/dev/null 2>&1; then
-  echo "warning: Java not found. evoker needs Java 21 or newer (https://adoptium.net)." >&2
+  echo "warning: Java not found. evoker needs Java 8 or newer (https://adoptium.net)." >&2
 else
-  major="$("$java_cmd" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -n 1)"
-  if [ -n "$major" ] && [ "$major" -lt 21 ]; then
-    echo "warning: found Java $major; evoker needs Java 21 or newer (https://adoptium.net)." >&2
+  # Java 8 calls itself 1.8.0
+  major="$("$java_cmd" -version 2>&1 | sed -n 's/.*version "\(1\.\)\{0,1\}\([0-9]*\).*/\2/p' | head -n 1)"
+  if [ -n "$major" ] && [ "$major" -lt 8 ]; then
+    echo "warning: found Java $major; evoker needs Java 8 or newer (https://adoptium.net)." >&2
   fi
 fi
 

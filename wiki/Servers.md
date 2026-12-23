@@ -65,6 +65,8 @@ Settings for this server, changed with `evoker config` inside the server folder 
 | `jvmArgs` | `[]` | Arguments for that JVM, e.g. `["-Xmx4G"]`. |
 | `syncOnStart` | `true` | `server start` runs `server sync` first. |
 
+evoker itself runs on Java 8, but Minecraft doesn't: 1.20.5, for one, needs Java 21. This Java also runs the Quilt, NeoForge and Spigot installers. If the `java` on your `PATH` is older, point this setting at a newer one before `server install`: `evoker config java /path/to/jdk-21/bin/java`.
+
 ## `.evoker` folder
 
 evoker's state for this server. Don't edit it; deleting it makes evoker forget the install (the server files stay).

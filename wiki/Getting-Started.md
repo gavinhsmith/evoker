@@ -2,7 +2,7 @@
 
 ## 1. Install
 
-evoker needs **Java 21 or newer** ([Adoptium](https://adoptium.net) is a good source).
+evoker needs **Java 8 or newer** ([Adoptium](https://adoptium.net) is a good source). Minecraft servers may need a newer one: see [`java`](Servers#configuration).
 
 **Linux / macOS:**
 
