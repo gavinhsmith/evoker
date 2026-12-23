@@ -147,6 +147,12 @@ final class Modrinth implements Source {
     }
 
     /** A project by id or slug, or null. */
+    @Override
+    public String slug(String projectId) {
+        JsonNode project = project(projectId);
+        return project == null ? projectId : project.path("slug").asText(projectId);
+    }
+
     private JsonNode project(String ref) {
         JsonNode project = projects.get(ref);
         return project != null ? project : http.jsonOrNull(api + "/project/" + Http.enc(ref));

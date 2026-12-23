@@ -7,6 +7,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -119,6 +120,7 @@ final class Resolver {
             if (content.forced()) forced.put(key, key);
         });
 
+        Set<String> excluded = new HashSet<>(), kept = new HashSet<>();
         int prepared = 0; // how many jobs at the head of the queue their sources know about
         while (!queue.isEmpty()) {
             if (prepared == 0) {
@@ -128,6 +130,11 @@ final class Resolver {
             prepared--;
             Job job = queue.poll();
             String key = job.key() != null ? job.key() : keyByProject.get(job.source() + ":" + job.ref());
+            String exclusion = exclusion(job, key, manifest);
+            if (exclusion != null) {
+                excluded.add(job.parent() + " " + exclusion);
+                continue;
+            }
             Source.Resolution r;
             if (key != null && resolved.containsKey(key)) {
                 // Already resolved: just record who needs it, and settle exact-version conflicts.
@@ -161,6 +168,7 @@ final class Resolver {
                     if (lockedKey == null) throw e;
                     Main.warn(e.getMessage() + "; keeping " + lockedKey + " " + locked.get(lockedKey).version());
                     r = keep(lockedKey, locked);
+                    kept.add(lockedKey);
                 }
                 if (key == null) key = job.source() + ":" + r.slug();
                 keyByProject.put(job.source() + ":" + r.entry().projectId(), key);
@@ -177,6 +185,11 @@ final class Resolver {
             }
         }
 
+        manifest.content().forEach((key, content) -> content.exclude().forEach(dependency -> {
+            if (!excluded.contains(key + " " + dependency) && !kept.contains(key)) {
+                Main.warn(key + " excludes " + dependency + ", which it doesn't need");
+            }
+        }));
         for (String[] pair : incompatible) {
             String other = keyByProject.get(pair[1]);
             if (other != null) Main.warn(pair[0] + " is marked incompatible with " + other);
@@ -188,6 +201,22 @@ final class Resolver {
             result.put(key, r.entry().withRequiredBy(by == null ? null : Compat.copyOf(by)));
         });
         return finish(result, manifest);
+    }
+
+    /** The item of its parent's "exclude" that a dependency (key, if resolved already) falls under, or null. */
+    private String exclusion(Job job, String key, Manifest manifest) {
+        Manifest.Content parent = job.parent() == null ? null : manifest.content().get(job.parent());
+        if (parent == null || parent.exclude().isEmpty()) return null;
+        List<String> names = new ArrayList<>(listOf(job.source() + ":" + job.ref()));
+        if (key != null) names.add(key);
+        try {
+            names.add(job.source() + ":" + sourceNamed(job.source()).slug(job.ref()));
+        } catch (RateLimitedException e) {
+            throw e;
+        } catch (EvokerException e) {
+            // resolving it will say what is wrong
+        }
+        return parent.exclude().stream().filter(names::contains).findFirst().orElse(null);
     }
 
     /** Tells each source which of these jobs it is about to resolve: everything not resolved yet. */

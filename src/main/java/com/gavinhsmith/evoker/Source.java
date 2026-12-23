@@ -16,6 +16,11 @@ interface Source {
     /** Told what is about to be resolved, to look it up in few requests. Never fails on a single entry. */
     default void prepare(List<Lookup> lookups, Manifest.Game game) {}
 
+    /** The name a project has in evoker.json, for a dependency's project id. */
+    default String slug(String projectId) {
+        return projectId;
+    }
+
     /** What resolve will be called with, and the entry's locked version (or null). */
     static final class Lookup extends Value {
         private final String ref;

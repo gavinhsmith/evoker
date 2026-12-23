@@ -37,4 +37,4 @@ Update evoker from that page, or re-run the [install script](Getting-Started#1-i
 | `0` | 0.6.0 | No `format` field; `evoker.lock` has `"lockVersion": 2`. |
 | `1` | 0.7.0 | `format` in every file; `lockVersion` removed. |
 | `2` | 0.8.0 | `evoker.json` entries may have `"force": true` ([`add --force`](Commands#pack)). Nothing else changed, but evoker 0.7.0 would drop the key when rewriting the pack, so it refuses format 2. |
-| `3` | 0.10.0 | Optional entries may have a `"group"` ([`add --group`](Commands#pack)), in `evoker.json` and `evoker.lock`. Nothing else changed, but evoker 0.9.0 would drop the key, so it refuses format 3. |
+| `3` | 0.10.0 | Optional entries may have a `"group"` ([`add --group`](Commands#pack)), in `evoker.json` and `evoker.lock`, and `evoker.json` entries an `"exclude"` (`add --exclude`). Nothing else changed, but evoker 0.9.0 would drop the keys, so it refuses format 3. |

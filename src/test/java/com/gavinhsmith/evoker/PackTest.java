@@ -361,6 +361,14 @@ class PackTest {
     }
 
     @Test
+    void anExcludedDependencyIsNamedByItsSlug() {
+        fabricPack("both");
+        Output.err(() -> assertEquals(0, run("add", "alpha", "--exclude", "beta, nothing")));
+        assertEquals(setOf("modrinth:alpha"), Lock.read(dir).content().keySet(), "alpha depends on BBBB, which is beta");
+        assertEquals(listOf("modrinth:beta", "modrinth:nothing"), Manifest.read(dir).content().get("modrinth:alpha").exclude());
+    }
+
+    @Test
     void addFailureLeavesThePackUntouched() throws IOException {
         fabricPack("both");
         String manifest = Compat.readString(dir.resolve(Manifest.FILE)), lock = Compat.readString(dir.resolve(Lock.FILE));
