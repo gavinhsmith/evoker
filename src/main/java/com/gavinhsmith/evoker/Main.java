@@ -854,7 +854,7 @@ public final class Main {
             }
             if (v != null) {
                 content.put("modrinth:" + slugs.get(v.path("project_id").asText("")),
-                        new Manifest.Content(v.path("version_number").asText(""), side, optional, type, null));
+                        new Manifest.Content(v.path("version_number").asText(""), side, optional, type, null, true));
             } else {
                 content.put("url:" + fileName(f.path()), new Manifest.Content(null,
                         side == null && type.equals("mod") ? "both" : side, optional, type, f.url()));
@@ -868,8 +868,12 @@ public final class Main {
         copyOverrides.run();
 
         String name = pack.name().trim().isEmpty() ? "Imported pack" : pack.name();
+        // The modpack works as it is, so a dependency that can't be resolved doesn't stop the import (a mod for several
+        // loaders may "require" one that is only for another). Only entries that lack one stay forced.
+        Lock lock = lock(new Manifest(name, "both", pack.game(), content), Lock.empty(), key -> false, false, content.keySet());
+        content.replaceAll((key, c) -> resolver.incomplete().contains(key) ? c
+                : new Manifest.Content(c.version(), c.side(), c.optional(), c.type(), c.url()));
         Manifest manifest = new Manifest(name, "both", pack.game(), content);
-        Lock lock = lock(manifest, Lock.empty(), key -> false, false);
         manifest.write(dir);
         lock.write(dir);
         long fromModrinth = content.keySet().stream().filter(k -> k.startsWith("modrinth:")).count();

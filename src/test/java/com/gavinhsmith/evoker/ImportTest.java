@@ -291,6 +291,22 @@ class ImportTest {
     }
 
     @Test
+    void aDependencyThatCannotBeResolvedIsLeftOut() throws IOException {
+        prismInstance(dir.resolve("inst"), "");
+        api.bytes(FakeApi.modrinthVersions("BBBB", "1.21.4"), "[]".getBytes()); // like Kotlin for Forge, on Fabric
+
+        String err = Output.err(() -> assertEquals(0, run("import", "inst")));
+
+        assertTrue(err.contains("modrinth:alpha needs modrinth:BBBB, which can't be resolved"), err);
+        Map<String, Manifest.Content> content = Manifest.read(dir).content();
+        assertEquals(new Manifest.Content("2.0", null, null, "mod", null, true), content.get("modrinth:alpha"),
+                "forced, so that later updates accept it too");
+        assertEquals(null, content.get("url:zoom-1.0").force());
+        assertEquals(content.keySet(), Lock.read(dir).content().keySet());
+        assertEquals(0, run("update"));
+    }
+
+    @Test
     void importsAZippedPrismInstanceWithItsOptionsTxt() throws IOException {
         Path inst = prismInstance(dir.resolve("export").resolve("Prism Pack"), "");
         Files.write(dir.resolve("Prism Pack.zip"), PrismInstanceTest.zip(inst, "Prism Pack/"));
