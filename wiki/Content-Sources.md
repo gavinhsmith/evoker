@@ -170,7 +170,7 @@ evoker import ~/.local/share/PrismLauncher/instances/my-instance --options-txt
 1. **Pack:** `name` comes from `instance.cfg`; the Minecraft version and the loader (`fabric`, `quilt`, `neoforge`, or vanilla) from `mmc-pack.json`; `side` is `both`. Forge instances aren't supported.
 2. **Mods, resource packs, shaders** in the instance's `minecraft/` folder (`mods/*.jar`, `resourcepacks/*.zip`, `shaderpacks/*.zip`) become entries. Disabled mods (`.jar.disabled`) are imported like the others.
    - Files Modrinth recognizes by their sha512 become pinned `modrinth:` entries. evoker works their side out from Modrinth.
-   - For files installed through Prism's mod browser, Prism keeps a metafile (`mods/.index/*.pw.toml`, packwiz's format). Its side and `optional` are read the same way as a [packwiz](#packwiz-packs) pack's, and its download URL makes a file Modrinth doesn't know a `url:` entry.
+   - For files installed through Prism's mod browser, Prism keeps a metafile (`mods/.index/*.pw.toml`, or for shaders `shaderpacks/*.pw.toml`; packwiz's format). Its side and `optional` are read the same way as a [packwiz](#packwiz-packs) pack's, and its download URL makes a file Modrinth doesn't know a `url:` entry.
    - Files Modrinth doesn't know and that have no download URL (CurseForge-only or hand-added jars) are skipped, with a warning listing them: add them with `evoker add url:`. Resource pack folders (not zipped) are skipped too.
 3. **Configs:** `config/`, `defaultconfigs/` and `kubejs/` are copied into the pack's `overrides/`. With `--options-txt`, `options.txt` (video settings, keybinds) goes into `client-overrides/`; without it, it stays out, since it's the player's own. Worlds, screenshots, logs and the rest of the instance are never imported.
 

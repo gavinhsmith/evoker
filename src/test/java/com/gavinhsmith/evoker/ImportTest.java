@@ -307,6 +307,20 @@ class ImportTest {
     }
 
     @Test
+    void readsTheMetafilesPrismKeepsNextToShaders() throws IOException {
+        Path shaders = prismInstance(dir.resolve("inst"), "").resolve("minecraft/shaderpacks");
+        Files.createDirectories(shaders);
+        Compat.writeString(shaders.resolve("Pretty 1.zip"), "shader");
+        Compat.writeString(shaders.resolve("pretty.pw.toml"), "filename = 'Pretty 1.zip'\nside = 'client'\n"
+                + "[download]\nurl = '" + api.base + "/files/shader.zip'\n");
+
+        String err = Output.err(() -> assertEquals(0, run("import", "inst")));
+
+        assertEquals(api.base + "/files/shader.zip", Manifest.read(dir).content().get("url:Pretty-1").url());
+        assertTrue(!err.contains("pw.toml"), err);
+    }
+
+    @Test
     void aFailedImportLeavesNothingBehind() throws IOException {
         prismInstance(dir.resolve("inst"), "");
         api.bytes(FakeApi.modrinthVersions("AAAA", "1.21.4"), "[]".getBytes())
