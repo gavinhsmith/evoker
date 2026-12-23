@@ -7,6 +7,7 @@ import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.function.Function;
 
 /**
  * evoker self-update: replaces the running evoker.jar with the newest GitHub release's, checked against the sha256
@@ -19,11 +20,21 @@ final class SelfUpdate {
 
     private SelfUpdate() {}
 
+    /** evoker self-update: updates jar (this evoker, at version); dryRun only says what it would do. */
+    static void run(Http http, String github, Path jar, String version, boolean dryRun) {
+        run(http, github, jar, version, latest -> {
+            if (!dryRun) return Terminal.download("evoker " + latest);
+            Main.log("evoker " + latest + " is available (this is " + version + "); nothing was changed (--dry-run)");
+            return null;
+        });
+    }
+
     /**
-     * Updates jar (this evoker, at version) from github's newest release; dryRun only says what it would do. True when
-     * a newer evoker.jar was installed (on Windows: once this process exits).
+     * Updates jar (this evoker, at version) from github's newest release, if that is newer: start hears its version,
+     * and returns what shows the download, or null to leave it. True when a newer evoker.jar was installed (on
+     * Windows: once this process exits).
      */
-    static boolean run(Http http, String github, Path jar, String version, boolean dryRun) {
+    static boolean run(Http http, String github, Path jar, String version, Function<String, Progress> start) {
         if (!version.matches("\\d+(\\.\\d+)*")) {
             throw new EvokerException("this is a development build of evoker (" + version + "); download a release from "
                     + DOWNLOAD);
@@ -41,14 +52,17 @@ final class SelfUpdate {
         JsonNode asset = null;
         for (JsonNode a : release.path("assets")) if (a.path("name").asText("").equals("evoker.jar")) asset = a;
         if (asset == null) throw new EvokerException("the evoker " + latest + " release has no evoker.jar; download it from " + DOWNLOAD);
-        if (dryRun) {
-            Main.log("evoker " + latest + " is available (this is " + version + "); nothing was changed (--dry-run)");
-            return false;
+        Http.Fetched f;
+        try (Progress progress = start.apply(latest)) {
+            if (progress == null) return false;
+            Main.step("downloading evoker " + latest);
+            progress.total(1);
+            progress.next();
+            progress.file("evoker " + latest);
+            f = http.download(asset.path("browser_download_url").asText(""), jar.toAbsolutePath().getParent(), "SHA-256",
+                    null, progress);
         }
-
-        Main.log("downloading evoker " + latest);
         boolean done;
-        Http.Fetched f = http.download(asset.path("browser_download_url").asText(""), jar.toAbsolutePath().getParent(), "SHA-256");
         try {
             String digest = asset.path("digest").asText(null);
             if (digest == null) {

@@ -264,11 +264,12 @@ final class Mrpack extends Value {
     /** The lock's entries a game folder holds (mods, resource packs, shaders): key → path. Warns about the rest. */
     static Map<String, String> exported(Lock lock) {
         TreeMap<String, String> paths = new TreeMap<>();
+        Map<String, String> names = FileNames.of(lock);
         List<String> skipped = new ArrayList<>();
         lock.content().forEach((key, e) -> {
-            String path = PrismInstance.gamePath(key, e);
-            if (path == null) skipped.add(key);
-            else paths.put(key, path);
+            String folder = PrismInstance.folder(e.type());
+            if (folder == null) skipped.add(key);
+            else paths.put(key, folder + "/" + names.get(key));
         });
         if (!skipped.isEmpty()) Main.warn("leaving out " + skipped + ": plugins and data packs have no place in a modpack");
         return paths;
@@ -288,7 +289,7 @@ final class Mrpack extends Value {
         for (Map.Entry<String, String> exported : exported(lock).entrySet()) {
             String key = exported.getKey();
             Lock.Entry e = lock.content().get(key);
-            Main.log("hashing " + key);
+            Main.step("hashing " + key);
             Http.Fetched f = http.download(e.url(), temp, Http.algo(e.hash()));
             try {
                 if (!e.hash().equals(f.hash())) {

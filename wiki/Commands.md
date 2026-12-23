@@ -29,6 +29,20 @@ Pack commands only change `evoker.json` and `evoker.lock`. They resolve versions
 
 `--output=json` works only with `list` and `--dry-run`. Errors print `error: ...` and exit with code 1; a failed command leaves `evoker.json` and `evoker.lock` unchanged. Warnings print `evoker: warning: ...` and never stop the command.
 
+At a terminal, evoker uses colors, shows what it is looking up or downloading in a last line that goes away again, and leaves out the `evoker:` in front of its lines. Everywhere else (a pipe, a log, Prism, systemd) it prints plain lines, one per download. Set `NO_COLOR=1` to have no colors at a terminal either. For scripts, use `--output=json`: the text may change between versions.
+
+Commands that change a pack, and `server sync`, list what changed:
+
+```
++ modrinth:modmenu     13.0.4
++ modrinth:fabric-api  0.119.4+1.21.4  dependency of modrinth:modmenu
+~ modrinth:sodium      0.6.12 -> 0.6.13
+- modrinth:iris        1.8.8
+2 added, 1 updated, 1 removed
+```
+
+`+` is added, `~` updated, `-` removed, and `=` a pinned entry that `upgrade` left alone.
+
 ### Upgrades never fail on content
 
 When Modrinth, Hangar or a loader's API answers that there were too many requests (Modrinth allows 300 a minute), evoker waits as long as it asks and tries again. If it still refuses after three waits, the command stops with an error, without writing `evoker.json` or `evoker.lock`.
@@ -54,7 +68,7 @@ See [Servers](Servers).
 |---|---|
 | `install <pack>` | Creates a Prism Launcher instance for the pack, which updates before every launch. Its [first launch](Clients#the-first-launch) asks about optional entries and downloads the content. `client install <pack>` is the same. |
 | `client sync <pack>` | Checks for a newer version of the pack and installs it. This is what Prism runs before every launch; there, it asks first (see [Updates on launch](Clients#updates-on-launch)). |
-| `client options <pack>` | Asks about the optional entries and groups again and installs or removes them to match. |
+| `client options <pack>` | Asks about the optional entries and groups again and installs or removes them to match. Pressing Enter keeps what you have. |
 
 `<pack>` is the pack's name or its instance folder. See [Clients](Clients).
 
@@ -64,8 +78,8 @@ See [Servers](Servers).
 |---|---|
 | `config [path] [value]` | Shows or changes how evoker behaves. See [Configuration](Configuration). |
 | `self-update [--dry-run]` | Updates evoker to the newest [release](https://github.com/gavinhsmith/evoker/releases/latest), checking the download against the sha256 GitHub publishes. `--dry-run` only says whether there is one. On Windows, where a running `evoker.jar` can't be replaced, the new one takes its place as soon as the command exits (stop evoker servers running from it first). Development builds can't update themselves. |
-| `version` | Prints the evoker version. |
-| `help` | Prints the command list. |
+| `version`, `-v`, `--version` | Prints the evoker version. |
+| `help`, `-h`, `--help` | Prints the command list. |
 
 ## Pack URLs
 

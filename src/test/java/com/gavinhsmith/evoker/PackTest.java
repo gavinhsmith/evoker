@@ -154,9 +154,9 @@ class PackTest {
         assertEquals("My Pack", read.name());
         assertEquals(new Manifest.Game("1.21.4", "fabric", "0.19.5"), read.game());
         assertEquals(listOf(
-                new Mrpack.PackFile("mods/modrinth-BBBB.jar", FakeServer.hash("SHA-512", beta), api.base + "/files/beta-1.jar",
+                new Mrpack.PackFile("mods/beta-1.jar", FakeServer.hash("SHA-512", beta), api.base + "/files/beta-1.jar",
                         "required", "required"),
-                new Mrpack.PackFile("shaderpacks/url-shiny.zip", FakeServer.hash("SHA-512", "shader".getBytes()),
+                new Mrpack.PackFile("shaderpacks/shader.zip", FakeServer.hash("SHA-512", "shader".getBytes()),
                         api.base + "/dl/shader.zip", "optional", "unsupported")), read.files());
         assertEquals(2, read.overrides());
 
@@ -177,9 +177,9 @@ class PackTest {
         Mrpack read = packwiz.read();
         assertEquals(new Manifest.Game("1.21.4", "fabric", "0.19.5"), read.game());
         assertEquals(listOf(
-                new Mrpack.PackFile("mods/modrinth-BBBB.jar", FakeServer.hash("SHA-512", beta), api.base + "/files/beta-1.jar",
+                new Mrpack.PackFile("mods/beta-1.jar", FakeServer.hash("SHA-512", beta), api.base + "/files/beta-1.jar",
                         "unknown", "unknown"),
-                new Mrpack.PackFile("shaderpacks/url-shiny.zip", null, api.base + "/dl/shader.zip", "optional", "unsupported")),
+                new Mrpack.PackFile("shaderpacks/shader.zip", null, api.base + "/dl/shader.zip", "optional", "unsupported")),
                 read.files());
         assertEquals(1, read.overrides());
         packwiz.copyOverrides(dir.resolve("copy"));
@@ -333,7 +333,7 @@ class PackTest {
         assertTrue(err.contains("one at a time"), err);
 
         String out = Output.out(() -> Output.err(() -> assertEquals(0, run("add", "alpha", "modrinth:beta@1.0", "--optional"))));
-        assertTrue(out.contains("added modrinth:alpha") && out.contains("added modrinth:beta"), out);
+        assertTrue(out.contains("+ modrinth:alpha") && out.contains("+ modrinth:beta"), out);
         Map<String, Manifest.Content> content = Manifest.read(dir).content();
         assertEquals(new Manifest.Content("latest", null, true, null, null), content.get("modrinth:alpha"));
         assertEquals(new Manifest.Content("1.0", null, true, null, null), content.get("modrinth:beta"));

@@ -69,7 +69,12 @@ The zip holds the instance without its content:
 
 [The first launch](#the-first-launch) downloads the pack, as for an instance made with `evoker install`.
 
-**The instance's evoker updates itself.** At most once a day, before a launch, it checks for a newer evoker release and installs it (checked against the sha256 GitHub publishes), as [`self-update`](Commands#everywhere) does. A failed check is only a warning. When the pack moves to a [newer evoker's format](Formats#a-newer-pack), it updates evoker right away and asks the player to press Launch again. An instance exported from a development build can't update its evoker.
+**The instance's evoker updates itself first.** At most once a day, before it looks at the pack, it checks for a newer evoker release. If there is one, a window says *evoker needs an update*, with both versions:
+
+- **Update** installs it (checked against the sha256 GitHub publishes), as [`self-update`](Commands#everywhere) does, then stops the launch and asks the player to press Launch again, which runs the new evoker.
+- **Quit**, or closing the window, stops the launch. The next one asks again.
+
+Outside Prism, or with no display, it updates without asking. A failed check or download is only a warning, and the launch goes on. When the pack moves to a [newer evoker's format](Formats#a-newer-pack), evoker looks for its update right away. An instance exported from a development build can't update its evoker.
 
 An installed evoker can manage an exported instance too (`evoker client sync "My Pack"`, `evoker client options "My Pack"`). The pre-launch command keeps pointing at the instance's own evoker.
 
@@ -78,10 +83,14 @@ An installed evoker can manage an exported instance too (`evoker client sync "My
 Before every launch, Prism runs `evoker client sync`:
 
 1. Fetches the pack again from where it was installed from.
-2. **Nothing changed:** the launch continues.
+2. **Nothing changed:** a window says that the pack's mods are up to date. It launches the game by itself after 3 seconds, or:
+   - **Launch:** right away.
+   - **Optional resources:** choose the pack's [optional content](#optional-content) again. **Done** installs or removes files to match, then the game launches; Cancel goes back. Only there if the pack has optional content.
+   - **Quit**, or closing the window: the launch stops.
 3. **Something you'd play with changed:** a window lists the changes (the game version, mods, resource and shader packs you have or would get, new optional entries, client configs), with the author's [message](#messages-from-the-pack) if there is a new one, and asks:
    - **Update:** downloads and deletes files to match, then the launch continues with the new content.
-   - **Play current version:** the launch continues with what's installed. The window comes back on the next launch.
+   - **Optional resources:** updates too, after choosing the pack's optional content again. Cancel goes back. Only there if the pack has optional content.
+   - **Play current:** the launch continues with what's installed. The window comes back on the next launch.
    - **Exit:** the launch stops (Prism reports the pre-launch command failed). Closing the window does the same.
 
    The window notes that servers may require the newest version to join. Changes to server-only entries, and to optional entries you didn't choose, don't count. Run outside Prism (`evoker client sync` in a terminal), or with no display, evoker updates without asking.
@@ -92,7 +101,7 @@ Prism saves its own copy of `mmc-pack.json` about five seconds after loading it,
 
 **While files download**, a window shows two bars: the whole pack (file 41 of 128) and the file being downloaded, by name and size. It opens only when something has to be downloaded.
 
-**Launching is never blocked by updates:** if the pack can't be fetched (offline, the URL is gone) or a file can't be downloaded, evoker warns and the game launches with what's installed. A file that doesn't match its locked hash is never installed.
+**Launching is never blocked by updates:** if the pack can't be fetched (offline, the URL is gone) or a file can't be downloaded, evoker warns and the game launches with what's installed, without a window. A file that doesn't match its locked hash is never installed.
 
 Run it yourself any time:
 
@@ -115,7 +124,7 @@ Headings, paragraphs, lists, bold, italics, code and `http(s)` links are shown; 
 evoker client options "My Pack"
 ```
 
-Asks about every optional entry and [group](Content-Sources#groups) again, and installs or removes files to match.
+Asks about every optional entry and [group](Content-Sources#groups) again, and installs or removes files to match. The windows before a launch have a button for the same (see [Updates on launch](#updates-on-launch)).
 
 ## Memory and Java flags
 
@@ -144,8 +153,10 @@ If evoker.jar moves (reinstalling evoker to a different folder), run `evoker cli
 
 | Type | Path in the instance |
 |---|---|
-| mod | `minecraft/mods/<source>-<projectId>.jar` |
-| resource pack | `minecraft/resourcepacks/<source>-<projectId>.zip` |
-| shader pack | `minecraft/shaderpacks/<source>-<projectId>.zip` |
+| mod | `minecraft/mods/` |
+| resource pack | `minecraft/resourcepacks/` |
+| shader pack | `minecraft/shaderpacks/` |
+
+Files keep the [names their authors gave them](Content-Sources#file-names). When an update renames a resource pack or shader that you have selected, evoker selects the new file: in `options.txt`, and for shaders in Iris' (or Oculus') settings, along with the options you set for that shader.
 
 Data packs and plugins are server-only.

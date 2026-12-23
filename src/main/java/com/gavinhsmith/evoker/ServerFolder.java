@@ -114,7 +114,7 @@ final class ServerFolder {
         Manifest noPins = pack.manifest().withContent(mapOf());
         if (dryRun) {
             Main.printChanges(before, serverSide(pack.lock()), noPins, setOf(), output);
-            if (output.equals("text")) Main.log("nothing was changed (--dry-run)");
+            if (output.equals("text")) Main.dryRun();
             return;
         }
         apply(pack);
@@ -126,6 +126,13 @@ final class ServerFolder {
      * longer in the pack, and records it all. A content file that can't be downloaded keeps what is there.
      */
     private void apply(Pack pack) {
+        try (Progress progress = Terminal.install()) {
+            apply(pack, progress);
+        }
+    }
+
+    private void apply(Pack pack, Progress progress) {
+        Installer installer = new Installer(dir, http, progress);
         Lock lock = pack.lock();
         if (lock.game() == null || lock.server() == null) {
             throw new EvokerException("the pack's " + Lock.FILE + " has no server; its author needs to run evoker update");
@@ -145,13 +152,16 @@ final class ServerFolder {
         files.add(jar);
         Server.runInstaller(dir, game.loader(), game.version(), game.build(), hash, Config.server(dir).string("java"));
 
+        progress.total(serverSide(lock).content().size() + Overrides.forSide(lock.overrideFiles(), "server").size());
         String levelName = installer.levelName();
         String resourcePack = null;
-        Map<String, String> keys = new HashMap<>();
+        Map<String, String> names = FileNames.of(lock);
+        Installer.Placed placed = new Installer.Placed(dir, before.files(), installedLock());
         for (Map.Entry<String, Lock.Entry> e : lock.content().entrySet()) {
             String key = e.getKey();
             Lock.Entry entry = e.getValue();
             if (!entry.sides().contains("server")) continue;
+            progress.next();
             if (entry.type().equals("resourcepack")) {
                 if (resourcePack == null) {
                     resourcePack = key;
@@ -162,23 +172,17 @@ final class ServerFolder {
                 }
                 continue;
             }
-            Path path = installer.path(key, entry, levelName);
-            if (path == null) continue;
-            try {
-                installer.fetch(entry.version() == null ? key : key + " " + entry.version(), entry.url(), path, entry.hash());
-            } catch (EvokerException ex) {
-                Main.warn(ex.getMessage() + "; keeping what is installed");
-            }
-            files.add(relative(path));
-            keys.put(path.getFileName().toString(), key);
+            Path folder = installer.folder(entry.type(), levelName);
+            if (folder != null) installer.place(key, entry, folder, names.get(key), placed, (from, to) -> { });
         }
+        files.addAll(placed.files);
         for (String old : before.files()) {
             if (!files.contains(old)) installer.delete("no longer in the pack", dir.resolve(old));
         }
 
-        ModIds.warnAboutDuplicates(dir.resolve("mods"), game.loader(), keys);
+        ModIds.warnAboutDuplicates(dir.resolve("mods"), game.loader(), placed.keys);
         Map<String, String> overrides = Overrides.apply(dir, "server", lock.overrideFiles(), before.overrides(),
-                requireSource(), http, Progress.NONE);
+                requireSource(), http, progress);
         DataFixer.write(state.resolve("installed.json"), new Installed(new Lock.Server(lock.server().url(), hash),
                 Compat.copyOf(files), overrides));
         pack.manifest().write(state);
@@ -267,10 +271,6 @@ final class ServerFolder {
         } catch (IOException e) {
             throw new EvokerException("invalid " + file + ": " + Json.message(e), e);
         }
-    }
-
-    private String relative(Path path) {
-        return dir.relativize(path).toString().replace('\\', '/');
     }
 
     /** The lock with only server-side entries. */

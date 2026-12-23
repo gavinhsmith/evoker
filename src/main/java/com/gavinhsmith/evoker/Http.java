@@ -135,7 +135,12 @@ final class Http {
 
     /** Downloads url into a temp file in dir, hashing it with SHA-256, SHA-1 and algo (if not null). */
     Fetched download(String url, Path dir, String algo) {
-        return download(url, dir, algo, null, Progress.NONE);
+        Progress progress = Terminal.download(url.replaceFirst("[?#].*", "").replaceFirst(".*/", ""));
+        try {
+            return download(url, dir, algo, null, progress);
+        } finally {
+            Terminal.clear();
+        }
     }
 
     /** download, but with an etag, null when the server answers that url hasn't changed since (HTTP 304). */

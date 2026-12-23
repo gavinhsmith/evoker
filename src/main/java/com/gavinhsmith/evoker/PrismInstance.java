@@ -18,7 +18,6 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -65,8 +64,8 @@ final class PrismInstance {
         }
     }
 
-    /** What the player chose when the pack has an update. */
-    enum Answer { UPDATE, PLAY, EXIT }
+    /** What the player chose before a launch; OPTIONS: change the optional entries, then update (if there is one) and play. */
+    enum Answer { UPDATE, OPTIONS, PLAY, EXIT }
 
     /** Files evoker installed, and the override files with their hashes, relative to the instance's game folder. */
     static final class Installed extends Value {
@@ -233,35 +232,55 @@ final class PrismInstance {
      */
     static int sync(Http http, String github, String ref) {
         return sync(http, github, ref, (pack, readme) -> !Dialogs.available() || Dialogs.welcome(pack, readme),
-                PrismInstance::askToUpdate);
+                new AskToUpdate() {
+                    @Override
+                    public Answer ask(String pack, String message, List<String> changes, boolean optional) {
+                        return askToUpdate(pack, message, changes, optional);
+                    }
+
+                    @Override
+                    public Answer upToDate(String pack, boolean optional) {
+                        return askToLaunch(pack, optional);
+                    }
+
+                    @Override
+                    public boolean updateEvoker(String pack, String from, String to) {
+                        return !Dialogs.available() || Dialogs.updateEvoker(pack, from, to);
+                    }
+
+                    @Override
+                    public Set<String> choose(String pack, List<Dialogs.Choice> choices) {
+                        return Dialogs.choose(pack, choices);
+                    }
+                });
     }
 
     /**
-     * sync, with askToUpdate (pack name, its new UPDATE.md or null, changes) deciding what happens when the pack changed: update, play the
-     * installed version, or stop the launch. An instance that has nothing installed yet (on its
+     * sync, with askToUpdate deciding what happens when the pack changed (update, play the installed version, or stop
+     * the launch) and when it didn't. An instance that has nothing installed yet (on its
      * first launch) asks askToInstall (pack name, its README.md or null) instead, false stopping the launch, which also stops if the pack
      * can't be fetched.
      */
     static int sync(Http http, String github, String ref, BiPredicate<String, String> askToInstall, AskToUpdate askToUpdate) {
         PrismInstance instance = find(http, ref);
         instance.hook();
-        boolean evokerUpdated = instance.selfUpdate(http, github, Main.jar(), Main.VERSION, false);
+        if (instance.selfUpdate(http, github, Main.jar(), Main.VERSION, false, askToUpdate)) return 1;
         Pack installed = Files.exists(instance.state.resolve(Lock.FILE)) ? instance.installedPack() : null;
         Pack pack;
+        boolean checked = true;
         try {
             pack = Pack.fetch(http, instance.source(), instance.state);
         } catch (EvokerException e) {
             // The pack moved to a newer evoker's format: an exported instance updates its evoker.
             if (e instanceof DataFixer.NewerFormat
-                    && (evokerUpdated || instance.selfUpdate(http, github, Main.jar(), Main.VERSION, true))) {
-                return instance.stop("evoker was updated to read the pack's new version. Press Launch again.");
-            }
+                    && instance.selfUpdate(http, github, Main.jar(), Main.VERSION, true, askToUpdate)) return 1;
             if (installed == null) {
                 return instance.stop("cannot download the pack (" + e.getMessage() + "). Check your connection and press"
                         + " Launch again.");
             }
             Main.warn("cannot fetch the pack (" + e.getMessage() + "); launching with what is installed");
             pack = installed;
+            checked = false;
         }
         boolean fresh = installed == null;
         if (fresh && !askToInstall.test(pack.manifest().name(), Pack.text(http, instance.source(), Pack.README))) {
@@ -280,31 +299,35 @@ final class PrismInstance {
         // player said no to, which is there because another needs it.
         wanted(installed.lock(), installed.manifest().content().keySet(), chosen).stream()
                 .filter(key -> !known.contains(key)).forEach(chosen::add);
-        if (!fresh) {
+        Lock before = only(installed.lock(), wanted(installed.lock(), installed.manifest().content().keySet(), chosen));
+        Set<String> asked = null;
+        if (!fresh && checked) {
+            String name = pack.manifest().name();
             List<String> changes = updates(installed, pack, chosen, known);
-            if (!changes.isEmpty()) {
-                message = instance.message();
-                switch (askToUpdate.ask(pack.manifest().name(), message, changes)) {
-                    case UPDATE:
-                        break;
-                    case PLAY:
-                        message = null;
-                        Main.log("playing the installed version; the update is offered again on the next launch");
-                        pack = installed;
-                        break;
-                    case EXIT:
-                        Main.log("launch cancelled; the update is offered again on the next launch");
-                        return 1;
-                }
+            boolean update = !changes.isEmpty(), optional = !toggles(pack.lock()).isEmpty();
+            if (update) message = instance.message();
+            Answer answer;
+            do {
+                answer = update ? askToUpdate.ask(name, message, changes, optional) : askToUpdate.upToDate(name, optional);
+                if (answer == Answer.OPTIONS) asked = choose(pack, chosen, askToUpdate);
+            } while (answer == Answer.OPTIONS && asked == null); // cancelled: back to the first window
+            if (answer == Answer.EXIT) {
+                Main.log("launch cancelled" + (update ? "; the update is offered again on the next launch" : ""));
+                return 1;
+            }
+            if (update && answer == Answer.PLAY) {
+                message = null;
+                Main.log("playing the installed version; the update is offered again on the next launch");
+                pack = installed;
             }
         }
-        Set<String> asked = instance.ask(pack, chosen, known);
+        if (asked == null) asked = instance.ask(pack, chosen, known);
         instance.apply(pack, asked);
         // Not when playing the installed version: a zip that counts as installed isn't looked at again.
         if (pack != installed) Pack.saveZip(http, instance.source(), instance.state);
         instance.seen(message);
-        Main.printChanges(clientSide(installed.lock()), clientSide(pack.lock()), pack.manifest().withContent(mapOf()),
-                setOf(), "text");
+        Main.printChanges(before, only(pack.lock(), wanted(pack.lock(), pack.manifest().content().keySet(), asked)),
+                pack.manifest(), setOf(), "text");
 
         Lock.Game game = pack.lock().game();
         if (instance.components(game)) {
@@ -372,25 +395,60 @@ final class PrismInstance {
      * Asks the player in a window when Prism runs us; elsewhere (a console, or no display) updates without asking,
      * as running sync yourself means you want the update.
      */
-    static Answer askToUpdate(String pack, String message, List<String> changes) {
+    private static Answer askToUpdate(String pack, String message, List<String> changes, boolean optional) {
         if (!Dialogs.available()) {
             if (message != null) Main.log("a message from the pack:\n" + message);
             return Answer.UPDATE;
         }
-        switch (Dialogs.update(pack, message, changes, "Servers may require the newest version to join.",
-                "Update", "Play current version", "Exit")) {
-            case 0:
-                return Answer.UPDATE;
-            case 1:
-                return Answer.PLAY;
-            default:
-                return Answer.EXIT;
+        String note = "Servers may require the newest version to join.";
+        return optional
+                ? answer(Dialogs.update(pack, message, changes, note, "Update", "Optional resources", "Play current", "Exit"),
+                        Answer.UPDATE, Answer.OPTIONS, Answer.PLAY)
+                : answer(Dialogs.update(pack, message, changes, note, "Update", "Play current", "Exit"),
+                        Answer.UPDATE, Answer.PLAY);
+    }
+
+    /** Says that everything is up to date, and launches by itself after a moment. Only when Prism runs us. */
+    private static Answer askToLaunch(String pack, boolean optional) {
+        if (!Dialogs.available()) return Answer.PLAY;
+        return optional ? answer(Dialogs.upToDate(pack, "Launch", "Optional resources", "Quit"), Answer.PLAY, Answer.OPTIONS)
+                : answer(Dialogs.upToDate(pack, "Launch", "Quit"), Answer.PLAY);
+    }
+
+    /** What the button at index stands for; the last button, and closing the window (-1), stop the launch. */
+    private static Answer answer(int index, Answer... answers) {
+        return index >= 0 && index < answers.length ? answers[index] : Answer.EXIT;
+    }
+
+    /** What to do before a launch. */
+    interface AskToUpdate {
+        /** The pack changed; message is what its author says about it, or null. optional: it has optional entries. */
+        Answer ask(String pack, String message, List<String> changes, boolean optional);
+
+        /** Nothing the player has changed: PLAY, OPTIONS or EXIT. */
+        default Answer upToDate(String pack, boolean optional) {
+            return Answer.PLAY;
+        }
+
+        /** There is a newer evoker for the instance: whether to update to it now; if not, the launch stops. */
+        default boolean updateEvoker(String pack, String from, String to) {
+            return true;
+        }
+
+        /** After OPTIONS: the keys of the choices to install, or null to go back. */
+        default Set<String> choose(String pack, List<Dialogs.Choice> choices) {
+            return null;
         }
     }
 
-    /** Decides what happens when a pack changed; message is what its author says about it, or null. */
-    interface AskToUpdate {
-        Answer ask(String pack, String message, List<String> changes);
+    /** Every optional entry and group of the pack, asked about again; null if the player cancelled. */
+    private static Set<String> choose(Pack pack, Set<String> previous, AskToUpdate player) {
+        Collection<List<String>> toggles = toggles(pack.lock());
+        Set<String> yes = player.choose(pack.manifest().name(), toggles.stream()
+                .map(toggle -> choice(pack.lock(), toggle, previous)).collect(Collectors.toList()));
+        if (yes == null) return null;
+        return toggles.stream().filter(toggle -> yes.contains(toggle.get(0))).flatMap(List::stream)
+                .collect(Collectors.toCollection(TreeSet::new));
     }
 
     /** The pack's UPDATE.md, or null if there is none or the player had it with an earlier version. */
@@ -411,10 +469,33 @@ final class PrismInstance {
 
     /** Stops this launch with message (also in a window under Prism): returns the exit code that does it. */
     private int stop(String message) {
-        String name = Compat.orElse(readIni(dir.resolve("instance.cfg")).get("name"), dir.getFileName().toString());
         Main.log(message);
-        if (Dialogs.available()) Dialogs.message(name, message);
+        if (Dialogs.available()) Dialogs.message(name(), message);
         return 1;
+    }
+
+    /** What Prism calls the instance. */
+    private String name() {
+        return Compat.orElse(readIni(dir.resolve("instance.cfg")).get("name"), dir.getFileName().toString());
+    }
+
+    /** The icon of the instance in dir, or null if it is one of Prism's own. */
+    static Path icon(Path dir) {
+        String key = readIni(dir.resolve("instance.cfg")).get("iconKey");
+        if (key == null) return null;
+        List<Path> folders = new ArrayList<>(listOf(dir.toAbsolutePath().resolve("../../icons").normalize()));
+        try {
+            folders.add(folders().icons());
+        } catch (EvokerException e) {
+            // Prism's folder isn't where it usually is; its icons are most likely next to its instances
+        }
+        for (Path folder : folders) {
+            for (String extension : listOf("png", "jpg")) {
+                Path file = folder.resolve(key + "." + extension);
+                if (Files.isRegularFile(file)) return file.toAbsolutePath().normalize();
+            }
+        }
+        return null;
     }
 
     /** The instance's own evoker.jar (an exported instance), or null when it runs an installed evoker. */
@@ -425,10 +506,11 @@ final class PrismInstance {
 
     /**
      * Updates the instance's own evoker.jar to the newest release, when that is the evoker running (running, at
-     * version): at most once a day, or now if force (the pack needs a newer evoker). Never fails: a failed update
-     * is a warning. True when a newer evoker.jar was installed.
+     * version): looks at most once a day, or now if force (the pack needs a newer evoker). Never fails: a failed
+     * update is a warning. True when this launch has to stop: evoker was updated, and the next launch runs the new
+     * one, or the player didn't want to update now, and is asked again then.
      */
-    boolean selfUpdate(Http http, String github, Path running, String version, boolean force) {
+    boolean selfUpdate(Http http, String github, Path running, String version, boolean force, AskToUpdate player) {
         Path jar = bundledJar();
         if (jar == null || !sameFile(jar, running)) return false;
         SelfUpdateCheck last = read(SELF_UPDATE, SelfUpdateCheck.class);
@@ -444,7 +526,21 @@ final class PrismInstance {
         // Recorded first, so a failing check also waits a day.
         DataFixer.write(state.resolve(SELF_UPDATE), new SelfUpdateCheck(java.time.Instant.now().toString()));
         try {
-            return SelfUpdate.run(http, github, jar, version, false);
+            boolean[] declined = {false};
+            String[] newest = {null};
+            boolean updated = SelfUpdate.run(http, github, jar, version, latest -> {
+                Main.log("evoker needs an update: " + version + " -> " + latest);
+                newest[0] = latest;
+                declined[0] = !player.updateEvoker(name(), version, latest);
+                if (declined[0]) return null;
+                return Dialogs.available() ? new Dialogs.ProgressWindow(name()) : Terminal.download("evoker " + latest);
+            });
+            if (updated) stop("evoker was updated to " + newest[0] + ". Press Launch again.");
+            if (declined[0]) {
+                Main.log("launch cancelled; the evoker update is offered again on the next launch");
+                Http.deleteQuietly(state.resolve(SELF_UPDATE));
+            }
+            return updated || declined[0];
         } catch (EvokerException e) {
             Main.warn("cannot update evoker (" + e.getMessage() + "); keeping evoker " + version);
             return false;
@@ -739,7 +835,7 @@ final class PrismInstance {
         if (!Files.exists(instance.state.resolve(Lock.FILE))) {
             throw new EvokerException("nothing is installed yet; launch the instance in Prism first, which asks about optional content");
         }
-        if (System.console() == null) throw new EvokerException("choosing optional content needs a console to ask in");
+        if (Terminal.console() == null) throw new EvokerException("choosing optional content needs a console to ask in");
         Pack pack = instance.installedPack();
         instance.apply(pack, instance.ask(pack, new HashSet<>(instance.options().chosen()), setOf()));
     }
@@ -882,14 +978,6 @@ final class PrismInstance {
         }
     }
 
-    /** The lock with only client-side entries. */
-    private static Lock clientSide(Lock lock) {
-        TreeMap<String, Lock.Entry> content = new TreeMap<>();
-        lock.content().forEach((key, e) -> {
-            if (e.sides() != null && e.sides().contains("client")) content.put(key, e);
-        });
-        return new Lock(lock.game(), lock.server(), content);
-    }
 
     /** Prism's component for a loader; plugin-server packs and vanilla have none (a vanilla client). */
     static String loaderUid(String loader) {
@@ -958,7 +1046,7 @@ final class PrismInstance {
             else if (answer) chosen.addAll(toggle);
         }
         if (open.isEmpty()) return chosen;
-        if (System.console() == null && !Dialogs.available()) {
+        if (Terminal.console() == null && !Dialogs.available()) {
             List<String> entries = open.values().stream().flatMap(List::stream).collect(Collectors.toList());
             entries.stream().filter(previous::contains).forEach(chosen::add);
             long left = entries.stream().filter(k -> !previous.contains(k)).count();
@@ -971,13 +1059,14 @@ final class PrismInstance {
         List<Dialogs.Choice> choices = open.values().stream().map(toggle -> choice(pack.lock(), toggle, previous))
                 .collect(Collectors.toList());
         Set<String> yes = new TreeSet<>();
-        if (System.console() == null) {
-            yes = Dialogs.choose(pack.manifest().name(), choices);
+        if (Terminal.console() == null) {
+            Set<String> answer = Dialogs.choose(pack.manifest().name(), choices);
+            if (answer != null) yes = answer;
         } else {
             for (Dialogs.Choice c : choices) {
                 String question = "Optional: " + c.title() + (c.description() == null ? "" : " (" + c.description() + ")")
-                        + (c.selected() ? ", installed now." : ".") + " Install it?";
-                if (Main.ask(question)) yes.add(c.key());
+                        + (c.selected() ? ", installed now. Keep it?" : ". Install it?");
+                if (Main.ask(question, c.selected())) yes.add(c.key());
             }
         }
         yes.forEach(key -> chosen.addAll(open.get(key)));
@@ -989,7 +1078,7 @@ final class PrismInstance {
      * installed needs them), deletes files evoker installed that are no longer wanted, and records it all.
      */
     void apply(Pack pack, Set<String> chosen) {
-        try (Progress progress = Dialogs.available() ? new Dialogs.ProgressWindow(pack.manifest().name()) : Progress.NONE) {
+        try (Progress progress = Dialogs.available() ? new Dialogs.ProgressWindow(pack.manifest().name()) : Terminal.install()) {
             apply(pack, chosen, progress);
         }
     }
@@ -998,29 +1087,25 @@ final class PrismInstance {
         Lock lock = pack.lock();
         Installed before = read("installed.json", Installed.class);
         Installer installer = new Installer(game, http, progress);
-        Set<String> files = new TreeSet<>();
-        Map<String, String> keys = new HashMap<>();
-        Set<String> wanted = wanted(lock, pack.manifest().content().keySet(), chosen);
+        Map<String, String> names = FileNames.of(lock);
+        Installer.Placed placed = new Installer.Placed(game, before == null ? listOf() : before.files(),
+                Files.exists(state.resolve(Lock.FILE)) ? Lock.read(state) : Lock.empty());
+        Set<String> files = placed.files, wanted = wanted(lock, pack.manifest().content().keySet(), chosen);
         progress.total(wanted.size() + Overrides.forSide(lock.overrideFiles(), "client").size());
         for (String key : wanted) {
             progress.next();
             Lock.Entry entry = lock.content().get(key);
-            Path path = path(key, entry);
-            if (path == null) continue;
-            try {
-                installer.fetch(entry.version() == null ? key : key + " " + entry.version(), entry.url(), path, entry.hash());
-            } catch (EvokerException e) {
-                Main.warn(e.getMessage() + "; keeping what is installed");
-            }
-            files.add(game.relativize(path).toString().replace('\\', '/'));
-            keys.put(path.getFileName().toString(), key);
+            String folder = folder(entry.type());
+            if (folder == null) continue;
+            installer.place(key, entry, game.resolve(folder), names.get(key), placed,
+                    (from, to) -> GameOptions.renamed(game, entry.type(), from, to));
         }
         if (before != null) {
             for (String old : before.files()) {
                 if (!files.contains(old)) installer.delete("no longer wanted", game.resolve(old));
             }
         }
-        if (lock.game() != null) ModIds.warnAboutDuplicates(game.resolve("mods"), lock.game().loader(), keys);
+        if (lock.game() != null) ModIds.warnAboutDuplicates(game.resolve("mods"), lock.game().loader(), placed.keys);
         Map<String, String> overrides = Overrides.apply(game, "client", lock.overrideFiles(),
                 before == null ? mapOf() : before.overrides(), source(), http, progress);
         DataFixer.write(state.resolve("installed.json"), new Installed(Compat.copyOf(files), overrides));
@@ -1052,22 +1137,15 @@ final class PrismInstance {
         return wanted;
     }
 
-    /** Where a content entry lives in the game folder; null for server-only types. */
-    Path path(String key, Lock.Entry entry) {
-        String path = gamePath(key, entry);
-        return path == null ? null : game.resolve(path);
-    }
-
-    /** A content entry's path in a game folder, {@code <folder>/<source>-<projectId>.<ext>}; null for server-only types. */
-    static String gamePath(String key, Lock.Entry entry) {
-        String name = Resolver.source(key) + "-" + entry.projectId();
-        switch (entry.type()) {
+    /** Where a game folder keeps entries of a type; null for server-only types. */
+    static String folder(String type) {
+        switch (type) {
             case "mod":
-                return "mods/" + name + ".jar";
+                return "mods";
             case "resourcepack":
-                return "resourcepacks/" + name + ".zip";
+                return "resourcepacks";
             case "shaderpack":
-                return "shaderpacks/" + name + ".zip";
+                return "shaderpacks";
             default:
                 return null;
         }

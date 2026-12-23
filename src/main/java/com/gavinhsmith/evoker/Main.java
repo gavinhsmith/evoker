@@ -28,6 +28,7 @@ import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -84,7 +85,17 @@ public final class Main {
             + "                         show or change evoker's own settings (this server's, or with --user yours)\n"
             + "  self-update [--dry-run]\n"
             + "                         update evoker itself to the newest release\n"
-            + "  version                print the evoker version\n";
+            + "  version, -v            print the evoker version\n"
+            + "  help, -h               print this list\n";
+
+    /** USAGE with its headings and commands picked out. */
+    private static String usage() {
+        return Arrays.stream(USAGE.split("\n")).map(line -> {
+            if (line.matches("\\S.*:")) return Terminal.bold(line);
+            java.util.regex.Matcher command = java.util.regex.Pattern.compile("  ([a-z].*?)(  .*)?").matcher(line);
+            return command.matches() ? "  " + Terminal.cyan(command.group(1)) + Compat.orElse(command.group(2), "") : line;
+        }).collect(Collectors.joining("\n", "", "\n"));
+    }
 
     /** Plugin servers: their packs default to server-only, and their clients are vanilla. */
     static final List<String> PLUGIN_LOADERS = listOf("paper", "purpur", "spigot");
@@ -119,7 +130,7 @@ public final class Main {
     /** Runs one command in dir and returns the exit code. */
     static int run(Path dir, Apis apis, String... args) {
         if (args.length == 0) {
-            System.err.print(USAGE);
+            System.err.print(usage());
             return 1;
         }
         Main main = new Main(dir, apis);
@@ -146,7 +157,7 @@ public final class Main {
                     break;
                 case "list":
                     if (!rest.isEmpty()) throw new EvokerException("usage: evoker list [--type <type>] [--output=text|json]");
-                    System.out.println(main.list(flags.get("--type"), output));
+                    Terminal.out(main.list(flags.get("--type"), output));
                     break;
                 case "update":
                     if (rest.size() > 1) throw new EvokerException("usage: evoker update [name] [--dry-run]");
@@ -163,7 +174,7 @@ public final class Main {
                     break;
                 }
                 case "jvm":
-                    System.out.println(main.jvm(rest));
+                    Terminal.out(main.jvm(rest));
                     break;
                 case "zip":
                     main.zip(rest.isEmpty() ? null : rest.get(0));
@@ -221,28 +232,30 @@ public final class Main {
                     }
                     break;
                 case "config":
-                    System.out.println(main.config(rest, flags.containsKey("--user")));
+                    Terminal.out(main.config(rest, flags.containsKey("--user")));
                     break;
                 case "self-update":
                     SelfUpdate.run(main.http, apis.github(), jar(), VERSION, dryRun);
                     break;
                 case "version":
+                case "-v":
                 case "--version":
                     System.out.println("evoker " + VERSION);
                     break;
                 case "help":
                 case "-h":
                 case "--help":
-                    System.out.print(USAGE);
+                    System.out.print(usage());
                     break;
                 default:
-                    System.err.print("unknown command: " + args[0] + "\n\n" + USAGE);
-                    return 1;
+                    throw new EvokerException("unknown command: " + args[0] + " (evoker help lists them)");
             }
             return 0;
         } catch (EvokerException e) {
-            System.err.println("error: " + e.getMessage());
+            Terminal.err(Terminal.red("error:") + " " + e.getMessage());
             return 1;
+        } finally {
+            Terminal.clear();
         }
     }
 
@@ -292,11 +305,21 @@ public final class Main {
     }
 
     static void log(String message) {
-        System.out.println("evoker: " + message);
+        Terminal.out(Terminal.live ? message : "evoker: " + message);
+    }
+
+    /** Something that takes a while: on a terminal it is shown while it goes on, elsewhere it is a line of its own. */
+    static void step(String message) {
+        if (Terminal.live) Terminal.status(message);
+        else log(message);
+    }
+
+    static void dryRun() {
+        log(Terminal.dim("nothing was changed (--dry-run)"));
     }
 
     static void warn(String message) {
-        System.err.println("evoker: warning: " + message);
+        Terminal.err((Terminal.live ? "" : "evoker: ") + Terminal.yellow("warning:") + " " + message);
     }
 
     /** create <name> <loader> [game_version] [--side client|server|both] [--git] */
@@ -365,7 +388,6 @@ public final class Main {
             if (entries.put(key, entry) != null) throw new EvokerException(key + " is there twice");
         }
         change(content -> content.putAll(entries), entries::containsKey, entries.keySet());
-        entries.keySet().forEach(key -> log("added " + key));
     }
 
     /** add url:<name> <url> --type <type> [--side] [--optional] [--group] */
@@ -388,8 +410,7 @@ public final class Main {
         String key = "url:" + name;
         Manifest.Content entry = new Manifest.Content(null, side, flags.containsKey("--optional"), type, url, null,
                 flags.get("--group"), null);
-        change(content -> content.put(key, entry), key::equals);
-        log("added " + key);
+        change(content -> content.put(key, entry), key::equals, setOf());
     }
 
     /** jvm [client|server] [memory <size> | args <flag>...]: the pack's suggestions for running the game. */
@@ -431,23 +452,26 @@ public final class Main {
             throw new EvokerException(key + " is not in " + Manifest.FILE
                     + (dep != null && dep.requiredBy() != null ? " (it is required by " + dep.requiredBy() + ")" : ""));
         }
-        change(content -> content.remove(key), k -> false);
-        log("removed " + key);
+        change(content -> content.remove(key), k -> false, setOf());
     }
 
-    /** Edits evoker.json's content, resolves, and writes both files (nothing, if resolving fails). */
-    private void change(Consumer<Map<String, Manifest.Content>> edit, Predicate<String> refresh) {
-        change(edit, refresh, setOf());
-    }
-
-    /** Edits evoker.json's content and locks it; adding names the entries being added. */
+    /**
+     * Edits evoker.json's content, resolves, writes both files (nothing, if resolving fails) and says what changed.
+     * adding names the entries being added.
+     */
     private void change(Consumer<Map<String, Manifest.Content>> edit, Predicate<String> refresh, Set<String> adding) {
         Manifest manifest = Manifest.read(dir);
         Map<String, Manifest.Content> content = new LinkedHashMap<>(manifest.content());
         edit.accept(content);
         Manifest updated = manifest.withContent(content);
         Lock before = Lock.read(dir);
-        save(updated, lock(updated, before, refresh, false, adding), manifest, before);
+        Lock after = lock(updated, before, refresh, false, adding);
+        save(updated, after, manifest, before);
+        if (changes(before, after, updated, setOf()).isEmpty()) {
+            log(updated.equals(manifest) ? "nothing to change" : "updated " + Manifest.FILE + "; the content's versions stay the same");
+        } else {
+            printChanges(before, after, updated, setOf(), "text");
+        }
     }
 
     private void save(Manifest manifest, Lock lock, Manifest oldManifest, Lock oldLock) {
@@ -466,7 +490,7 @@ public final class Main {
             Lock after = lock(manifest, before, key -> true, true);
             if (!dryRun) save(manifest, after, manifest, before);
             printChanges(before, after, manifest, setOf(), output);
-            if (dryRun && output.equals("text")) log("nothing was changed (--dry-run)");
+            if (dryRun && output.equals("text")) dryRun();
             return;
         }
         String key = Manifest.key(ref);
@@ -479,7 +503,7 @@ public final class Main {
         Manifest updated = manifest.withContent(content);
         if (!dryRun) save(updated, after, manifest, before);
         printChanges(before, after, updated, setOf(), output);
-        if (dryRun && output.equals("text")) log("nothing was changed (--dry-run)");
+        if (dryRun && output.equals("text")) dryRun();
     }
 
     /**
@@ -504,7 +528,7 @@ public final class Main {
         Set<String> kept = move ? setOf() : new HashSet<>(pins);
         if (listOnly) {
             printChanges(before, after, manifest, kept, output);
-            if (output.equals("text")) log("nothing was changed (--dry-run)");
+            if (output.equals("text")) dryRun();
             return;
         }
         // Write the new versions back into the pins that moved, and into a pinned build.
@@ -521,7 +545,7 @@ public final class Main {
 
     private static boolean askAboutPins(List<String> pins) {
         String question = pins.size() + " pinned entries (" + String.join(", ", pins) + "): upgrade them too?";
-        if (System.console() == null) {
+        if (Terminal.console() == null) {
             warn(question + " No console to ask in, so no (pass --pinned or --keep-pinned to choose)");
             return false;
         }
@@ -530,10 +554,22 @@ public final class Main {
 
     /** A yes/no question on the console; no when there is no console to ask in. */
     static boolean ask(String question) {
-        Console console = System.console();
+        return ask(question, false);
+    }
+
+    /** ask, where just pressing Enter means otherwise. */
+    static boolean ask(String question, boolean otherwise) {
+        Console console = Terminal.console();
         if (console == null) return false;
-        String answer = console.readLine("%s [y/N] ", question);
-        return answer != null && answer.trim().toLowerCase().startsWith("y");
+        Terminal.clear();
+        String answer = console.readLine("%s [%s] ", question, otherwise ? "Y/n" : "y/N");
+        return yes(answer, otherwise);
+    }
+
+    /** What an answer means; null (the input ended) and anything unclear change nothing. */
+    static boolean yes(String answer, boolean otherwise) {
+        String a = answer == null ? "" : answer.trim().toLowerCase(java.util.Locale.ROOT);
+        return a.startsWith("y") || otherwise && !a.startsWith("n");
     }
 
     /**
@@ -783,7 +819,7 @@ public final class Main {
         if (local != null && Files.isRegularFile(local)) return importPack(local, optionsTxt);
         String url = ref.startsWith("https://") || ref.startsWith("http://") ? ref
                 : modrinth.packUrl(ref.startsWith("modrinth:") ? ref.substring("modrinth:".length()) : ref);
-        log("downloading " + url);
+        step("downloading " + url);
         Path temp = http.download(url, TEMP, null).file();
         try {
             return importPack(temp, optionsTxt);
@@ -834,12 +870,12 @@ public final class Main {
         if (modrinthPack != null) {
             String question = "This instance is the Modrinth modpack " + modrinthPack.label() + ". Import that pack from"
                     + " Modrinth instead of the instance as it is now (which keeps changes made in Prism)?";
-            if (System.console() == null) {
+            if (Terminal.console() == null) {
                 log("this instance is the Modrinth modpack " + modrinthPack.label() + "; importing the instance as it is"
                         + " (to import the original pack: evoker import modrinth:" + modrinthPack.projectId() + ")");
             } else if (ask(question)) {
                 String url = modrinth.packVersionUrl(modrinthPack.versionId(), modrinthPack.label());
-                log("downloading " + url);
+                step("downloading " + url);
                 Path temp = http.download(url, TEMP, null).file();
                 try {
                     importPack(Mrpack.read(temp), () -> Mrpack.extractOverrides(temp, dir));
@@ -949,6 +985,7 @@ public final class Main {
         Lock.Game have = before.game();
         if (have == null || !have.version().equals(manifest.game().version())
                 || !have.loader().equals(manifest.game().loader())) refresh = key -> true;
+        Terminal.status("looking up versions...");
         GamePlan game = planGame(manifest, before, refreshBuild);
         Predicate<String> refreshed = refresh;
         Map<String, Lock.Entry> content = planContent(manifest, before.content(), refresh, adding);
@@ -1028,7 +1065,7 @@ public final class Main {
         if (old != null && !accept && old.hash() != null && Objects.equals(old.url(), e.url())) {
             return e.withHash(old.hash(), old.sha1());
         }
-        log("hashing " + key);
+        step("hashing " + key);
         Http.Fetched fetched = http.download(e.url(), TEMP, null);
         Http.deleteQuietly(fetched.file());
         return e.withHash("sha256:" + fetched.sha256(), e.type().equals("resourcepack") ? fetched.sha1() : null);
@@ -1165,15 +1202,48 @@ public final class Main {
             json.put("format", 2);
             json.put("game", game);
             json.put("content", changes);
-            System.out.println(Json.string(json));
+            Terminal.out(Json.string(json));
             return;
         }
-        changeLines(game, changes).forEach(Main::log);
-        long changed = changes.stream().filter(c -> !c.change().equals("kept")).count();
-        log(changed == 0 ? "content is up to date" : changed + " content change(s)");
+        if (game != null) {
+            log(Terminal.bold("game") + "  " + (game.from() == null ? "" : label(game.from()) + " -> ") + label(game.to()));
+        }
+        int keyWidth = changes.stream().mapToInt(c -> c.key().length()).max().orElse(0);
+        for (Change c : changes) {
+            // Something the pack asks for itself may be a dependency of something else as well.
+            List<String> requiredBy = after.content().containsKey(c.key()) && !manifest.content().containsKey(c.key())
+                    ? after.content().get(c.key()).requiredBy() : null;
+            String key = String.format("%-" + keyWidth + "s", c.key()), line;
+            switch (c.change()) {
+                case "added":
+                    line = Terminal.green("+ " + key) + "  " + Compat.orElse(c.to(), "")
+                            + (requiredBy == null || requiredBy.isEmpty() ? "" : Terminal.dim("  dependency of " + some(requiredBy)));
+                    break;
+                case "removed":
+                    line = Terminal.red("- " + key) + "  " + Compat.orElse(c.from(), "");
+                    break;
+                case "kept":
+                    line = "= " + key + "  " + c.from() + Terminal.dim("  pinned");
+                    break;
+                default:
+                    line = Terminal.cyan("~ " + key) + "  "
+                            + (c.from() == null ? "file changed" : Terminal.dim(c.from() + " ->") + " " + c.to());
+            }
+            log(Compat.stripTrailing(line));
+        }
+        String counts = Stream.of("added", "updated", "removed")
+                .map(what -> changes.stream().filter(c -> c.change().equals(what)).count() + " " + what)
+                .filter(count -> !count.startsWith("0 ")).collect(Collectors.joining(", "));
+        log(counts.isEmpty() ? "content is up to date" : counts);
     }
 
-    /** The game change and content changes between two locks, one line each, as printChanges shows them. */
+    /** The first few of keys, as an API many mods need can have dozens. */
+    private static String some(List<String> keys) {
+        return keys.size() <= 3 ? String.join(", ", keys)
+                : String.join(", ", keys.subList(0, 2)) + " and " + (keys.size() - 2) + " more";
+    }
+
+    /** The game change and content changes between two locks, one line each, for the update window. */
     static List<String> changeLines(Lock before, Lock after, Manifest manifest) {
         return changeLines(gameChange(before, after), changes(before, after, manifest, setOf()));
     }
@@ -1339,7 +1409,7 @@ public final class Main {
             json.put("content", rows);
             return Json.string(json);
         }
-        StringBuilder out = new StringBuilder(manifest.name() + " (" + manifest.side() + "): " + g.loader() + " " + g.version()
+        StringBuilder out = new StringBuilder(Terminal.bold(manifest.name()) + " (" + manifest.side() + "): " + g.loader() + " " + g.version()
                 + (game.build() == null ? "" : " build " + game.build()) + (game.pinned() ? " (pinned)" : "") + "\n");
         int keyWidth = rows.stream().mapToInt(r -> r.key().length()).max().orElse(0);
         int versionWidth = rows.stream().mapToInt(r -> Compat.orElse(r.version(), "-").length()).max().orElse(0);
@@ -1349,16 +1419,17 @@ public final class Main {
         for (Listed r : rows) groups.get(r.sides() == null || r.type() == null ? "not locked yet" : r.type() + "s").add(r);
         groups.forEach((group, members) -> {
             if (members.isEmpty()) return;
-            out.append("\n").append(group).append("\n");
+            out.append("\n").append(Terminal.bold(group)).append(Terminal.dim(" (" + members.size() + ")")).append("\n");
             for (Listed r : members) {
                 String sides = r.sides() == null ? "-" : r.sides().size() == 2 ? "both" : r.sides().get(0);
                 String status = r.sides() == null ? "run evoker update"
                         : r.pinned() != null ? (r.pinned() ? "pinned" : "latest")
-                        : !r.requiredBy().isEmpty() ? "dependency of " + String.join(", ", r.requiredBy())
+                        : !r.requiredBy().isEmpty() ? "dependency of " + some(r.requiredBy())
                         : "url";
-                out.append(String.format("  %-" + keyWidth + "s  %-" + versionWidth + "s  %-6s  %s%s%n",
+                String line = String.format("  %-" + keyWidth + "s  %-" + versionWidth + "s  %-6s  %s%s",
                         r.key(), Compat.orElse(r.version(), "-"), sides, status,
-                        (r.optional() ? ", optional" : "") + (r.group() == null ? "" : " (" + r.group() + ")")));
+                        (r.optional() ? ", optional" : "") + (r.group() == null ? "" : " (" + r.group() + ")"));
+                out.append(r.sides() == null ? Terminal.yellow(line) : status.startsWith("dependency") ? Terminal.dim(line) : line).append("\n");
             }
         });
         return Compat.stripTrailing(out.toString());

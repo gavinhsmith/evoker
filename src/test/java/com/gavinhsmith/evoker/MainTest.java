@@ -88,22 +88,32 @@ class MainTest {
     }
 
     @Test
+    void enterKeepsTheCurrentChoice() {
+        for (String unclear : new String[] {null, "", "  ", "what"}) {
+            assertTrue(Main.yes(unclear, true), unclear);
+            assertFalse(Main.yes(unclear, false), unclear);
+        }
+        assertTrue(Main.yes(" Yes", false) && Main.yes("y", true));
+        assertFalse(Main.yes("n", true) || Main.yes("No", false));
+    }
+
+    @Test
     void listPrintsTheGameAndContentGroupedByType() throws IOException {
         listPack();
         String out = Output.out(() -> assertEquals(0, run("list")));
 
         assertEquals("My Pack (both): fabric 1.21.4 build 0.19.5\n"
                 + "\n"
-                + "mods\n"
+                + "mods (4)\n"
                 + "  modrinth:distant-horizons  2.3.0    client  latest, optional\n"
                 + "  modrinth:fabric-api        0.110.0  both    dependency of modrinth:sodium\n"
                 + "  modrinth:lithium           0.14.3   server  pinned\n"
                 + "  modrinth:sodium            0.6.5    client  latest\n"
                 + "\n"
-                + "datapacks\n"
+                + "datapacks (1)\n"
                 + "  url:terralith              -        server  url\n"
                 + "\n"
-                + "not locked yet\n"
+                + "not locked yet (1)\n"
                 + "  modrinth:ferrite-core      latest   -       run evoker update\n", out.replace("\r\n", "\n"));
 
         String mods = Output.out(() -> assertEquals(0, run("list", "--type", "datapacks")));

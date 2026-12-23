@@ -125,6 +125,7 @@ class PrismInstanceTest {
         assertTrue(cfg.contains("name=\"My Pack\""), cfg);
         assertTrue(cfg.contains("iconKey=\"evoker-My Pack\""), cfg);
         assertTrue(Files.exists(prism.resolve("icons/evoker-My Pack.png")));
+        assertEquals(prism.resolve("icons/evoker-My Pack.png").toAbsolutePath().normalize(), PrismInstance.icon(dir));
         JsonNode components = Json.MAPPER.readTree(dir.resolve("mmc-pack.json").toFile()).path("components");
         assertEquals("net.minecraft", components.get(0).path("uid").asText(""));
         assertEquals("1.21.4", components.get(0).path("version").asText(""));
@@ -161,7 +162,7 @@ class PrismInstanceTest {
         assertEquals(1, PrismInstance.sync(new Http(), api.apis().github(), dir.toString(), (name, readme) -> {
             asked[0] = name;
             return false;
-        }, (name, message, changes) -> PrismInstance.Answer.UPDATE));
+        }, (name, message, changes, optional) -> PrismInstance.Answer.UPDATE));
         assertEquals("My Pack", asked[0]);
         assertFalse(Files.exists(dir.resolve("minecraft/mods")), "Quit installs nothing");
     }
@@ -410,7 +411,7 @@ class PrismInstanceTest {
         Path game = instance("My Pack").resolve("minecraft");
         assertTrue(Files.exists(game.resolve("mods/modrinth-entity-culling.jar")));
         assertFalse(Files.exists(game.resolve("shaderpacks/modrinth-bsl.zip")));
-        assertTrue(out.contains("modrinth:entity-culling: added"), out);
+        assertTrue(out.contains("+ modrinth:entity-culling"), out);
     }
 
     @Test
@@ -533,7 +534,7 @@ class PrismInstanceTest {
         group("modrinth:bsl", "Shaders");
         writePack("My Pack", "both");
         List<String> asked = new java.util.ArrayList<>();
-        String out = Output.out(() -> assertEquals(0, sync(instance("My Pack"), (name, message, changes) -> {
+        String out = Output.out(() -> assertEquals(0, sync(instance("My Pack"), (name, message, changes, optional) -> {
             asked.addAll(changes);
             return PrismInstance.Answer.UPDATE;
         })));
@@ -675,9 +676,12 @@ class PrismInstanceTest {
         return dir;
     }
 
-    private static PrismInstance.Answer neverAsked(String pack, String message, List<String> changes) {
+    private static PrismInstance.Answer neverAsked(String pack, String message, List<String> changes, boolean optional) {
         throw new AssertionError("asked about an update: " + changes);
     }
+
+    /** Says yes to a new evoker, and expects no question about the pack. */
+    private final PrismInstance.AskToUpdate updateEvoker = PrismInstanceTest::neverAsked;
 
     private int sync(Path dir, PrismInstance.AskToUpdate ask) {
         return PrismInstance.sync(new Http(), api.base + "/github", dir.toString(), (pack, readme) -> true, ask);
@@ -714,7 +718,7 @@ class PrismInstanceTest {
         assertEquals(listOf("# Hello"), shown);
         shown.clear();
         PrismInstance.Answer[] answer = {PrismInstance.Answer.UPDATE};
-        PrismInstance.AskToUpdate ask = (name, message, changes) -> {
+        PrismInstance.AskToUpdate ask = (name, message, changes, optional) -> {
             shown.add(message);
             return answer[0];
         };
@@ -765,8 +769,9 @@ class PrismInstanceTest {
         assertEquals("sodium", Compat.readString(game.resolve("mods/modrinth-sodium.jar")));
         assertEquals("renderDistance:12", Compat.readString(game.resolve("options.txt")));
         assertFalse(Files.exists(game.resolve("mods/modrinth-lithium.jar")), "server-only");
-        assertTrue(out.contains("modrinth:sodium: added"), out);
+        assertTrue(out.contains("+ modrinth:sodium"), out);
         assertTrue(out.contains("1 optional entries left out"), out);
+        assertTrue(out.contains("3 added") && !out.contains("+ modrinth:iris"), "only what was installed: " + out);
         assertFalse(out.contains("pointed"), "the exported hook stays as it is");
         assertTrue(Files.exists(dir.resolve(".evoker/installed.json")));
 
@@ -819,6 +824,90 @@ class PrismInstanceTest {
         assertTrue(e.getMessage().contains("is a server pack"), e.getMessage());
     }
 
+    // --- the window before a launch when nothing changed, and choosing optional entries from it or the update window ---
+
+    /** Answers the windows with answers in turn, and chooses choice (null: cancels). */
+    private static PrismInstance.AskToUpdate player(List<String> asked, Set<String> choice, PrismInstance.Answer... answers) {
+        java.util.Iterator<PrismInstance.Answer> next = java.util.Arrays.asList(answers).iterator();
+        return new PrismInstance.AskToUpdate() {
+            @Override
+            public PrismInstance.Answer ask(String pack, String message, List<String> changes, boolean optional) {
+                asked.add("update" + (optional ? "+" : ""));
+                return next.next();
+            }
+
+            @Override
+            public PrismInstance.Answer upToDate(String pack, boolean optional) {
+                asked.add("launch" + (optional ? "+" : ""));
+                return next.next();
+            }
+
+            @Override
+            public Set<String> choose(String pack, List<Dialogs.Choice> choices) {
+                choices.forEach(c -> asked.add(c.title() + "=" + c.selected()));
+                return choice;
+            }
+        };
+    }
+
+    @Test
+    void whenNothingChangedThePlayerCanLaunchQuitOrChooseOptionalEntries() throws IOException {
+        installFabricPack();
+        Path dir = instance("My Pack"), iris = dir.resolve("minecraft/mods/modrinth-iris.jar");
+        List<String> asked = new java.util.ArrayList<>();
+
+        assertEquals(0, sync(dir, player(asked, null, PrismInstance.Answer.PLAY)));
+        assertEquals(1, sync(dir, player(asked, null, PrismInstance.Answer.EXIT)), "Quit stops the launch");
+        assertEquals(listOf("launch+", "launch+"), asked);
+
+        asked.clear();
+        assertEquals(0, sync(dir, player(asked, null, PrismInstance.Answer.OPTIONS, PrismInstance.Answer.PLAY)));
+        assertEquals(listOf("launch+", "Iris Shaders=false", "launch+"), asked, "cancelled: back to the window");
+        assertFalse(Files.exists(iris));
+
+        assertEquals(0, sync(dir, player(asked, setOf("modrinth:iris"), PrismInstance.Answer.OPTIONS)));
+        assertTrue(Files.exists(iris));
+        assertTrue(Files.exists(dir.resolve("minecraft/mods/modrinth-irislib.jar")), "what it needs");
+
+        asked.clear();
+        assertEquals(0, sync(dir, player(asked, setOf(), PrismInstance.Answer.OPTIONS)));
+        assertEquals(listOf("launch+", "Iris Shaders=true"), asked);
+        assertFalse(Files.exists(iris));
+    }
+
+    @Test
+    void optionalEntriesCanBeChosenWithAnUpdate() throws IOException {
+        installFabricPack();
+        Path dir = instance("My Pack");
+        entry("modrinth:entity-culling", "mod", "client", null);
+        writePack("My Pack", "both");
+        List<String> asked = new java.util.ArrayList<>();
+
+        assertEquals(1, sync(dir, player(asked, null, PrismInstance.Answer.OPTIONS, PrismInstance.Answer.EXIT)));
+        assertEquals(listOf("update+", "Iris Shaders=false", "update+"), asked);
+        assertFalse(Files.exists(dir.resolve("minecraft/mods/modrinth-entity-culling.jar")));
+
+        assertEquals(0, sync(dir, player(asked, setOf("modrinth:iris"), PrismInstance.Answer.OPTIONS)));
+        assertTrue(Files.exists(dir.resolve("minecraft/mods/modrinth-entity-culling.jar")), "the update");
+        assertTrue(Files.exists(dir.resolve("minecraft/mods/modrinth-iris.jar")), "and the choice");
+    }
+
+    @Test
+    void withoutOptionalEntriesOrAConnectionThereIsLessToAsk() throws IOException {
+        entry("modrinth:sodium", "mod", "client", null);
+        writePack("My Pack", "both");
+        Output.out(() -> assertEquals(0, installAndLaunch("pack")));
+        Path dir = instance("My Pack");
+        List<String> asked = new java.util.ArrayList<>();
+
+        assertEquals(0, sync(dir, player(asked, null, PrismInstance.Answer.PLAY)));
+        assertEquals(listOf("launch"), asked);
+
+        Files.delete(pack().resolve(Lock.FILE));
+        Output.err(() -> assertEquals(0, sync(dir, player(asked, null))));
+        assertEquals(listOf("launch"), asked, "it may not be up to date: launches without saying so");
+    }
+
     // --- the update window: update, play the installed version, or stop the launch ---
 
     @Test
@@ -830,7 +919,7 @@ class PrismInstanceTest {
         writePack("My Pack", "both");
         List<List<String>> asked = new java.util.ArrayList<>();
 
-        String out = Output.out(() -> assertEquals(0, sync(dir, (name, message, changes) -> {
+        String out = Output.out(() -> assertEquals(0, sync(dir, (name, message, changes, optional) -> {
             assertEquals("My Pack", name);
             asked.add(changes);
             return PrismInstance.Answer.PLAY;
@@ -839,10 +928,10 @@ class PrismInstanceTest {
         assertFalse(Files.exists(added), "played the installed version");
         assertTrue(out.contains("offered again on the next launch"), out);
 
-        Output.out(() -> assertEquals(1, sync(dir, (name, message, changes) -> PrismInstance.Answer.EXIT)));
+        Output.out(() -> assertEquals(1, sync(dir, (name, message, changes, optional) -> PrismInstance.Answer.EXIT)));
         assertFalse(Files.exists(added), "the launch stopped, nothing changed");
 
-        Output.out(() -> assertEquals(0, sync(dir, (name, message, changes) -> PrismInstance.Answer.UPDATE)));
+        Output.out(() -> assertEquals(0, sync(dir, (name, message, changes, optional) -> PrismInstance.Answer.UPDATE)));
         assertTrue(Files.exists(added));
 
         assertEquals(0, sync(dir, PrismInstanceTest::neverAsked), "nothing new: nothing asked");
@@ -869,7 +958,7 @@ class PrismInstanceTest {
         entry("modrinth:distant-horizons", "mod", "client", "Distant Horizons");
         writePack("My Pack", "both");
         List<String> asked = new java.util.ArrayList<>();
-        Output.out(() -> sync(dir, (name, message, changes) -> {
+        Output.out(() -> sync(dir, (name, message, changes, optional) -> {
             asked.addAll(changes);
             return PrismInstance.Answer.UPDATE;
         }));
@@ -888,7 +977,7 @@ class PrismInstanceTest {
         List<String> asked = new java.util.ArrayList<>();
 
         for (PrismInstance.Answer answer : listOf(PrismInstance.Answer.PLAY, PrismInstance.Answer.UPDATE)) {
-            Output.out(() -> assertEquals(0, sync(instance("My Pack"), (name, message, changes) -> {
+            Output.out(() -> assertEquals(0, sync(instance("My Pack"), (name, message, changes, optional) -> {
                 asked.addAll(changes);
                 return answer;
             })));
@@ -905,7 +994,7 @@ class PrismInstanceTest {
         new Lock(new Lock.Game("1.21.5", "fabric", "0.20.0"), null, content).write(pack());
         List<String> asked = new java.util.ArrayList<>();
 
-        Output.out(() -> assertEquals(1, sync(instance("My Pack"), (name, message, changes) -> {
+        Output.out(() -> assertEquals(1, sync(instance("My Pack"), (name, message, changes, optional) -> {
             asked.addAll(changes);
             return PrismInstance.Answer.UPDATE;
         })));
@@ -927,22 +1016,51 @@ class PrismInstanceTest {
         PrismInstance instance = new PrismInstance(dir, new Http());
         String github = api.base + "/github";
 
-        assertFalse(instance.selfUpdate(new Http(), github, packs.resolve("evoker.jar"), "0.9.0", false),
+        assertFalse(instance.selfUpdate(new Http(), github, packs.resolve("evoker.jar"), "0.9.0", false, updateEvoker),
                 "another evoker is running: not the instance's to update");
         assertEquals("bundled evoker", Compat.readString(jar));
 
-        String out = Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", false)));
-        assertTrue(out.contains("updated evoker 0.9.0 -> 0.10.0"), out);
+        String out = Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", false, updateEvoker)));
+        assertTrue(out.contains("evoker needs an update: 0.9.0 -> 0.10.0"), out);
+        assertTrue(out.contains("evoker was updated to 0.10.0. Press Launch again."), out);
         assertEquals("new evoker", Compat.readString(jar));
 
         Compat.writeString(jar, "bundled evoker");
-        assertFalse(instance.selfUpdate(new Http(), github, jar, "0.9.0", false), "checked today already");
+        assertFalse(instance.selfUpdate(new Http(), github, jar, "0.9.0", false, updateEvoker), "checked today already");
         assertEquals("bundled evoker", Compat.readString(jar));
-        Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", true), "the pack needs it"));
+        Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", true, updateEvoker), "the pack needs it"));
 
         DataFixer.write(dir.resolve(".evoker/self-update.json"), new PrismInstance.SelfUpdateCheck(
                 java.time.Instant.now().minus(java.time.Duration.ofDays(2)).toString()));
-        Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", false), "a day later"));
+        Output.out(() -> assertTrue(instance.selfUpdate(new Http(), github, jar, "0.9.0", false, updateEvoker), "a day later"));
+    }
+
+    @Test
+    void sayingNoToANewEvokerStopsTheLaunchAndAsksAgain() throws IOException {
+        fabricPack();
+        Path dir = exportAndImport(zipPack(), "Imported"), jar = dir.resolve(".evoker/evoker.jar");
+        api.json("/github" + SelfUpdate.RELEASE, "github-release.json", "tag", "v0.10.0", "digest", "sha256:00");
+        List<String> asked = new java.util.ArrayList<>();
+        PrismInstance.AskToUpdate no = new PrismInstance.AskToUpdate() {
+            @Override
+            public PrismInstance.Answer ask(String pack, String message, List<String> changes, boolean optional) {
+                throw new AssertionError();
+            }
+
+            @Override
+            public boolean updateEvoker(String pack, String from, String to) {
+                asked.add(pack + " " + from + " " + to);
+                return false;
+            }
+        };
+
+        for (int launch = 0; launch < 2; launch++) {
+            Output.out(() -> assertTrue(new PrismInstance(dir, new Http())
+                    .selfUpdate(new Http(), api.base + "/github", jar, "0.9.0", false, no)));
+        }
+
+        assertEquals(listOf("My Pack 0.9.0 0.10.0", "My Pack 0.9.0 0.10.0"), asked);
+        assertEquals("bundled evoker", Compat.readString(jar));
     }
 
     @Test
@@ -952,7 +1070,7 @@ class PrismInstanceTest {
         Path jar = dir.resolve(".evoker/evoker.jar");
 
         String err = Output.err(() -> assertFalse(new PrismInstance(dir, new Http())
-                .selfUpdate(new Http(), api.base + "/github", jar, "0.9.0", false)));
+                .selfUpdate(new Http(), api.base + "/github", jar, "0.9.0", false, updateEvoker)));
 
         assertTrue(err.contains("cannot update evoker"), err);
         assertEquals("bundled evoker", Compat.readString(jar));
