@@ -35,6 +35,7 @@ evoker is a Java 8 CLI package manager for Minecraft. A pack is `evoker.json` (a
 - `Dialogs`: the Swing windows shown when Prism runs evoker before a launch (no console there): the first launch, update / play current / exit, optional choices, download progress (`Progress`), and messages; `Markdown`: the pack's `README.md` / `UPDATE.md` as HTML for them, with nothing that loads or runs; `Look`: the colors and components they are drawn with, plain Swing and the same on every OS
 - `SelfUpdate`: `evoker self-update`, replacing the running jar with the newest GitHub release (on Windows, after exit)
 - `Installer`: file placement, lock-hash checks, `server.properties` / `eula.txt`
+- `FileNames`: what installed files are called; `GameOptions`: keeping a player's selected resource packs and shader when their files are renamed
 - `ModIds`: warning, after installing, about two jars that are the same mod
 - `Jvm`: a pack's suggested memory and Java flags (`evoker jvm`): defaults for `server start`, and for a new Prism instance
 - `DataFixer`: the shared `format` number of evoker's own files, the fixers from 0.6.0's formats onward, warning about old packs (`evoker migrate`), and upgrading evoker's own state
@@ -63,7 +64,7 @@ Tests live in `src/test/java/com/gavinhsmith/evoker/`. `FakeApi` serves fixtures
 - No abstractions without a second implementation. Prefer deleting code to adding it.
 - API clients take their base URL as a constructor argument so tests can point them at a local `com.sun.net.httpserver.HttpServer`.
 - New logic needs a unit test. A new API client needs JSON fixtures in `src/test/resources/fixtures/` and an integration test. Tests that touch the real network are tagged `@Tag("live")`.
-- Downloaded files are named `<source>-<projectId>.<ext>`; never use upstream filenames.
+- Installed files keep their upstream name, as some mods look for others by file name. Names come from outside, so only through `FileNames`: it refuses unsafe ones, and falls back to `<source>-<projectId>.<ext>` for those and for clashes.
 - Keep `README.md` (status table, Contributing) and `wiki/` in sync with behavior.
 
 ## Git

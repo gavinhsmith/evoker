@@ -148,8 +148,10 @@ If evoker.jar moves (reinstalling evoker to a different folder), run `evoker cli
 
 | Type | Path in the instance |
 |---|---|
-| mod | `minecraft/mods/<source>-<projectId>.jar` |
-| resource pack | `minecraft/resourcepacks/<source>-<projectId>.zip` |
-| shader pack | `minecraft/shaderpacks/<source>-<projectId>.zip` |
+| mod | `minecraft/mods/` |
+| resource pack | `minecraft/resourcepacks/` |
+| shader pack | `minecraft/shaderpacks/` |
+
+Files keep the [names their authors gave them](Content-Sources#file-names). When an update renames a resource pack or shader that you have selected, evoker selects the new file: in `options.txt`, and for shaders in Iris' (or Oculus') settings, along with the options you set for that shader.
 
 Data packs and plugins are server-only.

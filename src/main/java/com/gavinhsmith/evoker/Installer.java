@@ -6,8 +6,14 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.BiConsumer;
 
 /** Puts files into a server folder, and sets the few things evoker writes outside them (eula.txt, resource-pack). */
 final class Installer {
@@ -53,22 +59,83 @@ final class Installer {
         }
     }
 
-    /**
-     * Where a content entry lives on a server: {@code <source>-<projectId>.<ext>} in mods/, plugins/ or the
-     * world's datapacks/. Resource packs aren't stored (server.properties points at their URL), so they have no path.
-     */
-    Path path(String key, Lock.Entry entry, String levelName) {
-        String name = Resolver.source(key) + "-" + entry.projectId();
-        switch (entry.type()) {
+    /** Where a server keeps entries of a type. Resource packs aren't stored (server.properties points at their URL): null. */
+    Path folder(String type, String levelName) {
+        switch (type) {
             case "mod":
-                return dir.resolve("mods").resolve(name + ".jar");
+                return dir.resolve("mods");
             case "plugin":
-                return dir.resolve("plugins").resolve(name + ".jar");
+                return dir.resolve("plugins");
             case "datapack":
-                return dir.resolve(levelName).resolve("datapacks").resolve(name + ".zip");
+                return dir.resolve(levelName).resolve("datapacks");
             default:
                 return null;
         }
+    }
+
+    /** What installing entries needs to know about the files that are there. */
+    static final class Placed {
+        private final Path dir;
+        private final Set<String> before;
+        private final Map<String, String> oldNames;
+        /** The files that hold the entries now, relative to the folder: what to remember as evoker's. */
+        final Set<String> files = new TreeSet<>();
+        /** File name → key, for messages. */
+        final Map<String, String> keys = new HashMap<>();
+
+        /** before: the files evoker installed earlier, for the entries in installed. */
+        Placed(Path dir, Collection<String> before, Lock installed) {
+            this.dir = dir;
+            this.before = new HashSet<>(before);
+            this.oldNames = FileNames.of(installed);
+        }
+
+        private String relative(Path path) {
+            return dir.relativize(path).toString().replace('\\', '/');
+        }
+
+        private boolean ours(Path path) {
+            return before.contains(relative(path));
+        }
+
+        /** Where the entry is now, or null: under its name then, or the one older evokers gave it. */
+        private Path previous(String key, Lock.Entry entry, Path folder) {
+            for (String name : new String[] {oldNames.get(key), FileNames.plain(key, entry)}) {
+                if (name == null) continue;
+                Path path = folder.resolve(name);
+                if (ours(path) && !files.contains(relative(path)) && Files.exists(path)) return path;
+            }
+            return null;
+        }
+    }
+
+    /**
+     * Makes folder hold the entry, as name, and returns its file. A file evoker has under another name is renamed, or
+     * replaced once the new one is there: if that can't be downloaded, the old one stays. A different file with that
+     * name that isn't evoker's is left alone, and the entry gets its plain name.
+     */
+    Path place(String key, Lock.Entry entry, Path folder, String name, Placed placed, BiConsumer<String, String> renamed) {
+        Path target = folder.resolve(name), plain = folder.resolve(FileNames.plain(key, entry));
+        if (!target.equals(plain) && !placed.ours(target) && Files.exists(target) && !holds(target, entry)) {
+            Main.warn(target + " is there already and isn't evoker's; installing " + key + " as " + plain.getFileName());
+            target = plain;
+        }
+        Path previous = placed.previous(key, entry, folder);
+        try {
+            if (previous != null && !Files.exists(target) && holds(previous, entry)) Files.move(previous, target);
+            else fetch(entry.version() == null ? key : key + " " + entry.version(), entry.url(), target, entry.hash());
+        } catch (EvokerException | IOException e) {
+            Main.warn(e.getMessage() + "; keeping what is installed");
+        }
+        Path now = previous != null && !Files.exists(target) ? previous : target;
+        if (previous != null && !previous.equals(now)) renamed.accept(previous.getFileName().toString(), now.getFileName().toString());
+        placed.files.add(placed.relative(now));
+        placed.keys.put(now.getFileName().toString(), key);
+        return now;
+    }
+
+    private static boolean holds(Path file, Lock.Entry entry) {
+        return entry.hash() != null && entry.hash().equals(Http.hash(file, Http.algo(entry.hash())));
     }
 
     /** The world folder, from server.properties (Minecraft's default is "world"). */

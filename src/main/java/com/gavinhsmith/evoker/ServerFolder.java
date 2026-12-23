@@ -147,7 +147,8 @@ final class ServerFolder {
 
         String levelName = installer.levelName();
         String resourcePack = null;
-        Map<String, String> keys = new HashMap<>();
+        Map<String, String> names = FileNames.of(lock);
+        Installer.Placed placed = new Installer.Placed(dir, before.files(), installedLock());
         for (Map.Entry<String, Lock.Entry> e : lock.content().entrySet()) {
             String key = e.getKey();
             Lock.Entry entry = e.getValue();
@@ -162,21 +163,15 @@ final class ServerFolder {
                 }
                 continue;
             }
-            Path path = installer.path(key, entry, levelName);
-            if (path == null) continue;
-            try {
-                installer.fetch(entry.version() == null ? key : key + " " + entry.version(), entry.url(), path, entry.hash());
-            } catch (EvokerException ex) {
-                Main.warn(ex.getMessage() + "; keeping what is installed");
-            }
-            files.add(relative(path));
-            keys.put(path.getFileName().toString(), key);
+            Path folder = installer.folder(entry.type(), levelName);
+            if (folder != null) installer.place(key, entry, folder, names.get(key), placed, (from, to) -> { });
         }
+        files.addAll(placed.files);
         for (String old : before.files()) {
             if (!files.contains(old)) installer.delete("no longer in the pack", dir.resolve(old));
         }
 
-        ModIds.warnAboutDuplicates(dir.resolve("mods"), game.loader(), keys);
+        ModIds.warnAboutDuplicates(dir.resolve("mods"), game.loader(), placed.keys);
         Map<String, String> overrides = Overrides.apply(dir, "server", lock.overrideFiles(), before.overrides(),
                 requireSource(), http, Progress.NONE);
         DataFixer.write(state.resolve("installed.json"), new Installed(new Lock.Server(lock.server().url(), hash),
@@ -267,10 +262,6 @@ final class ServerFolder {
         } catch (IOException e) {
             throw new EvokerException("invalid " + file + ": " + Json.message(e), e);
         }
-    }
-
-    private String relative(Path path) {
-        return dir.relativize(path).toString().replace('\\', '/');
     }
 
     /** The lock with only server-side entries. */

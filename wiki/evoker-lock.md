@@ -58,7 +58,7 @@ Present when the pack's `side` includes `server`: where the server jar or instal
 | `optional` | Players choose whether to install it (clients only; servers always install it) |
 | `group` | Optional entries only: entries with the same one are chosen together |
 | `title`, `description` | Optional entries only: shown when players are asked |
-| `projectId` | Stable upstream id; installed files are named `<source>-<projectId>.<ext>` |
+| `projectId` | Stable upstream id |
 | `versionId`, `version` | Exact upstream version (id and readable number) |
 | `url` | Where the file is downloaded from |
 | `hash` | `<algorithm>:<hex>`: the upstream hash (Modrinth `sha512`, Hangar `sha256`), or for `url` entries the `sha256` evoker computed when the entry was added or updated |

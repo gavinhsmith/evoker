@@ -79,8 +79,8 @@ class ServerFolderTest {
 
         assertEquals(0, run("server", "install", pack().toString(), "--accept-eula"));
 
-        assertEquals("via", Compat.readString(dir.resolve("plugins/hangar-31.jar")));
-        assertEquals("terra", Compat.readString(dir.resolve("world/datapacks/modrinth-TTTT.zip")));
+        assertEquals("via", Compat.readString(dir.resolve("plugins/via.jar")));
+        assertEquals("terra", Compat.readString(dir.resolve("world/datapacks/terra.zip")));
         assertTrue(Files.exists(dir.resolve("server.jar")));
         assertFalse(Files.exists(dir.resolve("mods")), "client-only content stays off the server");
         String props = Compat.readString(dir.resolve("server.properties"));
@@ -88,7 +88,7 @@ class ServerFolderTest {
         assertTrue(Compat.readString(dir.resolve("eula.txt")).contains("eula=true"));
         assertTrue(Compat.readString(dir.resolve(".evoker/source.json")).contains("\"path\""));
         assertEquals(Lock.read(pack()), Lock.read(dir.resolve(".evoker")));
-        assertEquals(listOf("plugins/hangar-31.jar", "server.jar", "world/datapacks/modrinth-TTTT.zip"),
+        assertEquals(listOf("plugins/via.jar", "server.jar", "world/datapacks/terra.zip"),
                 Json.MAPPER.readValue(dir.resolve(".evoker/installed.json").toFile(), ServerFolder.Installed.class).files());
     }
 
@@ -103,7 +103,7 @@ class ServerFolderTest {
         api.bytes("/pack/evoker.lock", Files.readAllBytes(pack().resolve(Lock.FILE)));
         assertEquals(0, run("server", "install", api.base + "/pack/evoker.json", "--accept-eula"));
 
-        assertEquals("via", Compat.readString(dir.resolve("plugins/hangar-31.jar")));
+        assertEquals("via", Compat.readString(dir.resolve("plugins/via.jar")));
         assertTrue(Compat.readString(dir.resolve(".evoker/source.json")).contains(api.base + "/pack/\""));
     }
 
@@ -117,8 +117,8 @@ class ServerFolderTest {
 
         assertEquals(0, run("server", "install", zip.toString(), "--accept-eula"));
 
-        assertEquals("via", Compat.readString(dir.resolve("plugins/hangar-31.jar")));
-        assertEquals("terra", Compat.readString(dir.resolve("world/datapacks/modrinth-TTTT.zip")));
+        assertEquals("via", Compat.readString(dir.resolve("plugins/via.jar")));
+        assertEquals("terra", Compat.readString(dir.resolve("world/datapacks/terra.zip")));
         assertTrue(Files.exists(dir.resolve("server.jar")));
         assertEquals("v1", Compat.readString(dir.resolve("motd.txt")));
 
@@ -129,7 +129,7 @@ class ServerFolderTest {
 
         Output.out(() -> assertEquals(0, run("server", "sync")));
 
-        assertFalse(Files.exists(dir.resolve("plugins/hangar-31.jar")), "dropped from the pack");
+        assertFalse(Files.exists(dir.resolve("plugins/via.jar")), "dropped from the pack");
         assertEquals("v2", Compat.readString(dir.resolve("motd.txt")));
     }
 
@@ -170,7 +170,7 @@ class ServerFolderTest {
         api.bytes("/pack.zip", PrismInstanceTest.zip(pack(), "pack-main/"));
         Output.out(() -> assertEquals(0, run("server", "sync")));
 
-        assertFalse(Files.exists(dir.resolve("plugins/hangar-31.jar")), "new ETag: installed");
+        assertFalse(Files.exists(dir.resolve("plugins/via.jar")), "new ETag: installed");
         assertFalse(saved.equals(Json.MAPPER.readValue(state.resolve(Pack.ZIP_STATE).toFile(), Pack.Zip.class)));
     }
 
@@ -222,12 +222,13 @@ class ServerFolderTest {
         assertEquals("hangar:ViaVersion", changes.get(0).path("key").asText(""));
         assertEquals("5.1.0", changes.get(0).path("to").asText(""));
         assertEquals("removed", changes.get(1).path("change").asText(""));
-        assertEquals("via", Compat.readString(dir.resolve("plugins/hangar-31.jar")), "list changes nothing");
+        assertEquals("via", Compat.readString(dir.resolve("plugins/via.jar")), "list changes nothing");
 
         assertEquals(0, run("server", "sync"));
 
-        assertEquals("via2", Compat.readString(dir.resolve("plugins/hangar-31.jar")));
-        assertFalse(Files.exists(dir.resolve("world/datapacks/modrinth-TTTT.zip")));
+        assertEquals("via2", Compat.readString(dir.resolve("plugins/via2.jar")));
+        assertFalse(Files.exists(dir.resolve("plugins/via.jar")), "the old version");
+        assertFalse(Files.exists(dir.resolve("world/datapacks/terra.zip")));
         assertEquals("mine", Compat.readString(dir.resolve("plugins/mine.jar")));
     }
 
@@ -282,7 +283,7 @@ class ServerFolderTest {
         String err = Output.err(() -> assertEquals(0, run("server", "sync")));
 
         assertTrue(err.contains("cannot fetch the pack"), err);
-        assertEquals("via", Compat.readString(dir.resolve("plugins/hangar-31.jar")));
+        assertEquals("via", Compat.readString(dir.resolve("plugins/via.jar")));
     }
 
     @Test
@@ -294,7 +295,7 @@ class ServerFolderTest {
         String err = Output.err(() -> assertEquals(0, run("server", "install", pack().toString(), "--accept-eula")));
 
         assertTrue(err.contains("hangar:ViaVersion 5.0.3: download does not match evoker.lock"), err);
-        assertFalse(Files.exists(dir.resolve("plugins/hangar-31.jar")));
+        assertFalse(Files.exists(dir.resolve("plugins/via.jar")));
     }
 
     @Test
@@ -319,12 +320,12 @@ class ServerFolderTest {
         javaForTests();
         Config.server(dir).set("jvmArgs", "[\"-Xmx64M\"]");
         assertEquals(0, run("server", "install", pack().toString(), "--accept-eula"));
-        Files.delete(dir.resolve("plugins/hangar-31.jar"));
+        Files.delete(dir.resolve("plugins/via.jar"));
 
         assertEquals(FakeServer.EXIT_CODE, run("server", "start"));
 
         assertEquals("nogui", Compat.readString(dir.resolve(FakeServer.MARKER)));
-        assertTrue(Files.exists(dir.resolve("plugins/hangar-31.jar")), "start updated first");
+        assertTrue(Files.exists(dir.resolve("plugins/via.jar")), "start updated first");
     }
 
     @Test
