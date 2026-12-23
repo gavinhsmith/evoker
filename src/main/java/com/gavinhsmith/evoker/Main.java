@@ -865,8 +865,6 @@ public final class Main {
             warn("skipping " + unsourced.size() + " files that aren't on Modrinth and have no download URL: " + unsourced
                     + "; add them with evoker add url:<name> <url> --type <type>");
         }
-        copyOverrides.run();
-
         String name = pack.name().trim().isEmpty() ? "Imported pack" : pack.name();
         // The modpack works as it is, so a dependency that can't be resolved doesn't stop the import (a mod for several
         // loaders may "require" one that is only for another). Only entries that lack one stay forced.
@@ -874,6 +872,8 @@ public final class Main {
         content.replaceAll((key, c) -> resolver.incomplete().contains(key) ? c
                 : new Manifest.Content(c.version(), c.side(), c.optional(), c.type(), c.url()));
         Manifest manifest = new Manifest(name, "both", pack.game(), content);
+        copyOverrides.run(); // only now, so that a failed import leaves nothing behind
+        lock = new Lock(lock.game(), lock.server(), lock.content(), Overrides.scan(dir));
         manifest.write(dir);
         lock.write(dir);
         long fromModrinth = content.keySet().stream().filter(k -> k.startsWith("modrinth:")).count();

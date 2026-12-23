@@ -307,6 +307,20 @@ class ImportTest {
     }
 
     @Test
+    void aFailedImportLeavesNothingBehind() throws IOException {
+        prismInstance(dir.resolve("inst"), "");
+        api.bytes(FakeApi.modrinthVersions("AAAA", "1.21.4"), "[]".getBytes())
+                .bytes("/modrinth/v2/project/AAAA/version", "[]".getBytes());
+
+        String err = Output.err(() -> assertEquals(1, run("import", "inst")));
+
+        assertTrue(err.contains("error: modrinth:alpha has no version 2.0"), err);
+        try (Stream<Path> files = Files.list(dir)) {
+            assertEquals(listOf(dir.resolve("inst")), files.collect(Collectors.toList()));
+        }
+    }
+
+    @Test
     void importsAZippedPrismInstanceWithItsOptionsTxt() throws IOException {
         Path inst = prismInstance(dir.resolve("export").resolve("Prism Pack"), "");
         Files.write(dir.resolve("Prism Pack.zip"), PrismInstanceTest.zip(inst, "Prism Pack/"));
