@@ -88,6 +88,16 @@ class MainTest {
     }
 
     @Test
+    void enterKeepsTheCurrentChoice() {
+        for (String unclear : new String[] {null, "", "  ", "what"}) {
+            assertTrue(Main.yes(unclear, true), unclear);
+            assertFalse(Main.yes(unclear, false), unclear);
+        }
+        assertTrue(Main.yes(" Yes", false) && Main.yes("y", true));
+        assertFalse(Main.yes("n", true) || Main.yes("No", false));
+    }
+
+    @Test
     void listPrintsTheGameAndContentGroupedByType() throws IOException {
         listPack();
         String out = Output.out(() -> assertEquals(0, run("list")));

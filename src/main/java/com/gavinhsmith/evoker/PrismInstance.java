@@ -1045,8 +1045,8 @@ final class PrismInstance {
         } else {
             for (Dialogs.Choice c : choices) {
                 String question = "Optional: " + c.title() + (c.description() == null ? "" : " (" + c.description() + ")")
-                        + (c.selected() ? ", installed now." : ".") + " Install it?";
-                if (Main.ask(question)) yes.add(c.key());
+                        + (c.selected() ? ", installed now. Keep it?" : ". Install it?");
+                if (Main.ask(question, c.selected())) yes.add(c.key());
             }
         }
         yes.forEach(key -> chosen.addAll(open.get(key)));
