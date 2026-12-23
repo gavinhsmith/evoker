@@ -65,7 +65,8 @@ final class DataFixer {
 
     /** fix, naming the file as where (a path or URL) in errors. */
     private static ObjectNode fix(String name, JsonNode json, String where) {
-        if (!(json instanceof ObjectNode object)) throw new EvokerException("invalid " + where + ": not a JSON object");
+        if (!(json instanceof ObjectNode)) throw new EvokerException("invalid " + where + ": not a JSON object");
+        ObjectNode object = (ObjectNode) json;
         int format = object.path("format").asInt(0);
         if (format > FORMAT) {
             throw new NewerFormat(where + " was written by a newer evoker (format " + format + "; evoker " + Main.VERSION

@@ -1,5 +1,6 @@
 package com.gavinhsmith.evoker;
 
+import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -101,7 +102,7 @@ class ImportTest {
         assertTrue(Manifest.read(dir).content().containsKey("modrinth:alpha"));
         try (var files = Files.list(dir)) {
             assertEquals(List.of(Manifest.FILE, Lock.FILE, "overrides"),
-                    files.map(f -> f.getFileName().toString()).sorted().toList(), "nothing else is written");
+                    files.map(f -> f.getFileName().toString()).sorted().collect(Collectors.toList()), "nothing else is written");
         }
     }
 
@@ -380,7 +381,7 @@ class ImportTest {
 
     private static void deleteTree(Path root) throws IOException {
         try (var files = Files.walk(root)) {
-            for (Path f : files.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(f);
+            for (Path f : files.sorted(java.util.Comparator.reverseOrder()).collect(Collectors.toList())) Files.delete(f);
         }
     }
 

@@ -1,5 +1,6 @@
 package com.gavinhsmith.evoker;
 
+import java.beans.ConstructorProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,10 +19,35 @@ final class ServerFolder {
      * What evoker installed: the server jar (pinned by hash), every file it owns, and the override files it put
      * there with their hashes (all relative to the folder).
      */
-    record Installed(Lock.Server server, List<String> files, Map<String, String> overrides) {
-        Installed {
+    static final class Installed extends Value {
+        private final Lock.Server server;
+        private final List<String> files;
+        private final Map<String, String> overrides;
+
+        @ConstructorProperties({"server", "files", "overrides"})
+        Installed(Lock.Server server, List<String> files, Map<String, String> overrides) {
             files = files == null ? List.of() : List.copyOf(files);
             overrides = overrides == null ? Map.of() : Map.copyOf(overrides);
+            this.server = server;
+            this.files = files;
+            this.overrides = overrides;
+        }
+
+        Lock.Server server() {
+            return server;
+        }
+
+        List<String> files() {
+            return files;
+        }
+
+        Map<String, String> overrides() {
+            return overrides;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {server, files, overrides};
         }
     }
 

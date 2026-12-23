@@ -17,9 +17,87 @@ import java.util.zip.ZipFile;
  * A Modrinth modpack (.mrpack, https://support.modrinth.com/en/articles/8802351): a zip with an index and overrides.
  * Read for import, written for export.
  */
-record Mrpack(String name, String version, Manifest.Game game, List<PackFile> files, int overrides) {
+final class Mrpack extends Value {
+    private final String name;
+    private final String version;
+    private final Manifest.Game game;
+    private final List<PackFile> files;
+    private final int overrides;
+
+    Mrpack(String name, String version, Manifest.Game game, List<PackFile> files, int overrides) {
+        this.name = name;
+        this.version = version;
+        this.game = game;
+        this.files = files;
+        this.overrides = overrides;
+    }
+
+    String name() {
+        return name;
+    }
+
+    String version() {
+        return version;
+    }
+
+    Manifest.Game game() {
+        return game;
+    }
+
+    List<PackFile> files() {
+        return files;
+    }
+
+    int overrides() {
+        return overrides;
+    }
+
+    @Override
+    Object[] values() {
+        return new Object[] {name, version, game, files, overrides};
+    }
+
     /** A file the pack downloads. client / server are its env: required, optional, unsupported, or unknown (packwiz). */
-    record PackFile(String path, String sha512, String url, String client, String server) {}
+    static final class PackFile extends Value {
+        private final String path;
+        private final String sha512;
+        private final String url;
+        private final String client;
+        private final String server;
+
+        PackFile(String path, String sha512, String url, String client, String server) {
+            this.path = path;
+            this.sha512 = sha512;
+            this.url = url;
+            this.client = client;
+            this.server = server;
+        }
+
+        String path() {
+            return path;
+        }
+
+        String sha512() {
+            return sha512;
+        }
+
+        String url() {
+            return url;
+        }
+
+        String client() {
+            return client;
+        }
+
+        String server() {
+            return server;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {path, sha512, url, client, server};
+        }
+    }
 
     /** Reads modrinth.index.json, and counts the override files. */
     static Mrpack read(Path zip) {
@@ -78,11 +156,95 @@ record Mrpack(String name, String version, Manifest.Game game, List<PackFile> fi
         }
     }
 
-    private record Index(int formatVersion, String game, String versionId, String name, List<IndexFile> files,
-                         Map<String, String> dependencies) {}
+    private static final class Index extends Value {
+        private final int formatVersion;
+        private final String game;
+        private final String versionId;
+        private final String name;
+        private final List<IndexFile> files;
+        private final Map<String, String> dependencies;
 
-    private record IndexFile(String path, Map<String, String> hashes, Map<String, String> env, List<String> downloads,
-                             long fileSize) {}
+        Index(int formatVersion, String game, String versionId, String name, List<IndexFile> files,
+                Map<String, String> dependencies) {
+            this.formatVersion = formatVersion;
+            this.game = game;
+            this.versionId = versionId;
+            this.name = name;
+            this.files = files;
+            this.dependencies = dependencies;
+        }
+
+        int formatVersion() {
+            return formatVersion;
+        }
+
+        String game() {
+            return game;
+        }
+
+        String versionId() {
+            return versionId;
+        }
+
+        String name() {
+            return name;
+        }
+
+        List<IndexFile> files() {
+            return files;
+        }
+
+        Map<String, String> dependencies() {
+            return dependencies;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {formatVersion, game, versionId, name, files, dependencies};
+        }
+    }
+
+    private static final class IndexFile extends Value {
+        private final String path;
+        private final Map<String, String> hashes;
+        private final Map<String, String> env;
+        private final List<String> downloads;
+        private final long fileSize;
+
+        IndexFile(String path, Map<String, String> hashes, Map<String, String> env, List<String> downloads,
+                long fileSize) {
+            this.path = path;
+            this.hashes = hashes;
+            this.env = env;
+            this.downloads = downloads;
+            this.fileSize = fileSize;
+        }
+
+        String path() {
+            return path;
+        }
+
+        Map<String, String> hashes() {
+            return hashes;
+        }
+
+        Map<String, String> env() {
+            return env;
+        }
+
+        List<String> downloads() {
+            return downloads;
+        }
+
+        long fileSize() {
+            return fileSize;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {path, hashes, env, downloads, fileSize};
+        }
+    }
 
     /** mrpack / packwiz names for a loader's version; null for vanilla. */
     static String loaderKey(String loader, boolean packwiz) {

@@ -172,7 +172,7 @@ final class Modrinth implements Source {
         versions.forEach(sorted::add);
         sorted.sort(Comparator.comparing((JsonNode v) -> v.path("date_published").asText("")).reversed());
         for (String type : wantedType != null ? List.of(wantedType) : Manifest.TYPES) {
-            List<JsonNode> group = sorted.stream().filter(v -> types(v, loader).contains(type)).toList();
+            List<JsonNode> group = sorted.stream().filter(v -> types(v, loader).contains(type)).collect(Collectors.toList());
             if (!group.isEmpty()) return group;
         }
         return List.of();

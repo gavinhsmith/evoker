@@ -14,7 +14,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -72,7 +71,46 @@ final class Http {
      * A downloaded temp file, its sha256 / sha1, its hash with the requested algorithm (lock format, or null), and the
      * server's ETag (or null).
      */
-    record Fetched(Path file, String sha256, String sha1, String hash, String etag) {}
+    static final class Fetched extends Value {
+        private final Path file;
+        private final String sha256;
+        private final String sha1;
+        private final String hash;
+        private final String etag;
+
+        Fetched(Path file, String sha256, String sha1, String hash, String etag) {
+            this.file = file;
+            this.sha256 = sha256;
+            this.sha1 = sha1;
+            this.hash = hash;
+            this.etag = etag;
+        }
+
+        Path file() {
+            return file;
+        }
+
+        String sha256() {
+            return sha256;
+        }
+
+        String sha1() {
+            return sha1;
+        }
+
+        String hash() {
+            return hash;
+        }
+
+        String etag() {
+            return etag;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {file, sha256, sha1, hash, etag};
+        }
+    }
 
     /** Downloads url into a temp file in dir, hashing it with SHA-256, SHA-1 and algo (if not null). */
     Fetched download(String url, Path dir, String algo) {
@@ -188,7 +226,13 @@ final class Http {
         }
     }
 
+    static String hex(byte[] bytes) {
+        StringBuilder out = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) out.append(Character.forDigit(b >> 4 & 0xf, 16)).append(Character.forDigit(b & 0xf, 16));
+        return out.toString();
+    }
+
     private static String hex(MessageDigest digest) {
-        return HexFormat.of().formatHex(digest.digest());
+        return hex(digest.digest());
     }
 }

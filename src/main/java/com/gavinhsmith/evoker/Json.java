@@ -1,6 +1,8 @@
 package com.gavinhsmith.evoker;
 
+import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.PropertyAccessor;
 import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.core.util.DefaultIndenter;
 import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
@@ -26,6 +28,10 @@ final class Json {
                     .withObjectEmptySeparator("")
                     .withArrayEmptySeparator(""))
                     .withObjectIndenter(new DefaultIndenter("  ", "\n")))
+            // evoker's classes have fields and record-style accessors: x(), not getX()
+            .visibility(PropertyAccessor.FIELD, JsonAutoDetect.Visibility.ANY)
+            .visibility(PropertyAccessor.GETTER, JsonAutoDetect.Visibility.NONE)
+            .visibility(PropertyAccessor.IS_GETTER, JsonAutoDetect.Visibility.NONE)
             .build();
 
     private Json() {}
@@ -41,7 +47,7 @@ final class Json {
 
     /** What went wrong reading a file; for broken JSON (or TOML), without Jackson's source location. */
     static String message(IOException e) {
-        return e instanceof JacksonException j ? j.getOriginalMessage() : e.getMessage();
+        return e instanceof JacksonException ? ((JacksonException) e).getOriginalMessage() : e.getMessage();
     }
 
     /** Writes value as pretty JSON with a trailing newline, creating missing folders. */

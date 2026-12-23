@@ -393,7 +393,7 @@ public final class Main {
         Lock before = Lock.read(dir);
         if (version == null) version = server.latestRelease();
         List<String> pins = manifest.content().entrySet().stream().filter(e -> e.getValue().pinned())
-                .map(Map.Entry::getKey).toList();
+                .map(Map.Entry::getKey).collect(Collectors.toList());
         boolean move = movePins != null ? movePins
                 : listOnly || pins.isEmpty() || askAboutPins(pins);
 
@@ -753,7 +753,7 @@ public final class Main {
     /** A modpack (a .mrpack, or a packwiz pack read into the same shape) as a new pack; copyOverrides writes its configs. */
     private void importPack(Mrpack pack, Runnable copyOverrides) {
         Map<String, JsonNode> byHash = modrinth.versionsByHash(
-                pack.files().stream().map(Mrpack.PackFile::sha512).filter(Objects::nonNull).toList());
+                pack.files().stream().map(Mrpack.PackFile::sha512).filter(Objects::nonNull).collect(Collectors.toList()));
         Map<String, String> slugs = modrinth.slugs(
                 byHash.values().stream().map(v -> v.path("project_id").asText("")).collect(Collectors.toSet()));
 
@@ -839,7 +839,28 @@ public final class Main {
         return new Lock(game.game(), game.server(), content, Overrides.scan(dir));
     }
 
-    private record GamePlan(Lock.Game game, Lock.Server server) {}
+    private static final class GamePlan extends Value {
+        private final Lock.Game game;
+        private final Lock.Server server;
+
+        GamePlan(Lock.Game game, Lock.Server server) {
+            this.game = game;
+            this.server = server;
+        }
+
+        Lock.Game game() {
+            return game;
+        }
+
+        Lock.Server server() {
+            return server;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {game, server};
+        }
+    }
 
     private GamePlan planGame(Manifest manifest, Lock before, boolean refresh) {
         Manifest.Game want = manifest.game();
@@ -894,15 +915,96 @@ public final class Main {
     }
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    record GameVersion(String version, String build) {}
+    static final class GameVersion extends Value {
+        private final String version;
+        private final String build;
+
+        GameVersion(String version, String build) {
+            this.version = version;
+            this.build = build;
+        }
+
+        String version() {
+            return version;
+        }
+
+        String build() {
+            return build;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {version, build};
+        }
+    }
 
     /** from is null when nothing was locked. */
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    record GameChange(GameVersion from, GameVersion to) {}
+    static final class GameChange extends Value {
+        private final GameVersion from;
+        private final GameVersion to;
+
+        GameChange(GameVersion from, GameVersion to) {
+            this.from = from;
+            this.to = to;
+        }
+
+        GameVersion from() {
+            return from;
+        }
+
+        GameVersion to() {
+            return to;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {from, to};
+        }
+    }
 
     /** change is added, removed, updated or kept (a pin upgrade left alone); from / to are versions. */
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    record Change(String key, String change, String from, String to, Boolean pinned) {}
+    static final class Change extends Value {
+        private final String key;
+        private final String change;
+        private final String from;
+        private final String to;
+        private final Boolean pinned;
+
+        Change(String key, String change, String from, String to, Boolean pinned) {
+            this.key = key;
+            this.change = change;
+            this.from = from;
+            this.to = to;
+            this.pinned = pinned;
+        }
+
+        String key() {
+            return key;
+        }
+
+        String change() {
+            return change;
+        }
+
+        String from() {
+            return from;
+        }
+
+        String to() {
+            return to;
+        }
+
+        Boolean pinned() {
+            return pinned;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {key, change, from, to, pinned};
+        }
+    }
 
     /** null when the game version and build didn't change. */
     private static GameChange gameChange(Lock before, Lock after) {
@@ -976,11 +1078,101 @@ public final class Main {
 
     /** One row of evoker list; also its JSON shape. pinned is null for dependencies and URL entries. */
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    record Listed(String key, String type, String projectId, String version, Boolean pinned, List<String> sides,
-                  boolean optional, List<String> requiredBy) {}
+    static final class Listed extends Value {
+        private final String key;
+        private final String type;
+        private final String projectId;
+        private final String version;
+        private final Boolean pinned;
+        private final List<String> sides;
+        private final boolean optional;
+        private final List<String> requiredBy;
+
+        Listed(String key, String type, String projectId, String version, Boolean pinned, List<String> sides,
+                boolean optional, List<String> requiredBy) {
+            this.key = key;
+            this.type = type;
+            this.projectId = projectId;
+            this.version = version;
+            this.pinned = pinned;
+            this.sides = sides;
+            this.optional = optional;
+            this.requiredBy = requiredBy;
+        }
+
+        String key() {
+            return key;
+        }
+
+        String type() {
+            return type;
+        }
+
+        String projectId() {
+            return projectId;
+        }
+
+        String version() {
+            return version;
+        }
+
+        Boolean pinned() {
+            return pinned;
+        }
+
+        List<String> sides() {
+            return sides;
+        }
+
+        boolean optional() {
+            return optional;
+        }
+
+        List<String> requiredBy() {
+            return requiredBy;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {key, type, projectId, version, pinned, sides, optional, requiredBy};
+        }
+    }
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    record ListedGame(String version, String loader, String build, boolean pinned) {}
+    static final class ListedGame extends Value {
+        private final String version;
+        private final String loader;
+        private final String build;
+        private final boolean pinned;
+
+        ListedGame(String version, String loader, String build, boolean pinned) {
+            this.version = version;
+            this.loader = loader;
+            this.build = build;
+            this.pinned = pinned;
+        }
+
+        String version() {
+            return version;
+        }
+
+        String loader() {
+            return loader;
+        }
+
+        String build() {
+            return build;
+        }
+
+        boolean pinned() {
+            return pinned;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {version, loader, build, pinned};
+        }
+    }
 
     /** list [type] [--output=text|json]: what evoker.json asks for and evoker.lock has, offline. */
     String list(String type, String output) {

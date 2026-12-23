@@ -28,7 +28,40 @@ final class Dialogs {
     }
 
     /** An optional entry to offer; selected when it is installed now. */
-    record Choice(String key, String title, String description, boolean selected) {}
+    static final class Choice extends Value {
+        private final String key;
+        private final String title;
+        private final String description;
+        private final boolean selected;
+
+        Choice(String key, String title, String description, boolean selected) {
+            this.key = key;
+            this.title = title;
+            this.description = description;
+            this.selected = selected;
+        }
+
+        String key() {
+            return key;
+        }
+
+        String title() {
+            return title;
+        }
+
+        String description() {
+            return description;
+        }
+
+        boolean selected() {
+            return selected;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {key, title, description, selected};
+        }
+    }
 
     /** A checkbox per entry; returns the chosen keys (none if the window is closed or cancelled). */
     static Set<String> choose(String pack, List<Choice> choices) {
@@ -92,7 +125,8 @@ final class Dialogs {
     private static int show(Object content, String title, int options) {
         var pane = new JOptionPane(content, JOptionPane.PLAIN_MESSAGE, options);
         show(pane, title);
-        return pane.getValue() instanceof Integer i ? i : JOptionPane.CLOSED_OPTION;
+        Object value = pane.getValue();
+        return value instanceof Integer ? (Integer) value : JOptionPane.CLOSED_OPTION;
     }
 
     /** A dialog kept on top, so it doesn't open behind Prism's window. */

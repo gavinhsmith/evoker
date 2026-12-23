@@ -9,11 +9,45 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /** Resolves and launches each server software. */
 final class Server {
     /** A resolved server download. algo/hash are the upstream's own checksum, if it publishes one. */
-    record Resolved(String build, String url, String algo, String hash) {}
+    static final class Resolved extends Value {
+        private final String build;
+        private final String url;
+        private final String algo;
+        private final String hash;
+
+        Resolved(String build, String url, String algo, String hash) {
+            this.build = build;
+            this.url = url;
+            this.algo = algo;
+            this.hash = hash;
+        }
+
+        String build() {
+            return build;
+        }
+
+        String url() {
+            return url;
+        }
+
+        String algo() {
+            return algo;
+        }
+
+        String hash() {
+            return hash;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {build, url, algo, hash};
+        }
+    }
 
     private final Http http;
     private final Apis apis;
@@ -184,9 +218,9 @@ final class Server {
         if (loader.equals("latest")) {
             JsonNode loaders = http.json(base + "/loader/" + version);
             if (loaders.isEmpty()) throw new EvokerException("fabric has no loader for " + version);
-            loader = stableOrFirst(loaders.valueStream().map(l -> l.path("loader")).toList()).path("version").asText("");
+            loader = stableOrFirst(loaders.valueStream().map(l -> l.path("loader")).collect(Collectors.toList())).path("version").asText("");
         }
-        String installer = stableOrFirst(http.json(base + "/installer").valueStream().toList()).path("version").asText("");
+        String installer = stableOrFirst(http.json(base + "/installer").valueStream().collect(Collectors.toList())).path("version").asText("");
         // Fabric publishes no checksum for the launcher jar; evoker's own sha256 still pins it.
         return new Resolved(loader, base + "/loader/" + version + "/" + loader + "/" + installer + "/server/jar",
                 null, null);

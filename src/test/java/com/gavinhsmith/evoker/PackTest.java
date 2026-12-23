@@ -1,5 +1,6 @@
 package com.gavinhsmith.evoker;
 
+import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,7 +53,7 @@ class PackTest {
     private List<String> otherFiles() throws IOException {
         try (var files = Files.list(dir)) {
             return files.map(f -> f.getFileName().toString())
-                    .filter(n -> !n.equals(Manifest.FILE) && !n.equals(Lock.FILE)).toList();
+                    .filter(n -> !n.equals(Manifest.FILE) && !n.equals(Lock.FILE)).collect(Collectors.toList());
         }
     }
 
@@ -76,7 +77,7 @@ class PackTest {
     /** The names in a zip, in order. */
     private static List<String> entries(Path zip) throws IOException {
         try (var z = new java.util.zip.ZipFile(zip.toFile())) {
-            return z.stream().map(java.util.zip.ZipEntry::getName).toList();
+            return z.stream().map(java.util.zip.ZipEntry::getName).collect(Collectors.toList());
         }
     }
 

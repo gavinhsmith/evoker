@@ -7,7 +7,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
@@ -57,7 +56,7 @@ public class FakeServer {
 
     static String hash(String algo, byte[] data) {
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance(algo).digest(data));
+            return Http.hex(MessageDigest.getInstance(algo).digest(data));
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

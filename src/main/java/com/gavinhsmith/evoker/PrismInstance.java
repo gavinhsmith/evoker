@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.beans.ConstructorProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +18,7 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.BiFunction;
+import java.util.stream.Collectors;
 
 /** A Prism Launcher instance a pack is installed into: creating it, client content, optional choices. */
 final class PrismInstance {
@@ -31,28 +33,97 @@ final class PrismInstance {
             + "\" client sync \"$INST_DIR\"";
 
     /** When an exported instance's evoker.jar last looked for a newer evoker (an ISO-8601 instant). */
-    record SelfUpdateCheck(String checked) {}
+    static final class SelfUpdateCheck extends Value {
+        private final String checked;
+
+        @ConstructorProperties({"checked"})
+        SelfUpdateCheck(String checked) {
+            this.checked = checked;
+        }
+
+        String checked() {
+            return checked;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {checked};
+        }
+    }
 
     /** What the player chose when the pack has an update. */
     enum Answer { UPDATE, PLAY, EXIT }
 
     /** Files evoker installed, and the override files with their hashes, relative to the instance's game folder. */
-    record Installed(List<String> files, Map<String, String> overrides) {
-        Installed {
+    static final class Installed extends Value {
+        private final List<String> files;
+        private final Map<String, String> overrides;
+
+        @ConstructorProperties({"files", "overrides"})
+        Installed(List<String> files, Map<String, String> overrides) {
             files = files == null ? List.of() : List.copyOf(files);
             overrides = overrides == null ? Map.of() : Map.copyOf(overrides);
+            this.files = files;
+            this.overrides = overrides;
+        }
+
+        List<String> files() {
+            return files;
+        }
+
+        Map<String, String> overrides() {
+            return overrides;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {files, overrides};
         }
     }
 
     /** The optional entries the player chose. */
-    record Options(List<String> chosen) {
-        Options {
+    static final class Options extends Value {
+        private final List<String> chosen;
+
+        @ConstructorProperties({"chosen"})
+        Options(List<String> chosen) {
             chosen = chosen == null ? List.of() : List.copyOf(chosen);
+            this.chosen = chosen;
+        }
+
+        List<String> chosen() {
+            return chosen;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {chosen};
         }
     }
 
     /** Where Prism keeps instances and icons. */
-    record Folders(Path instances, Path icons) {}
+    static final class Folders extends Value {
+        private final Path instances;
+        private final Path icons;
+
+        Folders(Path instances, Path icons) {
+            this.instances = instances;
+            this.icons = icons;
+        }
+
+        Path instances() {
+            return instances;
+        }
+
+        Path icons() {
+            return icons;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {instances, icons};
+        }
+    }
 
     private final Path dir;
     private final Path game;
@@ -377,7 +448,7 @@ final class PrismInstance {
         Path byFolder = instances.resolve(folderName(name));
         if (isInstance(byFolder)) return byFolder;
         try (var dirs = Files.list(instances)) {
-            for (Path d : dirs.toList()) {
+            for (Path d : dirs.collect(Collectors.toList())) {
                 if (isInstance(d) && name.equals(readIni(d.resolve("instance.cfg")).get("name"))) return d;
             }
         } catch (IOException e) {
@@ -445,7 +516,34 @@ final class PrismInstance {
     }
 
     /** A Modrinth modpack version an instance was made from; label is "Name 1.2.0". */
-    record ModrinthPack(String projectId, String versionId, String label) {}
+    static final class ModrinthPack extends Value {
+        private final String projectId;
+        private final String versionId;
+        private final String label;
+
+        ModrinthPack(String projectId, String versionId, String label) {
+            this.projectId = projectId;
+            this.versionId = versionId;
+            this.label = label;
+        }
+
+        String projectId() {
+            return projectId;
+        }
+
+        String versionId() {
+            return versionId;
+        }
+
+        String label() {
+            return label;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {projectId, versionId, label};
+        }
+    }
 
     /** The Modrinth modpack Prism installed the instance from (instance.cfg's ManagedPack keys), or null. */
     static ModrinthPack modrinthPack(Path dir) {
@@ -474,7 +572,7 @@ final class PrismInstance {
             if (!Files.isDirectory(game.resolve(folder))) continue;
             List<Path> found;
             try (var list = Files.list(game.resolve(folder))) {
-                found = list.sorted().toList();
+                found = list.sorted().collect(Collectors.toList());
             } catch (IOException e) {
                 throw new EvokerException("cannot list " + game.resolve(folder) + ": " + e.getMessage(), e);
             }
@@ -504,7 +602,7 @@ final class PrismInstance {
         var byName = new LinkedHashMap<String, JsonNode>();
         if (!Files.isDirectory(index)) return byName;
         try (var list = Files.list(index)) {
-            for (Path f : list.filter(p -> p.toString().endsWith(".pw.toml")).sorted().toList()) {
+            for (Path f : list.filter(p -> p.toString().endsWith(".pw.toml")).sorted().collect(Collectors.toList())) {
                 try {
                     JsonNode meta = Packwiz.TOML.readTree(Files.readString(f));
                     byName.put(meta.path("filename").asText(""), meta);
@@ -596,7 +694,7 @@ final class PrismInstance {
         var byFolder = new PrismInstance(instances.resolve(folderName(ref)), http);
         if (byFolder.source() != null) return byFolder;
         try (var dirs = Files.list(instances)) {
-            for (Path d : dirs.toList()) {
+            for (Path d : dirs.collect(Collectors.toList())) {
                 var instance = new PrismInstance(d, http);
                 if (instance.source() != null && ref.equals(readIni(d.resolve("instance.cfg")).get("name"))) return instance;
             }
@@ -762,7 +860,7 @@ final class PrismInstance {
                 Lock.Entry e = pack.lock().content().get(key);
                 return new Dialogs.Choice(key, Objects.requireNonNullElse(e.title(), key), e.description(),
                         previous.contains(key));
-            }).toList()));
+            }).collect(Collectors.toList())));
             return chosen;
         }
         if (System.console() == null) {

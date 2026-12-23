@@ -9,6 +9,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /**
  * Files a pack ships as they are, mostly configs: overrides/ (both sides), client-overrides/ and server-overrides/
@@ -26,7 +27,7 @@ final class Overrides {
             Path root = pack.resolve(folder);
             if (!Files.isDirectory(root)) continue;
             try (var walk = Files.walk(root)) {
-                for (Path file : walk.filter(Files::isRegularFile).toList()) {
+                for (Path file : walk.filter(Files::isRegularFile).collect(Collectors.toList())) {
                     files.put(pack.relativize(file).toString().replace('\\', '/'), Http.hash(file, "SHA-256"));
                 }
             } catch (IOException e) {

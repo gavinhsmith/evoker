@@ -9,7 +9,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.TreeMap;
 
@@ -22,7 +21,34 @@ final class Packwiz {
     static final TomlMapper TOML = new TomlMapper();
 
     /** A plain file of the pack, with its index hash. */
-    private record Plain(String path, String algo, String hash) {}
+    private static final class Plain extends Value {
+        private final String path;
+        private final String algo;
+        private final String hash;
+
+        Plain(String path, String algo, String hash) {
+            this.path = path;
+            this.algo = algo;
+            this.hash = hash;
+        }
+
+        String path() {
+            return path;
+        }
+
+        String algo() {
+            return algo;
+        }
+
+        String hash() {
+            return hash;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {path, algo, hash};
+        }
+    }
 
     private final Http http;
     private final String url;
@@ -277,7 +303,7 @@ final class Packwiz {
         };
         if (name == null) return null;
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance(name).digest(data));
+            return Http.hex(MessageDigest.getInstance(name).digest(data));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }

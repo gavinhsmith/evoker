@@ -19,7 +19,40 @@ class ResolverTest {
      * Projects run on both sides unless {@link #runsOn} says otherwise.
      */
     static final class FakeSource implements Source {
-        record V(String id, String project, String version, List<Dependency> deps) {}
+        static final class V extends Value {
+            private final String id;
+            private final String project;
+            private final String version;
+            private final List<Dependency> deps;
+
+            V(String id, String project, String version, List<Dependency> deps) {
+                this.id = id;
+                this.project = project;
+                this.version = version;
+                this.deps = deps;
+            }
+
+            String id() {
+                return id;
+            }
+
+            String project() {
+                return project;
+            }
+
+            String version() {
+                return version;
+            }
+
+            List<Dependency> deps() {
+                return deps;
+            }
+
+            @Override
+            Object[] values() {
+                return new Object[] {id, project, version, deps};
+            }
+        }
 
         final Map<String, List<V>> projects = new LinkedHashMap<>();
         final Map<String, List<String>> sides = new LinkedHashMap<>();

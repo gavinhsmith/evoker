@@ -1,6 +1,7 @@
 package com.gavinhsmith.evoker;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.beans.ConstructorProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,12 +13,43 @@ import java.util.TreeMap;
  * evoker.lock: exactly which files a pack resolves to. Written only by evoker. overrides are the pack's override
  * files, pack path (e.g. "overrides/config/a.toml") → sha256.
  */
-record Lock(Game game, Server server, Map<String, Entry> content, Map<String, String> overrides) {
+final class Lock extends Value {
     static final String FILE = "evoker.lock";
 
-    Lock {
+    private final Game game;
+    private final Server server;
+    private final Map<String, Entry> content;
+    private final Map<String, String> overrides;
+
+    @ConstructorProperties({"game", "server", "content", "overrides"})
+    Lock(Game game, Server server, Map<String, Entry> content, Map<String, String> overrides) {
         content = content == null ? new TreeMap<>() : new TreeMap<>(content);
         overrides = overrides == null || overrides.isEmpty() ? null : new TreeMap<>(overrides);
+        this.game = game;
+        this.server = server;
+        this.content = content;
+        this.overrides = overrides;
+    }
+
+    Game game() {
+        return game;
+    }
+
+    Server server() {
+        return server;
+    }
+
+    Map<String, Entry> content() {
+        return content;
+    }
+
+    Map<String, String> overrides() {
+        return overrides;
+    }
+
+    @Override
+    Object[] values() {
+        return new Object[] {game, server, content, overrides};
     }
 
     Lock(Game game, Server server, Map<String, Entry> content) {
@@ -57,18 +89,151 @@ record Lock(Game game, Server server, Map<String, Entry> content, Map<String, St
     }
 
     /** The resolved game: exact loader build (null for vanilla). */
-    record Game(String version, String loader, String build) {}
+    static final class Game extends Value {
+        private final String version;
+        private final String loader;
+        private final String build;
+
+        @ConstructorProperties({"version", "loader", "build"})
+        Game(String version, String loader, String build) {
+            this.version = version;
+            this.loader = loader;
+            this.build = build;
+        }
+
+        String version() {
+            return version;
+        }
+
+        String loader() {
+            return loader;
+        }
+
+        String build() {
+            return build;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {version, loader, build};
+        }
+    }
 
     /** The server jar or installer, when the pack has a server side. hash is null when upstream publishes none. */
-    record Server(String url, String hash) {}
+    static final class Server extends Value {
+        private final String url;
+        private final String hash;
+
+        @ConstructorProperties({"url", "hash"})
+        Server(String url, String hash) {
+            this.url = url;
+            this.hash = hash;
+        }
+
+        String url() {
+            return url;
+        }
+
+        String hash() {
+            return hash;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {url, hash};
+        }
+    }
 
     /**
      * A resolved content entry. hash is {@code <algorithm>:<hex>}; sha1 is kept for resource packs only
      * (server.properties needs it). title / description are kept for optional entries only.
      */
-    record Entry(String type, List<String> sides, Boolean optional, String title, String description,
-                 String projectId, String versionId, String version, String url, String hash, String sha1,
-                 List<String> requiredBy) {
+    static final class Entry extends Value {
+        private final String type;
+        private final List<String> sides;
+        private final Boolean optional;
+        private final String title;
+        private final String description;
+        private final String projectId;
+        private final String versionId;
+        private final String version;
+        private final String url;
+        private final String hash;
+        private final String sha1;
+        private final List<String> requiredBy;
+
+        @ConstructorProperties({"type", "sides", "optional", "title", "description", "projectId", "versionId",
+                "version", "url", "hash", "sha1", "requiredBy"})
+        Entry(String type, List<String> sides, Boolean optional, String title, String description, String projectId,
+                String versionId, String version, String url, String hash, String sha1, List<String> requiredBy) {
+            this.type = type;
+            this.sides = sides;
+            this.optional = optional;
+            this.title = title;
+            this.description = description;
+            this.projectId = projectId;
+            this.versionId = versionId;
+            this.version = version;
+            this.url = url;
+            this.hash = hash;
+            this.sha1 = sha1;
+            this.requiredBy = requiredBy;
+        }
+
+        String type() {
+            return type;
+        }
+
+        List<String> sides() {
+            return sides;
+        }
+
+        Boolean optional() {
+            return optional;
+        }
+
+        String title() {
+            return title;
+        }
+
+        String description() {
+            return description;
+        }
+
+        String projectId() {
+            return projectId;
+        }
+
+        String versionId() {
+            return versionId;
+        }
+
+        String version() {
+            return version;
+        }
+
+        String url() {
+            return url;
+        }
+
+        String hash() {
+            return hash;
+        }
+
+        String sha1() {
+            return sha1;
+        }
+
+        List<String> requiredBy() {
+            return requiredBy;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {type, sides, optional, title, description, projectId, versionId, version, url, hash,
+                    sha1, requiredBy};
+        }
+
         Entry withHash(String hash, String sha1) {
             return new Entry(type, sides, optional, title, description, projectId, versionId, version, url, hash, sha1,
                     requiredBy);

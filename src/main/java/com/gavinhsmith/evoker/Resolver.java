@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /** Resolves evoker.json content, and every required dependency recursively, into lock entries. */
 final class Resolver {
@@ -31,14 +32,60 @@ final class Resolver {
         return resolve(manifest, locked, refresh, Set.of());
     }
 
+    /** An entry still to resolve; parent is the entry that needs it, or null for the pack's own. */
+    private static final class Job extends Value {
+        private final String key;
+        private final String source;
+        private final String ref;
+        private final Manifest.Content wanted;
+        private final String exactVersionId;
+        private final String parent;
+
+        Job(String key, String source, String ref, Manifest.Content wanted, String exactVersionId, String parent) {
+            this.key = key;
+            this.source = source;
+            this.ref = ref;
+            this.wanted = wanted;
+            this.exactVersionId = exactVersionId;
+            this.parent = parent;
+        }
+
+        String key() {
+            return key;
+        }
+
+        String source() {
+            return source;
+        }
+
+        String ref() {
+            return ref;
+        }
+
+        Manifest.Content wanted() {
+            return wanted;
+        }
+
+        String exactVersionId() {
+            return exactVersionId;
+        }
+
+        String parent() {
+            return parent;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {key, source, ref, wanted, exactVersionId, parent};
+        }
+    }
+
     /**
      * resolve, where adding names the entries being added: a forced entry's dependencies that can't be resolved are
      * warned about only while it is being added, and left out quietly afterwards.
      */
     Map<String, Lock.Entry> resolve(Manifest manifest, Map<String, Lock.Entry> locked, Predicate<String> refresh,
                                     Set<String> adding) {
-        record Job(String key, String source, String ref, Manifest.Content wanted, String exactVersionId, String parent) {}
-
         var lockedByProject = new HashMap<String, String>();
         locked.forEach((key, e) -> lockedByProject.put(source(key) + ":" + e.projectId(), key));
 
@@ -200,7 +247,7 @@ final class Resolver {
         }
         // drop requiredBy links to removed entries
         kept.replaceAll((key, e) -> e.requiredBy() == null ? e
-                : e.withRequiredBy(e.requiredBy().stream().filter(kept::containsKey).toList()));
+                : e.withRequiredBy(e.requiredBy().stream().filter(kept::containsKey).collect(Collectors.toList())));
         return kept;
     }
 

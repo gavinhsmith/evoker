@@ -1,5 +1,6 @@
 package com.gavinhsmith.evoker;
 
+import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -135,7 +136,7 @@ class PrismInstanceTest {
     static byte[] zip(Path pack, String top) throws IOException {
         var bytes = new java.io.ByteArrayOutputStream();
         try (var zip = new java.util.zip.ZipOutputStream(bytes); var files = Files.walk(pack)) {
-            for (Path f : files.filter(Files::isRegularFile).toList()) {
+            for (Path f : files.filter(Files::isRegularFile).collect(Collectors.toList())) {
                 zip.putNextEntry(new java.util.zip.ZipEntry(top + pack.relativize(f).toString().replace('\\', '/')));
                 zip.write(Files.readAllBytes(f));
             }
