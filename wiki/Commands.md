@@ -11,8 +11,8 @@ Pack commands only change `evoker.json` and `evoker.lock`. They resolve versions
 | Command | What it does |
 |---|---|
 | `create <name> <loader> [game_version] [--side client\|server\|both] [--git]` | Writes a new `evoker.json` and `evoker.lock` (with the game's exact loader build) in the current folder. Refuses if one exists. `game_version` defaults to the newest release. `--side` defaults to `server` for `paper`, `purpur` and `spigot`, and `both` otherwise. `--git` also runs `git init`. |
-| `add <source:name>[@version]... [--type <type>] [--side <side>] [--optional] [--force]` | Adds content: `latest` unless a version is given, which pins it. Several at once (`add sodium lithium@0.14.3`) are looked up together, which takes fewer requests than one by one; the options go for all of them, and if one can't be added, none is. `sodium` means `modrinth:sodium`. `--type` only when the project is published as more than one type; `--side` only to override the [inferred side](Content-Sources#sides). `--optional` lets players choose. `--force` adds it even when some of its dependencies can't be resolved: those are left out, with a warning while you add it, and quietly on every later command (it's saved as [`force`](evoker-json#content)). Adding an existing entry replaces its settings, `--force` included. |
-| `add url:<name> <url> --type <type> [--side <side>] [--optional]` | Adds a file from a URL as `url:<name>` (the name: letters, digits, `.`, `_`, `-`). `--type` is required. `--side` is required unless the type implies it (`plugin`, `datapack`: server; `shaderpack`: client). See [Content Sources](Content-Sources#url). |
+| `add <source:name>[@version]... [--type <type>] [--side <side>] [--optional] [--group <name>] [--force]` | Adds content: `latest` unless a version is given, which pins it. `--group "Shaders"` makes it optional, as part of a [group](Content-Sources#groups) players choose as one. Several at once (`add sodium lithium@0.14.3`) are looked up together, which takes fewer requests than one by one; the options go for all of them, and if one can't be added, none is. `sodium` means `modrinth:sodium`. `--type` only when the project is published as more than one type; `--side` only to override the [inferred side](Content-Sources#sides). `--optional` lets players choose. `--force` adds it even when some of its dependencies can't be resolved: those are left out, with a warning while you add it, and quietly on every later command (it's saved as [`force`](evoker-json#content)). Adding an existing entry replaces its settings, `--force` included. |
+| `add url:<name> <url> --type <type> [--side <side>] [--optional] [--group <name>]` | Adds a file from a URL as `url:<name>` (the name: letters, digits, `.`, `_`, `-`). `--type` is required. `--side` is required unless the type implies it (`plugin`, `datapack`: server; `shaderpack`: client). See [Content Sources](Content-Sources#url). |
 | `remove <name>` | Removes the entry, and every dependency nothing else needs anymore. |
 | `list [--type <type>] [--output=text\|json]` | Lists the game, loader and content (or one type of content): locked version, `latest` / `pinned`, side, `optional`, and what each dependency is required by. See [list --output=json](#list---outputjson). |
 | `update [name] [--dry-run]` | Moves `latest` entries (and the build, if `latest`) to their newest versions for the current game version. Pinned entries stay. With a name, updates only that entry, moving its pin if it has one. Re-downloads `url` entries to accept changed files. `--dry-run` prints what would change (`name: old -> new`), changing nothing. |
@@ -51,7 +51,7 @@ See [Servers](Servers).
 |---|---|
 | `install <pack>` | Installs the pack as a new Prism Launcher instance: client-side entries, asks about optional ones, and sets up updating before every launch. `client install <pack>` is the same. |
 | `client sync <pack>` | Checks for a newer version of the pack and installs it. This is what Prism runs before every launch; there, it asks first (see [Updates on launch](Clients#updates-on-launch)). |
-| `client options <pack>` | Asks about the optional entries again and installs or removes them to match. |
+| `client options <pack>` | Asks about the optional entries and groups again and installs or removes them to match. |
 
 `<pack>` is the pack's name or its instance folder. See [Clients](Clients).
 
@@ -82,7 +82,7 @@ Only the JSON goes to stdout. Content is a flat list sorted by `key`; every fiel
   "game": { "version": "1.21.4", "loader": "fabric", "build": "0.16.10", "pinned": false },
   "content": [
     { "key": "modrinth:fabric-api", "type": "mod", "projectId": "P7dR8mSH", "version": "0.110.0",
-      "pinned": null, "sides": ["client", "server"], "optional": false, "requiredBy": ["modrinth:sodium"] }
+      "pinned": null, "sides": ["client", "server"], "optional": false, "group": null, "requiredBy": ["modrinth:sodium"] }
   ]
 }
 ```
@@ -91,7 +91,7 @@ Only the JSON goes to stdout. Content is a flat list sorted by `key`; every fiel
 |---|---|
 | `format` | Version of this output. Changes only when fields are removed or change meaning. |
 | `game.pinned` | `build` in `evoker.json` is something other than `latest`. |
-| `key`, `type`, `projectId`, `version`, `sides`, `optional` | As in [evoker.lock](evoker-lock). URL entries have no `version`. |
+| `key`, `type`, `projectId`, `version`, `sides`, `optional`, `group` | As in [evoker.lock](evoker-lock). URL entries have no `version`. |
 | `pinned` | `true` / `false` for entries in `evoker.json`; `null` for dependencies and URL entries. |
 | `requiredBy` | Keys of the entries that need this one. Empty for entries only you asked for. |
 

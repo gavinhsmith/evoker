@@ -176,6 +176,7 @@ final class Manifest extends Value {
     /**
      * A content entry: a version ("latest" or pinned) plus optional settings; url entries have a url instead. force
      * (add --force): its dependencies that can't be resolved are left out, with a warning, instead of failing.
+     * group: optional entries of the same group are one choice for players, shown by that name.
      */
     static final class Content extends Value {
         private final String version;
@@ -184,10 +185,16 @@ final class Manifest extends Value {
         private final String type;
         private final String url;
         private final Boolean force;
+        private final String group;
 
-        Content(String version, String side, Boolean optional, String type, String url, Boolean force) {
+        Content(String version, String side, Boolean optional, String type, String url, Boolean force, String group) {
             checkSide(side, "side");
             checkType(type);
+            if (group != null) {
+                group = group.trim();
+                if (group.isEmpty()) throw new EvokerException("a group needs a name");
+                optional = true;
+            }
             if (Boolean.FALSE.equals(optional)) optional = null;
             if (Boolean.FALSE.equals(force)) force = null;
             this.version = version;
@@ -196,6 +203,7 @@ final class Manifest extends Value {
             this.type = type;
             this.url = url;
             this.force = force;
+            this.group = group;
         }
 
         String version() {
@@ -222,13 +230,21 @@ final class Manifest extends Value {
             return force;
         }
 
+        String group() {
+            return group;
+        }
+
         @Override
         Object[] values() {
-            return new Object[] {version, side, optional, type, url, force};
+            return new Object[] {version, side, optional, type, url, force, group};
         }
 
         Content(String version, String side, Boolean optional, String type, String url) {
             this(version, side, optional, type, url, null);
+        }
+
+        Content(String version, String side, Boolean optional, String type, String url, Boolean force) {
+            this(version, side, optional, type, url, force, null);
         }
 
         static Content of(String version) {
@@ -248,7 +264,7 @@ final class Manifest extends Value {
         }
 
         Content withVersion(String version) {
-            return new Content(version, side, optional, type, url, force);
+            return new Content(version, side, optional, type, url, force, group);
         }
 
         @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
@@ -256,7 +272,8 @@ final class Manifest extends Value {
             if (node.isTextual()) return of(node.asText(""));
             return new Content(node.path("version").asText(null), node.path("side").asText(null),
                     node.path("optional").asBoolean(false), node.path("type").asText(null),
-                    node.path("url").asText(null), node.path("force").asBoolean(false));
+                    node.path("url").asText(null), node.path("force").asBoolean(false),
+                    node.path("group").asText(null));
         }
 
         /** Just the version when nothing else is set. */
@@ -267,6 +284,7 @@ final class Manifest extends Value {
             if (version != null) map.put("version", version);
             if (side != null) map.put("side", side);
             if (optional != null) map.put("optional", true);
+            if (group != null) map.put("group", group);
             if (type != null) map.put("type", type);
             if (url != null) map.put("url", url);
             if (force != null) map.put("force", true);

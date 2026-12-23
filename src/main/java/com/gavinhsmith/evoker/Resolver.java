@@ -256,7 +256,8 @@ final class Resolver {
         TreeMap<String, Lock.Entry> result = new TreeMap<>();
         entries.forEach((key, e) -> {
             Manifest.Content c = manifest.content().get(key);
-            result.put(key, e.withSides(sides.getOrDefault(key, e.sides())).withOptional(c != null && c.isOptional()));
+            result.put(key, e.withSides(sides.getOrDefault(key, e.sides()))
+                    .withOptional(c != null && c.isOptional(), c == null ? null : c.group()));
         });
         return result;
     }
@@ -295,7 +296,7 @@ final class Resolver {
         return kept;
     }
 
-    /** Does the locked entry still match what evoker.json asks for (version, type, side, optional)? */
+    /** Does the locked entry still match what evoker.json asks for (version, type, side, optional)? finish sets the group. */
     static boolean satisfies(Lock.Entry locked, Manifest.Content wanted, Manifest manifest) {
         if (wanted.type() != null && !wanted.type().equals(locked.type())) return false;
         if (wanted.side() != null

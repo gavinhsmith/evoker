@@ -6,7 +6,7 @@ Every file evoker writes for itself starts with a `format` number:
 - the `.evoker/` folder of a server or a Prism instance (`config.json`, `source.json`, `installed.json`, `options.json`, `pack-zip.json`, `self-update.json`, and its copy of the pack),
 - your user `config.json`.
 
-The number is shared: it goes up by one whenever any of these files changes shape. A file without one is in evoker 0.6.0's format (`0`). The current format is `2`.
+The number is shared: it goes up by one whenever any of these files changes shape. A file without one is in evoker 0.6.0's format (`0`). The current format is `3`.
 
 ## An older pack
 
@@ -27,7 +27,7 @@ evoker's own files are upgraded without asking, the first time a new evoker open
 A file with a higher `format` than this evoker knows was written by a newer evoker, and is refused:
 
 ```
-error: https://example.com/pack/evoker.lock was written by a newer evoker (format 3; evoker 0.8.0 reads up to 2). Download the newest evoker: https://github.com/gavinhsmith/evoker/releases/latest
+error: https://example.com/pack/evoker.lock was written by a newer evoker (format 4; evoker 0.10.0 reads up to 3). Download the newest evoker: https://github.com/gavinhsmith/evoker/releases/latest
 ```
 
 Update evoker from that page, or re-run the [install script](Getting-Started#1-install). `server start` and Prism launches still go ahead with what's installed, with this as a warning.
@@ -37,3 +37,4 @@ Update evoker from that page, or re-run the [install script](Getting-Started#1-i
 | `0` | 0.6.0 | No `format` field; `evoker.lock` has `"lockVersion": 2`. |
 | `1` | 0.7.0 | `format` in every file; `lockVersion` removed. |
 | `2` | 0.8.0 | `evoker.json` entries may have `"force": true` ([`add --force`](Commands#pack)). Nothing else changed, but evoker 0.7.0 would drop the key when rewriting the pack, so it refuses format 2. |
+| `3` | 0.10.0 | Optional entries may have a `"group"` ([`add --group`](Commands#pack)), in `evoker.json` and `evoker.lock`. Nothing else changed, but evoker 0.9.0 would drop the key, so it refuses format 3. |

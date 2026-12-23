@@ -66,6 +66,7 @@ The short form is just the version: `"latest"`, or a pinned version (the version
 | `version` | `latest` or a pinned version. Not used by `url` entries. |
 | `side` | `client`, `server` or `both`. Optional: evoker works it out from the source (see [Sides](Content-Sources#sides)); set it only to override. Required for `url` entries. |
 | `optional` | `true` lets players choose whether to install it. Servers always install it if it runs there. Default `false`. |
+| `group` | A name, e.g. `"Shaders"`: optional entries with the same one are a single choice for players (see [Groups](Content-Sources#groups)). Makes the entry `optional`. |
 | `type` | `mod`, `plugin`, `datapack`, `resourcepack` or `shaderpack`. Required for `url` entries; for other sources only when the project is published as more than one type. |
 | `url` | `url` entries only: where the file is downloaded from. |
 | `force` | `true` (set by `add --force`): dependencies of this entry that can't be resolved (not on the source, or no version for this game and loader) are left out of the lock instead of failing (with a warning when the entry is added, quietly afterwards). The rest of its dependencies resolve as usual. Default `false`. |

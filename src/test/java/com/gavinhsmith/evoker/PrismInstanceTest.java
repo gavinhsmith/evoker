@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -405,6 +406,83 @@ class PrismInstanceTest {
         assertTrue(Files.exists(mods.resolve("modrinth-iris.jar")), "chosen before");
         assertFalse(Files.exists(mods.resolve("modrinth-distant-horizons.jar")));
         assertTrue(out.contains("1 optional entries left out"), out);
+    }
+
+    /** Puts an entry that is in the pack into an optional group. */
+    private void group(String key, String group) {
+        content.put(key, content.get(key).withOptional(true, group));
+    }
+
+    private Set<String> chosen() {
+        return new TreeSet<>(new PrismInstance(instance("My Pack"), new Http()).options().chosen());
+    }
+
+    private void choose(String... keys) {
+        PrismInstance instance = new PrismInstance(instance("My Pack"), new Http());
+        Output.out(() -> instance.apply(instance.installedPack(), setOf(keys)));
+    }
+
+    @Test
+    void anEntryThatJoinsAGroupFollowsItsAnswer() throws IOException {
+        entry("modrinth:iris", "mod", "client", "Iris");
+        entry("modrinth:bsl", "shaderpack", "client", "BSL");
+        group("modrinth:iris", "Shaders");
+        group("modrinth:bsl", "Shaders");
+        writePack("My Pack", "both");
+        Output.out(() -> assertEquals(0, run("install", "pack")));
+        assertEquals(setOf(), chosen());
+
+        entry("modrinth:photon", "shaderpack", "client", "Photon");
+        group("modrinth:photon", "Shaders");
+        writePack("My Pack", "both");
+        assertEquals(0, sync(instance("My Pack"), PrismInstanceTest::neverAsked), "said no to the group: not an update");
+        assertEquals(setOf(), chosen());
+
+        choose("modrinth:iris", "modrinth:bsl", "modrinth:photon");
+        entry("modrinth:solas", "shaderpack", "client", "Solas");
+        group("modrinth:solas", "Shaders");
+        writePack("My Pack", "both");
+        String out = Output.out(() -> assertEquals(0, update()));
+        assertTrue(!out.contains("left out"), out);
+        assertEquals(setOf("modrinth:iris", "modrinth:bsl", "modrinth:photon", "modrinth:solas"), chosen());
+        assertTrue(Files.exists(instance("My Pack").resolve("minecraft/shaderpacks/modrinth-solas.zip")));
+    }
+
+    @Test
+    void aGroupOfEntriesWithDifferentAnswersIsAskedAbout() throws IOException {
+        entry("modrinth:iris", "mod", "client", "Iris");
+        entry("modrinth:bsl", "shaderpack", "client", "BSL");
+        writePack("My Pack", "both");
+        Output.out(() -> assertEquals(0, run("install", "pack")));
+        choose("modrinth:iris");
+
+        group("modrinth:iris", "Shaders");
+        group("modrinth:bsl", "Shaders");
+        writePack("My Pack", "both");
+        List<String> asked = new java.util.ArrayList<>();
+        String out = Output.out(() -> assertEquals(0, sync(instance("My Pack"), (name, changes) -> {
+            asked.addAll(changes);
+            return PrismInstance.Answer.UPDATE;
+        })));
+
+        assertEquals(listOf("modrinth:bsl: added 1.0"), asked);
+        assertTrue(out.contains("1 optional entries left out"), out);
+        assertEquals(setOf("modrinth:iris"), chosen(), "nobody to ask: what was installed stays");
+    }
+
+    @Test
+    void anUnchosenEntryThatAnotherNeedsStaysUnchosen() throws IOException {
+        entry("modrinth:iris", "mod", "client", "Iris");
+        entry("modrinth:lib", "mod", "client", "Lib");
+        content.put("modrinth:lib", content.get("modrinth:lib").withRequiredBy(listOf("modrinth:iris")));
+        writePack("My Pack", "both");
+        Output.out(() -> assertEquals(0, run("install", "pack")));
+        choose("modrinth:iris");
+
+        Output.out(() -> assertEquals(0, update()));
+
+        assertEquals(setOf("modrinth:iris"), chosen());
+        assertTrue(Files.exists(instance("My Pack").resolve("minecraft/mods/modrinth-lib.jar")));
     }
 
     @Test

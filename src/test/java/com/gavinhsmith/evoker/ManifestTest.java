@@ -49,6 +49,7 @@ class ManifestTest {
         content.put("modrinth:sodium", Manifest.Content.of("latest"));
         content.put("modrinth:iris", new Manifest.Content("1.8.0", "client", true, null, null));
         content.put("url:x", new Manifest.Content(null, "server", false, "datapack", "https://example.com/x.zip"));
+        content.put("modrinth:grouped", new Manifest.Content("latest", null, null, null, null, null, " Extra Visuals "));
         content.put("hangar:forced", new Manifest.Content("latest", null, null, null, null, true));
         Manifest m = new Manifest("Pack", "server", new Manifest.Game("1.21.4", "paper", null), content);
         m.write(dir);

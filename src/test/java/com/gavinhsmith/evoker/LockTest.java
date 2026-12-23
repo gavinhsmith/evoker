@@ -37,8 +37,8 @@ class LockTest {
     @Test
     void entryHelpers() {
         Lock.Entry e = new Lock.Entry("mod", listOf("client"), null, "T", "D", "p", "v", "1", "u", null, null, null);
-        assertNull(e.withOptional(false).title(), "only optional entries keep their title");
-        assertEquals("T", e.withOptional(true).title());
+        assertNull(e.withOptional(false, "G").title(), "only optional entries keep their title");
+        assertEquals("T", e.withOptional(true, "G").title());
         assertNull(e.withRequiredBy(listOf()).requiredBy());
     }
 

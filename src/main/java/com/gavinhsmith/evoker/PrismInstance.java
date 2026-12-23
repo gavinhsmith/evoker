@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -267,8 +268,10 @@ final class PrismInstance {
             if (Boolean.TRUE.equals(e.optional())) known.add(key);
         });
         Set<String> chosen = new TreeSet<>(instance.options().chosen());
-        // Installed now counts as chosen: an entry that was required and became optional starts out kept.
-        chosen.addAll(wanted(installed.lock(), installed.manifest().content().keySet(), chosen));
+        // Installed now counts as chosen: an entry that was required and became optional starts out kept. Not one the
+        // player said no to, which is there because another needs it.
+        wanted(installed.lock(), installed.manifest().content().keySet(), chosen).stream()
+                .filter(key -> !known.contains(key)).forEach(chosen::add);
         if (!fresh) {
             List<String> changes = updates(installed, pack, chosen, known);
             if (!changes.isEmpty()) {
@@ -322,9 +325,9 @@ final class PrismInstance {
      */
     static List<String> updates(Pack installed, Pack pack, Set<String> chosen, Set<String> known) {
         Set<String> offered = new TreeSet<>(chosen);
-        pack.lock().content().forEach((key, e) -> {
-            if (Boolean.TRUE.equals(e.optional()) && !known.contains(key)) offered.add(key);
-        });
+        for (List<String> toggle : toggles(pack.lock())) {
+            if (!Boolean.FALSE.equals(answer(toggle, chosen, known))) offered.addAll(toggle);
+        }
         Lock before = only(installed.lock(), wanted(installed.lock(), installed.manifest().content().keySet(), chosen));
         Lock after = only(pack.lock(), wanted(pack.lock(), pack.manifest().content().keySet(), offered));
         List<String> lines = new ArrayList<>(Main.changeLines(before, after, pack.manifest()));
@@ -689,7 +692,7 @@ final class PrismInstance {
         });
     }
 
-    /** client options <pack>: asks about every optional entry again, and installs or removes files to match. */
+    /** client options <pack>: asks about every optional entry and group again, and installs or removes files to match. */
     static void options(Http http, String ref) {
         PrismInstance instance = find(http, ref);
         if (System.console() == null) throw new EvokerException("choosing optional content needs a console to ask in");
@@ -857,46 +860,74 @@ final class PrismInstance {
         return c;
     }
 
+    /** The optional client entries as players choose them: the entries of a group together, any other alone. */
+    private static Collection<List<String>> toggles(Lock lock) {
+        Map<String, List<String>> toggles = new LinkedHashMap<>();
+        lock.content().forEach((key, e) -> {
+            if (!Boolean.TRUE.equals(e.optional()) || !e.sides().contains("client")) return;
+            toggles.computeIfAbsent(e.group() == null ? "entry " + key : "group " + e.group(), k -> new ArrayList<>()).add(key);
+        });
+        return toggles.values();
+    }
+
     /**
-     * Asks about each optional client entry not in known (whose answers are kept); previous answers say what is
-     * installed now. Without a console, nothing is asked: new optional entries are left out.
+     * The player's answer to a toggle, or null if they have to be asked. An entry that joined a group follows the
+     * answer to the rest of it. They are asked when none of it is known, or when it was put together from entries
+     * with different answers (one that is installed but not known, as it was required until now, counts as a yes).
+     */
+    private static Boolean answer(List<String> toggle, Set<String> previous, Set<String> known) {
+        if (toggle.stream().noneMatch(known::contains)) return null;
+        Set<Boolean> answers = toggle.stream().filter(key -> known.contains(key) || previous.contains(key))
+                .map(previous::contains).collect(Collectors.toSet());
+        return answers.size() == 1 ? answers.iterator().next() : null;
+    }
+
+    /** A toggle as a question; its key is that of its first entry. A group is described by what is in it. */
+    private static Dialogs.Choice choice(Lock lock, List<String> toggle, Set<String> previous) {
+        String key = toggle.get(0);
+        Lock.Entry e = lock.content().get(key);
+        boolean selected = toggle.stream().anyMatch(previous::contains);
+        if (e.group() == null) return new Dialogs.Choice(key, Compat.orElse(e.title(), key), e.description(), selected);
+        return new Dialogs.Choice(key, e.group(), toggle.stream()
+                .map(k -> Compat.orElse(lock.content().get(k).title(), k)).collect(Collectors.joining(", ")), selected);
+    }
+
+    /**
+     * Asks about each optional entry or group not answered yet (known: the entries asked about before); previous
+     * says what was chosen, or is installed now. Without a console, nothing is asked: new entries are left out.
      */
     Set<String> ask(Pack pack, Set<String> previous, Set<String> known) {
-        List<String> optional = new ArrayList<>();
+        Map<String, List<String>> open = new LinkedHashMap<>();
         Set<String> chosen = new TreeSet<>();
-        pack.lock().content().forEach((key, e) -> {
-            if (!Boolean.TRUE.equals(e.optional()) || !e.sides().contains("client")) return;
-            if (known.contains(key)) {
-                if (previous.contains(key)) chosen.add(key);
-            } else {
-                optional.add(key);
-            }
-        });
-        if (optional.isEmpty()) return chosen;
-        if (System.console() == null && Dialogs.available()) {
-            chosen.addAll(Dialogs.choose(pack.manifest().name(), optional.stream().map(key -> {
-                Lock.Entry e = pack.lock().content().get(key);
-                return new Dialogs.Choice(key, Compat.orElse(e.title(), key), e.description(),
-                        previous.contains(key));
-            }).collect(Collectors.toList())));
-            return chosen;
+        for (List<String> toggle : toggles(pack.lock())) {
+            Boolean answer = answer(toggle, previous, known);
+            if (answer == null) open.put(toggle.get(0), toggle);
+            else if (answer) chosen.addAll(toggle);
         }
-        if (System.console() == null) {
-            optional.stream().filter(previous::contains).forEach(chosen::add);
-            long left = optional.stream().filter(k -> !previous.contains(k)).count();
+        if (open.isEmpty()) return chosen;
+        if (System.console() == null && !Dialogs.available()) {
+            List<String> entries = open.values().stream().flatMap(List::stream).collect(Collectors.toList());
+            entries.stream().filter(previous::contains).forEach(chosen::add);
+            long left = entries.stream().filter(k -> !previous.contains(k)).count();
             if (left > 0) {
                 Main.log(left + " optional entries left out (no console to ask in); choose with: evoker client options \""
                         + pack.manifest().name() + "\"");
             }
             return chosen;
         }
-        for (String key : optional) {
-            Lock.Entry e = pack.lock().content().get(key);
-            String question = "Optional: " + Compat.orElse(e.title(), key)
-                    + (e.description() == null ? "" : " (" + e.description() + ")")
-                    + (previous.contains(key) ? ", installed now." : ".") + " Install it?";
-            if (Main.ask(question)) chosen.add(key);
+        List<Dialogs.Choice> choices = open.values().stream().map(toggle -> choice(pack.lock(), toggle, previous))
+                .collect(Collectors.toList());
+        Set<String> yes = new TreeSet<>();
+        if (System.console() == null) {
+            yes = Dialogs.choose(pack.manifest().name(), choices);
+        } else {
+            for (Dialogs.Choice c : choices) {
+                String question = "Optional: " + c.title() + (c.description() == null ? "" : " (" + c.description() + ")")
+                        + (c.selected() ? ", installed now." : ".") + " Install it?";
+                if (Main.ask(question)) yes.add(c.key());
+            }
         }
+        yes.forEach(key -> chosen.addAll(open.get(key)));
         return chosen;
     }
 

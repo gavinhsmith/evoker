@@ -340,6 +340,26 @@ class PackTest {
     }
 
     @Test
+    void aGroupIsLockedListedAndChangedOffline() throws IOException {
+        fabricPack("both");
+        String err = Output.err(() -> assertEquals(1, run("add", "beta", "--group", " ")));
+        assertTrue(err.contains("a group needs a name"), err);
+
+        assertEquals(0, run("add", "beta@1.0", "--group", "Extra Stuff"));
+
+        Lock.Entry beta = Lock.read(dir).content().get("modrinth:beta");
+        assertEquals("Extra Stuff", beta.group());
+        assertEquals(Boolean.TRUE, beta.optional(), "a group is optional");
+        assertTrue(Output.out(() -> run("list")).contains("optional (Extra Stuff)"));
+        assertTrue(Output.out(() -> run("list", "--output=json")).contains("\"group\": \"Extra Stuff\""));
+
+        Path file = dir.resolve(Manifest.FILE);
+        Compat.writeString(file, Compat.readString(file).replace("Extra Stuff", "Renamed"));
+        assertEquals(0, run("update"));
+        assertEquals("Renamed", Lock.read(dir).content().get("modrinth:beta").group());
+    }
+
+    @Test
     void addFailureLeavesThePackUntouched() throws IOException {
         fabricPack("both");
         String manifest = Compat.readString(dir.resolve(Manifest.FILE)), lock = Compat.readString(dir.resolve(Lock.FILE));
