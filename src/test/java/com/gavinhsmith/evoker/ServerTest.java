@@ -112,6 +112,19 @@ class ServerTest {
     }
 
     @Test
+    void spigotUsesTheNewestBuildTools() {
+        api.json("/spigot/versions/1.21.4.json", "spigot-1.21.4.json")
+                .json("/github/repos/SpigotMC/BuildTools/releases/latest", "buildtools-release.json", "digest", "\"sha256:abc\"");
+        String jar = api.base + "/files/BuildTools.jar";
+
+        assertEquals(new Server.Resolved("4458", jar, "SHA-256", "abc"), server.resolve(spec("spigot", "latest")));
+        assertEquals(new Server.Resolved("4400", jar, "SHA-256", "abc"), server.resolve(spec("spigot", "4400")));
+
+        api.json("/github/repos/SpigotMC/BuildTools/releases/latest", "buildtools-release.json", "digest", "null");
+        assertEquals(new Server.Resolved("4458", jar, null, null), server.resolve(spec("spigot", "latest")));
+    }
+
+    @Test
     void spigotUnknownVersion() {
         EvokerException e = assertThrows(EvokerException.class, () -> server.resolve(spec("spigot", "latest")));
         assertTrue(e.getMessage().contains("spigot has no build for 1.21.4"), e.getMessage());

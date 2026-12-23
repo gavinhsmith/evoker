@@ -309,10 +309,19 @@ final class Server {
             if (info == null) throw new EvokerException("spigot has no build for " + version);
             build = info.path("name").asText("");
         }
-        String jenkins = apis.spigot() + "/jenkins/job/BuildTools/";
-        String tools = http.json(jenkins + "lastSuccessfulBuild/api/json").path("number").asText("");
-        // ponytail: no upstream checksum (Jenkins publishes none); evoker's own sha256 pins BuildTools
-        return new Resolved(build, jenkins + tools + "/artifact/target/BuildTools.jar", null, null);
+        for (JsonNode asset : http.json(apis.github() + "/repos/SpigotMC/BuildTools/releases/latest").path("assets")) {
+            if (!asset.path("name").asText("").equals("BuildTools.jar")) continue;
+            String digest = asset.path("digest").asText("");
+            boolean sha256 = digest.startsWith("sha256:");
+            return new Resolved(build, asset.path("browser_download_url").asText(""), sha256 ? "SHA-256" : null,
+                    sha256 ? digest.substring("sha256:".length()) : null);
+        }
+        throw new EvokerException("the newest SpigotMC BuildTools release has no BuildTools.jar");
+    }
+
+    /** Is this a BuildTools URL from before it moved from SpigotMC's Jenkins to GitHub? Those don't exist anymore. */
+    static boolean isGone(String url) {
+        return url.contains("/jenkins/job/BuildTools/");
     }
 
     static String neoforgePrefix(String version) {
