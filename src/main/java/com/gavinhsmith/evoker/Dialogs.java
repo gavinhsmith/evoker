@@ -104,6 +104,9 @@ final class Dialogs {
     /** Lists of optional content and a pack's messages scroll when they are higher than this. */
     private static final int SCROLL_HEIGHT = Look.px(300);
 
+    /** This evoker's version: every window says so when it is a beta. */
+    static String version = Main.VERSION;
+
     /**
      * What is in a window: the pack's icon and name with a status under it, a body (or null), and buttons, the first
      * being the default one.
@@ -124,7 +127,13 @@ final class Dialogs {
             names.setOpaque(false);
             this.status = Look.label(status, Font.PLAIN, 13, Look.MUTED);
             names.add(Look.label(pack, Font.BOLD, 20, Look.TEXT), BorderLayout.CENTER);
-            names.add(this.status, BorderLayout.SOUTH);
+            JPanel lines = new JPanel(new BorderLayout());
+            lines.setOpaque(false);
+            lines.add(this.status, BorderLayout.CENTER);
+            if (SelfUpdate.isBeta(version)) {
+                lines.add(Look.label("evoker beta " + version + ": it may have bugs", Font.PLAIN, 13, Look.ORANGE), BorderLayout.SOUTH);
+            }
+            names.add(lines, BorderLayout.SOUTH);
             JPanel header = new JPanel(new BorderLayout(GAP + Look.px(2), 0));
             header.setOpaque(false);
             header.add(new Look.Badge(pack, icon()), BorderLayout.WEST);

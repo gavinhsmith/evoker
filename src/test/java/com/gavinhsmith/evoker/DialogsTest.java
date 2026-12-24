@@ -65,6 +65,31 @@ class DialogsTest {
     }
 
     @Test
+    void everyWindowSaysThatEvokerIsABeta() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                Dialogs.Window release = Dialogs.messageWindow("P", "short");
+                Dialogs.version = "0.12.0-beta.14";
+                Dialogs.Window beta = Dialogs.messageWindow("P", "short");
+                assertEquals(release.getPreferredSize().width, beta.getPreferredSize().width);
+                assertTrue(texts(beta).contains("evoker beta 0.12.0-beta.14: it may have bugs"), texts(beta));
+                assertFalse(texts(release).contains("beta"), texts(release));
+            } finally {
+                Dialogs.version = Main.VERSION;
+            }
+        });
+    }
+
+    private static String texts(java.awt.Container in) {
+        StringBuilder texts = new StringBuilder();
+        for (java.awt.Component c : in.getComponents()) {
+            if (c instanceof javax.swing.JLabel) texts.append(((javax.swing.JLabel) c).getText()).append('\n');
+            if (c instanceof java.awt.Container) texts.append(texts((java.awt.Container) c));
+        }
+        return texts.toString();
+    }
+
+    @Test
     void windowsAreScaledByWhatJavaLeavesOut() {
         assertEquals(2, Look.scale("Linux", "21.0.13", 192 * 1024, 96, 1), "Java doesn't know the desktop's scale");
         assertEquals(2, Look.scale("Linux", "1.8.0_514", 192 * 1024, 96, 1));

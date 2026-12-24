@@ -649,6 +649,9 @@ public final class Main {
         if (!SelfUpdate.published(VERSION)) {
             warn("this is a development build of evoker (" + VERSION + "); instances exported from it can't update evoker");
         }
+        if (SelfUpdate.isBeta(VERSION)) {
+            warn("this is a beta of evoker (" + VERSION + "); players of this instance get it too, and its newer betas");
+        }
         log("exported " + manifest.name() + " to " + out + "; players import it in Prism Launcher (Add Instance > Import),"
                 + " and every launch installs the pack's newest version from " + source);
     }
