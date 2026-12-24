@@ -145,11 +145,12 @@ java -jar target/evoker.jar    # run the build
 
 On Windows use `mvnw.cmd`. `JAVA_HOME` must point at the JDK folder (not its `bin`).
 
-- Branch from `release`, open a PR; CI must pass on Linux and Windows.
+- Work happens on `beta`: branch from it and open a PR into it; CI must pass on Linux and Windows. Every push to `beta` replaces the [beta build](https://github.com/gavinhsmith/evoker/releases/tag/beta-build).
+- `release` is the newest release, and only takes PRs: from `beta`, or for an urgent fix from a branch off `release`, which is then merged back into `beta`.
 - Commit messages: `[tag] summary`, e.g. `[modrinth] resolve required dependencies`.
 - New logic needs a unit test; a new API client needs fixtures and an integration test.
 - Docs live in [`wiki/`](wiki/) and are synced to the GitHub Wiki on every push to `release`. Update them with behavior changes.
-- Releases: a maintainer pushes a tag (`git tag v0.3.0 && git push origin v0.3.0`) and CI publishes `evoker.jar` to GitHub Releases.
+- Releases: a maintainer merges the PR from `beta` (keep the branch), and pushes a tag on `release` (`git tag v0.3.0 && git push origin v0.3.0`); CI publishes `evoker.jar` to GitHub Releases. Then merge `release` back into `beta` and raise `<revision>` in `pom.xml` to the next version: CI refuses to publish betas of a version that is out.
 
 Coding agents: see [AGENTS.md](AGENTS.md).
 

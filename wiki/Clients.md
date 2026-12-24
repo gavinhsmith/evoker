@@ -76,6 +76,8 @@ The zip holds the instance without its content:
 
 Outside Prism, or with no display, it updates without asking. A failed check or download is only a warning, and the launch goes on. When the pack moves to a [newer evoker's format](Formats#a-newer-pack), evoker looks for its update right away. An instance exported from a development build can't update its evoker.
 
+**Betas:** an instance exported with a [beta](Getting-Started#betas) of evoker contains it, and updates itself to newer betas. Every window then says that evoker is a beta, and so does Prism's log at each launch. To move your players to a release, send them a new export; one player can do it with `java -jar evoker.jar self-update --release` in the instance's `.evoker/` folder.
+
 An installed evoker can manage an exported instance too (`evoker client sync "My Pack"`, `evoker client options "My Pack"`). The pre-launch command keeps pointing at the instance's own evoker.
 
 ## Updates on launch
