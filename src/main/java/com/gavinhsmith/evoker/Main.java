@@ -83,8 +83,8 @@ public final class Main {
             + "\n"
             + "  config [setting] [value] [--user]\n"
             + "                         show or change evoker's own settings (this server's, or with --user yours)\n"
-            + "  self-update [--dry-run]\n"
-            + "                         update evoker itself to the newest release\n"
+            + "  self-update [--beta | --release] [--dry-run]\n"
+            + "                         update evoker itself; --beta switches to the newest beta, --release back\n"
             + "  version, -v            print the evoker version\n"
             + "  help, -h               print this list\n";
 
@@ -235,7 +235,9 @@ public final class Main {
                     Terminal.out(main.config(rest, flags.containsKey("--user")));
                     break;
                 case "self-update":
-                    SelfUpdate.run(main.http, apis.github(), jar(), VERSION, dryRun);
+                    boolean beta = flags.containsKey("--beta"), release = flags.containsKey("--release");
+                    if (beta && release) throw new EvokerException("--beta and --release contradict each other");
+                    SelfUpdate.run(main.http, apis.github(), jar(), VERSION, beta ? Boolean.TRUE : release ? Boolean.FALSE : null, dryRun);
                     break;
                 case "version":
                 case "-v":
@@ -261,7 +263,7 @@ public final class Main {
 
     private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--group", "--exclude");
     private static final Set<String> SWITCHES = setOf("--git", "--optional", "--pinned", "--keep-pinned",
-            "--accept-eula", "--user", "--dry-run", "--options-txt", "--force");
+            "--accept-eula", "--user", "--dry-run", "--options-txt", "--force", "--beta", "--release");
 
     /** Splits args into positional (added to positional) and flags: --flag value, --flag=value, or a bare switch. */
     static Map<String, String> flags(List<String> args, List<String> positional) {
@@ -644,7 +646,7 @@ public final class Main {
                 warn("cannot reach " + source.url() + " (" + e.getMessage() + "); check the URL before sharing the instance");
             }
         }
-        if (!VERSION.matches("\\d+(\\.\\d+)*")) {
+        if (!SelfUpdate.published(VERSION)) {
             warn("this is a development build of evoker (" + VERSION + "); instances exported from it can't update evoker");
         }
         log("exported " + manifest.name() + " to " + out + "; players import it in Prism Launcher (Add Instance > Import),"

@@ -528,7 +528,7 @@ final class PrismInstance {
         try {
             boolean[] declined = {false};
             String[] newest = {null};
-            boolean updated = SelfUpdate.run(http, github, jar, version, latest -> {
+            boolean updated = SelfUpdate.run(http, github, jar, version, SelfUpdate.isBeta(version), latest -> {
                 Main.log("evoker needs an update: " + version + " -> " + latest);
                 newest[0] = latest;
                 declined[0] = !player.updateEvoker(name(), version, latest);

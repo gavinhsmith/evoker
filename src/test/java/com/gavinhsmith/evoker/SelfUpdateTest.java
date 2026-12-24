@@ -40,7 +40,7 @@ class SelfUpdateTest {
     }
 
     private void run(String version, boolean dryRun) {
-        SelfUpdate.run(new Http(), api.base + "/github", jar, version, dryRun);
+        SelfUpdate.run(new Http(), api.base + "/github", jar, version, null, dryRun);
     }
 
     @Test
@@ -89,7 +89,7 @@ class SelfUpdateTest {
         EvokerException e = assertThrows(EvokerException.class, () -> run("0.0.0-SNAPSHOT", false));
         assertTrue(e.getMessage().contains("development build"), e.getMessage());
         assertTrue(e.getMessage().contains(SelfUpdate.DOWNLOAD), e.getMessage());
-        e = assertThrows(EvokerException.class, () -> SelfUpdate.run(new Http(), api.base + "/github", dir, "0.6.0", false));
+        e = assertThrows(EvokerException.class, () -> SelfUpdate.run(new Http(), api.base + "/github", dir, "0.6.0", null, false));
         assertTrue(e.getMessage().contains("isn't running from a jar"), e.getMessage());
     }
 
@@ -98,5 +98,49 @@ class SelfUpdateTest {
         assertTrue(SelfUpdate.compare("0.10.0", "0.9.1") > 0);
         assertTrue(SelfUpdate.compare("1.0", "1.0.0") == 0);
         assertTrue(SelfUpdate.compare("0.6.0", "0.6.1") < 0);
+        assertTrue(SelfUpdate.compare("0.12.0-beta.14", "0.12.0-beta.9") > 0);
+        assertTrue(SelfUpdate.compare("0.12.0-beta.14", "0.12.0") < 0);
+        assertTrue(SelfUpdate.compare("0.12.0-beta.14", "0.11.9") > 0);
+    }
+
+    private void beta(String version) {
+        api.json("/github" + SelfUpdate.BETA, "github-release.json", "tag", "evoker " + version,
+                "digest", "sha256:" + FakeServer.hash("SHA-256", newJar));
+    }
+
+    private String updated(String version, Boolean beta) throws IOException {
+        Compat.writeString(jar, "old evoker");
+        return Output.out(() -> SelfUpdate.run(new Http(), api.base + "/github", jar, version, beta, false));
+    }
+
+    @Test
+    void eachStaysOnItsOwnKindUntilToldToSwitch() throws IOException {
+        release("v0.12.0", "sha256:" + FakeServer.hash("SHA-256", newJar));
+        beta("0.12.0-beta.9");
+
+        assertTrue(updated("0.11.1", null).contains("updated evoker 0.11.1 -> 0.12.0"));
+        assertTrue(updated("0.12.0-beta.8", null).contains("-> 0.12.0-beta.9"));
+        assertTrue(updated("0.12.0-beta.9", null).contains("is up to date (newest beta"), "though 0.12.0 is out");
+        assertTrue(updated("0.12.0", null).contains("is up to date (newest release"));
+
+        assertTrue(updated("0.12.0-beta.9", false).contains("-> 0.12.0"));
+        assertTrue(updated("0.11.1", true).contains("-> 0.12.0-beta.9"));
+        assertTrue(updated("0.12.0-beta.9", true).contains("is up to date"));
+    }
+
+    @Test
+    void switchingToAnOlderOneWarns() throws IOException {
+        release("v0.11.1", "sha256:" + FakeServer.hash("SHA-256", newJar));
+
+        String err = Output.err(() -> {
+            try {
+                assertTrue(updated("0.12.0-beta.9", false).contains("-> 0.11.1"));
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        });
+
+        assertTrue(err.contains("0.11.1 is older than this one"), err);
+        assertEquals("new evoker", Compat.readString(jar));
     }
 }
