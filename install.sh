@@ -5,7 +5,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.sh | bash -s -- /opt/evoker
 #
 # Directory: first argument, else $EVOKER_DIR, else ~/.evoker
-# Version:   $EVOKER_VERSION (e.g. v0.1.0), else the latest release
+# Version:   $EVOKER_VERSION (e.g. v0.1.0, or beta-build for the newest beta), else the latest release
 set -euo pipefail
 
 dir="${1:-${EVOKER_DIR:-$HOME/.evoker}}"

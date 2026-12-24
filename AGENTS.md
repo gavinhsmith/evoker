@@ -34,7 +34,7 @@ evoker is a Java 8 CLI package manager for Minecraft. A pack is `evoker.json` (a
 - `Overrides`: a pack's override folders (configs): scanning them into the lock, installing them without overwriting files someone changed
 - `Terminal`: colors, the status line and download progress at a terminal, plain lines elsewhere; print through `Main.log` / `step` / `warn` or `Terminal.out`, not `System.out`, and ask for the console with `Terminal.console()`
 - `Dialogs`: the Swing windows shown when Prism runs evoker before a launch (no console there): the first launch, update / play current / exit, optional choices, download progress (`Progress`), and messages; `Markdown`: the pack's `README.md` / `UPDATE.md` as HTML for them, with nothing that loads or runs; `Look`: the colors and components they are drawn with, plain Swing and the same on every OS
-- `SelfUpdate`: `evoker self-update`, replacing the running jar with the newest GitHub release (on Windows, after exit)
+- `SelfUpdate`: `evoker self-update`, replacing the running jar with the newest GitHub release, or beta (the `beta-build` prerelease, from `.github/workflows/beta.yml`), on Windows after exit. What an evoker is follows from its version, `0.12.0-beta.14`
 - `Installer`: file placement, lock-hash checks, `server.properties` / `eula.txt`
 - `FileNames`: what installed files are called; `GameOptions`: keeping a player's selected resource packs and shader when their files are renamed
 - `ModIds`: warning, after installing, about two jars that are the same mod
@@ -72,4 +72,6 @@ Tests live in `src/test/java/com/gavinhsmith/evoker/`. `FakeApi` serves fixtures
 
 - Commit messages: `[tag] summary`.
 - Never mention Claude, Claude Code, or any AI tool in commits or PRs (no `Co-Authored-By` or "Generated with" lines).
-- Never push. The maintainer pushes and tags releases.
+- Branch from `beta`, one branch per piece of work, and merge it back with `--no-ff` once the maintainer agrees. `release` only takes PRs: from `beta`, or for an urgent fix from a branch off `release` (merge `release` back into `beta` afterwards).
+- A push to `beta` publishes a beta build that people run. Ask before every push; never push without a yes to that push, and never to `release`.
+- After a release, raise `<revision>` in `pom.xml` on `beta` to the next version.

@@ -8,6 +8,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * evoker self-update: replaces the running evoker.jar with the newest GitHub release's, checked against the sha256
@@ -18,11 +20,32 @@ final class SelfUpdate {
     static final String RELEASE = "/repos/gavinhsmith/evoker/releases/latest";
     static final String DOWNLOAD = "https://github.com/gavinhsmith/evoker/releases/latest";
 
+    /** The one prerelease that every push to the beta branch replaces; its name ends in its version. */
+    static final String BETA = "/repos/gavinhsmith/evoker/releases/tags/beta-build";
+
+    private static final Pattern VERSION = Pattern.compile("(\\d+(?:\\.\\d+)*)(?:-beta\\.(\\d+))?");
+
     private SelfUpdate() {}
 
-    /** evoker self-update: updates jar (this evoker, at version); dryRun only says what it would do. */
-    static void run(Http http, String github, Path jar, String version, boolean dryRun) {
-        run(http, github, jar, version, latest -> {
+    /** Whether version is a release or a beta, and not a development build. */
+    static boolean published(String version) {
+        return VERSION.matcher(version).matches();
+    }
+
+    static boolean isBeta(String version) {
+        return published(version) && version.contains("-beta.");
+    }
+
+    /**
+     * evoker self-update: updates jar (this evoker, at version) to the newest beta or the newest release, or if beta is
+     * null, the newest of what it is; dryRun only says what it would do.
+     */
+    static void run(Http http, String github, Path jar, String version, Boolean beta, boolean dryRun) {
+        run(http, github, jar, version, beta == null ? isBeta(version) : beta, latest -> {
+            if (compare(latest, version) < 0) {
+                Main.warn("evoker " + latest + " is older than this one (" + version + "), and may refuse packs, servers"
+                        + " and instances that this one wrote");
+            }
             if (!dryRun) return Terminal.download("evoker " + latest);
             Main.log("evoker " + latest + " is available (this is " + version + "); nothing was changed (--dry-run)");
             return null;
@@ -30,23 +53,29 @@ final class SelfUpdate {
     }
 
     /**
-     * Updates jar (this evoker, at version) from github's newest release, if that is newer: start hears its version,
+     * Updates jar (this evoker, at version) to github's newest beta or release, if that is newer or this is the other
+     * kind (a beta stays one until it is told to go back): start hears its version,
      * and returns what shows the download, or null to leave it. True when a newer evoker.jar was installed (on
      * Windows: once this process exits).
      */
-    static boolean run(Http http, String github, Path jar, String version, Function<String, Progress> start) {
-        if (!version.matches("\\d+(\\.\\d+)*")) {
+    static boolean run(Http http, String github, Path jar, String version, boolean beta,
+                       Function<String, Progress> start) {
+        if (!published(version)) {
             throw new EvokerException("this is a development build of evoker (" + version + "); download a release from "
                     + DOWNLOAD);
         }
         if (!Files.isRegularFile(jar) || !jar.getFileName().toString().endsWith(".jar")) {
             throw new EvokerException("evoker isn't running from a jar (" + jar + "); download a release from " + DOWNLOAD);
         }
-        JsonNode release = http.json(github + RELEASE);
-        String latest = release.path("tag_name").asText("").replaceFirst("^v", "");
-        if (!latest.matches("\\d+(\\.\\d+)*")) throw new EvokerException("unexpected newest release " + latest + "; see " + DOWNLOAD);
-        if (compare(latest, version) <= 0) {
-            Main.log("evoker " + version + " is up to date (newest release: " + latest + ")");
+        JsonNode release = http.json(github + (beta ? BETA : RELEASE));
+        String latest = beta ? release.path("name").asText("").replaceFirst("^evoker ", "")
+                : release.path("tag_name").asText("").replaceFirst("^v", "");
+        String kind = beta ? "beta" : "release";
+        if (!published(latest) || isBeta(latest) != beta) {
+            throw new EvokerException("unexpected newest " + kind + " " + latest + "; see " + DOWNLOAD);
+        }
+        if (beta == isBeta(version) && compare(latest, version) <= 0) {
+            Main.log("evoker " + version + " is up to date (newest " + kind + ": " + latest + ")");
             return false;
         }
         JsonNode asset = null;
@@ -114,13 +143,16 @@ final class SelfUpdate {
         return "'" + path.toAbsolutePath().toString().replace("'", "''") + "'";
     }
 
-    /** Compares dotted versions number by number: 0.10.0 > 0.9.1; a missing number is 0. */
+    /** Compares dotted versions number by number: 0.10.0 > 0.9.1; a missing number is 0. 0.10.0-beta.2 is before 0.10.0. */
     static int compare(String a, String b) {
-        String[] x = a.split("\\."), y = b.split("\\.");
+        Matcher m = VERSION.matcher(a), n = VERSION.matcher(b);
+        if (!m.matches() || !n.matches()) throw new IllegalArgumentException(a + ", " + b);
+        String[] x = m.group(1).split("\\."), y = n.group(1).split("\\.");
         for (int i = 0; i < Math.max(x.length, y.length); i++) {
             int c = Integer.compare(i < x.length ? Integer.parseInt(x[i]) : 0, i < y.length ? Integer.parseInt(y[i]) : 0);
             if (c != 0) return c;
         }
-        return 0;
+        return Integer.compare(m.group(2) == null ? Integer.MAX_VALUE : Integer.parseInt(m.group(2)),
+                n.group(2) == null ? Integer.MAX_VALUE : Integer.parseInt(n.group(2)));
     }
 }

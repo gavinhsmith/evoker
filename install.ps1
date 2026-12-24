@@ -3,7 +3,7 @@
 #   irm https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.ps1 | iex
 #
 # Directory: $env:EVOKER_DIR, else %LOCALAPPDATA%\evoker
-# Version:   $env:EVOKER_VERSION (e.g. v0.1.0), else the latest release
+# Version:   $env:EVOKER_VERSION (e.g. v0.1.0, or beta-build for the newest beta), else the latest release
 # Set $env:EVOKER_NO_MODIFY_PATH=1 to leave PATH alone.
 $ErrorActionPreference = 'Stop'
 

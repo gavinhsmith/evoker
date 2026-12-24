@@ -264,6 +264,10 @@ final class PrismInstance {
     static int sync(Http http, String github, String ref, BiPredicate<String, String> askToInstall, AskToUpdate askToUpdate) {
         PrismInstance instance = find(http, ref);
         instance.hook();
+        if (SelfUpdate.isBeta(Main.VERSION)) {
+            Main.warn("this is a beta of evoker (" + Main.VERSION + "), and may have bugs; evoker self-update --release goes back"
+                    + " to the newest release");
+        }
         if (instance.selfUpdate(http, github, Main.jar(), Main.VERSION, false, askToUpdate)) return 1;
         Pack installed = Files.exists(instance.state.resolve(Lock.FILE)) ? instance.installedPack() : null;
         Pack pack;
@@ -528,7 +532,7 @@ final class PrismInstance {
         try {
             boolean[] declined = {false};
             String[] newest = {null};
-            boolean updated = SelfUpdate.run(http, github, jar, version, latest -> {
+            boolean updated = SelfUpdate.run(http, github, jar, version, SelfUpdate.isBeta(version), latest -> {
                 Main.log("evoker needs an update: " + version + " -> " + latest);
                 newest[0] = latest;
                 declined[0] = !player.updateEvoker(name(), version, latest);
