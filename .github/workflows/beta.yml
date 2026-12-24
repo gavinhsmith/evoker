@@ -1,0 +1,59 @@
+name: Beta
+
+# Every push to beta that passes CI replaces the "beta-build" prerelease, which evoker self-update --beta installs.
+on:
+  push:
+    branches: [beta]
+
+concurrency: beta-build # one at a time
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 8
+          cache: maven
+      - name: Work out the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          next="$(sed -n 's:.*<revision>\([0-9.]*\)-SNAPSHOT</revision>.*:\1:p' pom.xml)"
+          if [ -z "$next" ]; then echo "::error::pom.xml has no <revision>x.y.z-SNAPSHOT</revision>"; exit 1; fi
+          if gh release view "v$next" >/dev/null 2>&1; then
+            echo "::error::$next is released already: raise <revision> in pom.xml to the next version"
+            exit 1
+          fi
+          echo "VERSION=$next-beta.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+      - run: ./mvnw -B verify -Drevision="$VERSION"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<EOF
+          The newest build of the [beta branch](https://github.com/$GITHUB_REPOSITORY/tree/beta), from commit $GITHUB_SHA. It may have bugs, and each new build replaces it.
+
+          - Switch to it with \`evoker self-update --beta\` (evoker 0.12.0 or newer), and back with \`evoker self-update --release\`.
+          - Or [install it](https://github.com/$GITHUB_REPOSITORY/blob/beta/wiki/Getting-Started.md#betas).
+
+          [What changed since the last release](https://github.com/$GITHUB_REPOSITORY/compare/release...$GITHUB_SHA)
+          EOF
+          # The tag stays where it was first made: only the jar, the name (self-update reads the version from it) and the notes change.
+          if gh release view beta-build >/dev/null 2>&1; then
+            gh release upload beta-build target/evoker.jar --clobber
+            gh release edit beta-build --title "evoker $VERSION" --notes-file notes.md --prerelease
+          else
+            gh release create beta-build target/evoker.jar --title "evoker $VERSION" --notes-file notes.md --prerelease
+          fi
