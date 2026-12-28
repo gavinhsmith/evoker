@@ -588,6 +588,28 @@ final class PrismInstance {
         return entries;
     }
 
+    /**
+     * export prism --full: everything the client can need of pack, optional entries too, as it is in an instance (path
+     * there → file, in a temp folder). With evoker's list of these files but no lock, the first launch still asks what
+     * a first launch asks, and then finds them in place, replaces what changed, and deletes what the player didn't want.
+     */
+    static SortedMap<String, Path> files(Http http, Path pack, Manifest manifest, Lock lock) {
+        PrismInstance instance = new PrismInstance(Pack.Source.tempDir(), http);
+        DataFixer.write(instance.state.resolve("source.json"), Pack.Source.of(null, pack.toString()));
+        Set<String> all = toggles(lock).stream().flatMap(List::stream).collect(Collectors.toCollection(TreeSet::new));
+        try (Progress progress = Terminal.install()) {
+            instance.apply(new Pack(manifest, lock), all, progress);
+        }
+        Set<String> names = new TreeSet<>(instance.read("installed.json", Installed.class).files());
+        names.addAll(Overrides.forSide(lock.overrideFiles(), "client").keySet());
+        TreeMap<String, Path> files = new TreeMap<>();
+        for (String name : names) files.put(instance.dir.relativize(instance.game).resolve(name).toString().replace('\\', '/'), instance.game.resolve(name));
+        List<String> missing = files.keySet().stream().filter(name -> !Files.exists(files.get(name))).collect(Collectors.toList());
+        if (!missing.isEmpty()) throw new EvokerException("can't export the pack with its files; missing " + String.join(", ", missing));
+        files.put(STATE + "/installed.json", instance.state.resolve("installed.json"));
+        return files;
+    }
+
     // --- import: a Prism instance read as a modpack ---
 
     /** Folders of the game folder whose files become a pack's overrides/ on import. */
