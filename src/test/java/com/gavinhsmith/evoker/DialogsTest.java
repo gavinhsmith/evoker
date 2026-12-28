@@ -58,8 +58,11 @@ class DialogsTest {
             String texts = texts(Dialogs.welcomeWindow(pack("P", "Gavin <G>", "Cozy & **small**"), "# Rules"));
             assertTrue(texts.contains("by Gavin <G>\n"), texts);
             assertTrue(texts.matches("(?s).*Cozy &amp; <b>small</b>.*Rules.*evoker will now.*"), "the pack's words, then evoker's: " + texts);
+            assertFalse(texts.contains("---"), "the box divides them: " + texts);
+            texts = texts(Dialogs.welcomeWindow(pack("P", null, "Cozy"), null));
+            assertTrue(texts.matches("(?s).*Cozy.*---.*evoker will now.*"), texts);
             texts = texts(Dialogs.welcomeWindow(pack("P", null, null), null));
-            assertTrue(texts.contains("Ready to install") && !texts.contains("<body"), "no box: " + texts);
+            assertTrue(texts.contains("Ready to install") && !texts.contains("<body") && !texts.contains("---"), "only evoker's words: " + texts);
         });
     }
 
@@ -103,6 +106,7 @@ class DialogsTest {
         StringBuilder texts = new StringBuilder();
         for (java.awt.Component c : in.getComponents()) {
             if (c instanceof javax.swing.JLabel) texts.append(((javax.swing.JLabel) c).getText()).append('\n');
+            if (c instanceof javax.swing.JSeparator) texts.append("---\n");
             if (c instanceof javax.swing.JEditorPane) texts.append(((javax.swing.JEditorPane) c).getText()).append('\n');
             if (c instanceof java.awt.Container) texts.append(texts((java.awt.Container) c));
         }

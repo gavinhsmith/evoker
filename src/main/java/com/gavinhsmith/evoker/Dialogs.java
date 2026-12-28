@@ -37,6 +37,7 @@ import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JRootPane;
 import javax.swing.JScrollPane;
+import javax.swing.JSeparator;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -329,6 +330,7 @@ final class Dialogs {
         List<JComponent> body = new ArrayList<>();
         if (pack.description() != null) body.add(line(pack.description()));
         if (readme != null) body.add(markdown(readme));
+        else if (pack.description() != null) body.add(new JSeparator()); // what follows is evoker's, not the pack's
         body.add(text("evoker will now download this pack's mods, resource packs, shaders, and configs.", CONTENT_WIDTH));
         body.add(text("evoker allows pack maintainers to keep your modpack up to date without messing with your options.",
                 CONTENT_WIDTH));
