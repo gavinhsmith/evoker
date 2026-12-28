@@ -46,10 +46,9 @@ final class DataFixer {
             // evoker.json a "jvm", a server's config.json a "memory". Nothing to change; 0.9.0 would drop them.
             (name, json) -> { },
             // 3 → 4: evoker.json may have an "author" and a "description". Nothing to change; 0.11.1 would drop them.
-            (name, json) -> { },
-            // 4 → 5: the user's config.json and an instance's self-update.json may have a "channel". Nothing to change;
-            // 0.13.0 would drop it, and its betas fall back to releases.
-            (name, json) -> { });
+            (name, json) -> { }
+            // (Format 5 is skipped: see BETA_FIVE. The next fixer, 4 → 5, changes nothing, and the one after it is 5 → 6.)
+    );
 
     static final int FORMAT = FIXERS.size();
 
@@ -57,7 +56,14 @@ final class DataFixer {
     static final String SCHEMA = "https://raw.githubusercontent.com/gavinhsmith/evoker/release/schema/evoker-" + FORMAT + ".json";
 
     /** The evoker version that introduced each format: SINCE.get(n) for format n. Add one with every fixer. */
-    static final List<String> SINCE = listOf("0.6.0", "0.7.0", "0.8.0", "0.10.0", "0.12.0", "0.14.0");
+    static final List<String> SINCE = listOf("0.6.0", "0.7.0", "0.8.0", "0.10.0", "0.12.0");
+
+    /**
+     * Betas 0.14.0-beta.3 to beta.8 wrote format 5 for what is format 4: they added an optional "channel" to evoker's
+     * own settings, which isn't what the format is for. Read as 4, while that is the current format; so the next
+     * format change makes it 6.
+     */
+    static final int BETA_FIVE = 5;
 
     /** A file from a newer evoker than this one: updating evoker is the fix. */
     static final class NewerFormat extends EvokerException {
@@ -81,6 +87,7 @@ final class DataFixer {
         if (!(json instanceof ObjectNode)) throw new EvokerException("invalid " + where + ": not a JSON object");
         ObjectNode object = (ObjectNode) json;
         int format = object.path("format").asInt(0);
+        if (format == BETA_FIVE && FORMAT == 4) format = 4;
         if (format > FORMAT) {
             throw new NewerFormat(where + " was written by a newer evoker (format " + format + "; evoker " + Main.VERSION
                     + " reads up to " + FORMAT + "). Download the newest evoker: " + SelfUpdate.DOWNLOAD);
@@ -98,7 +105,12 @@ final class DataFixer {
         ObjectNode fixed = fix(name, json, where);
         int format = json.path("format").asInt(0);
         String pack = where.endsWith(name) ? where.substring(0, where.length() - name.length()) : where;
-        if (format < FORMAT && warned.add(pack)) {
+        if (format == BETA_FIVE && FORMAT == 4 && warned.add(pack)) {
+            boolean remote = pack.startsWith("http://") || pack.startsWith("https://");
+            Main.warn("the pack " + (remote ? "at " : "in ") + pack + " was written by a beta of evoker 0.14.0 (format 5), which "
+                    + "evoker 0.13.0 and older can't read; " + (remote ? "its author can fix that by running evoker migrate in the pack folder"
+                    : "fix that by running evoker migrate in that folder"));
+        } else if (format < FORMAT && warned.add(pack)) {
             boolean remote = pack.startsWith("http://") || pack.startsWith("https://");
             Main.warn("the pack " + (remote ? "at " : "in ") + pack + " is in evoker " + SINCE.get(format) + "'s format; "
                     + (remote ? "its author can update it by running evoker migrate in the pack folder"

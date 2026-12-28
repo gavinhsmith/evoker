@@ -6,7 +6,7 @@ Every file evoker writes for itself starts with a `format` number:
 - the `.evoker/` folder of a server or a Prism instance (`config.json`, `source.json`, `installed.json`, `options.json`, `pack-zip.json`, `self-update.json`, and its copy of the pack),
 - your user `config.json`.
 
-The number is shared: it goes up by one whenever any of these files changes shape. A file without one is in evoker 0.6.0's format (`0`). The current format is `5`.
+The number is shared: it goes up by one whenever a pack's files change shape, or one of the others does in a way an older evoker would misread. A new optional setting that an older evoker can just ignore, like [`channel`](Configuration#user-settings), doesn't change it. A file without one is in evoker 0.6.0's format (`0`). The current format is `4`.
 
 ## An older pack
 
@@ -39,4 +39,4 @@ Update evoker from that page, or re-run the [install script](Getting-Started#1-i
 | `2` | 0.8.0 | `evoker.json` entries may have `"force": true` ([`add --force`](Commands#pack)). Nothing else changed, but evoker 0.7.0 would drop the key when rewriting the pack, so it refuses format 2. |
 | `3` | 0.10.0 | Optional entries may have a `"group"` ([`add --group`](Commands#pack)), in `evoker.json` and `evoker.lock`, and `evoker.json` entries an `"exclude"` (`add --exclude`). `evoker.json` may have a [`"jvm"`](evoker-json#jvm), and a server's `config.json` a `"memory"`. Nothing else changed, but evoker 0.9.0 would drop the keys, so it refuses format 3. |
 | `4` | 0.12.0 | `evoker.json` may have an [`"author"`](evoker-json#author) and a [`"description"`](evoker-json#description). Nothing else changed, but evoker 0.11.1 would drop the keys, so it refuses format 4. |
-| `5` | 0.14.0 | The user's `config.json` and an exported instance's `self-update.json` may have a [`"channel"`](Configuration#user-settings). Nothing else changed, but evoker 0.13.0 would drop it, so it refuses format 5. |
+| `5` | none | Skipped. Betas 0.14.0-beta.3 to beta.8 wrote it for what is format 4 (with a `"channel"` in the user's `config.json` and an instance's `self-update.json`); evoker 0.14.0 reads it as 4, and warns about a pack in it, which 0.13.0 can't read, until [`evoker migrate`](#an-older-pack) rewrites it as 4. The next format is `6`. |

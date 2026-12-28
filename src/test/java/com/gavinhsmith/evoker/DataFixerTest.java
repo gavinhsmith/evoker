@@ -173,7 +173,7 @@ class DataFixerTest {
     }
 
     @Test
-    void aFormat4UserConfigReadsAndGetsAChannel() throws IOException {
+    void aChannelIsntAFormatChange() throws IOException {
         String before = System.getProperty("evoker.configDir");
         System.setProperty("evoker.configDir", dir.toString());
         try {
@@ -182,12 +182,42 @@ class DataFixerTest {
             assertEquals("", Config.user().string("channel"), "none: the kind of evoker this is");
 
             Config.user().set("channel", "beta");
-            assertTrue(Json.MAPPER.readTree(dir.resolve("config.json").toFile()).path("format").asInt() >= 5,
-                    "a newer format, so evoker 0.13.0 refuses it instead of dropping the channel");
+            assertEquals(DataFixer.FORMAT, Json.MAPPER.readTree(dir.resolve("config.json").toFile()).path("format").asInt(),
+                    "evoker's own settings: an older evoker ignores it");
             assertEquals("/games/prism", Config.user().string("instanceDir"));
         } finally {
             if (before == null) System.clearProperty("evoker.configDir");
             else System.setProperty("evoker.configDir", before);
+        }
+    }
+
+    @Test
+    void aBetasFormat5IsFormat4() throws IOException {
+        Compat.writeString(dir.resolve("config.json"), "{ \"format\": 5, \"instanceDir\": \"/games/prism\", \"channel\": \"beta\" }");
+        String before = System.getProperty("evoker.configDir");
+        System.setProperty("evoker.configDir", dir.toString());
+        try {
+            assertEquals("beta", Config.user().string("channel"), "0.14.0-beta.3 to beta.8 wrote it");
+        } finally {
+            if (before == null) System.clearProperty("evoker.configDir");
+            else System.setProperty("evoker.configDir", before);
+        }
+        com.fasterxml.jackson.databind.node.ObjectNode lock = DataFixer.fix(Lock.FILE, Json.MAPPER.readTree(
+                "{ \"format\": 5, \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\", \"build\": \"0.19.5\" }, \"content\": {} }"));
+        assertEquals(4, lock.path("format").asInt(), "and is written as 4 again");
+        assertEquals("1.21.4", lock.path("game").path("version").asText());
+
+        String err = Output.err(() -> DataFixer.fixPack(Lock.FILE, lockJson(), "/packs/beta-pack/evoker.lock"));
+        assertTrue(err.contains("written by a beta of evoker 0.14.0 (format 5)") && err.contains("evoker migrate"), err);
+
+        assertTrue(DataFixer.FORMAT == 4 || DataFixer.FORMAT >= 6, "5 means 4 to evokers 0.14.0 on: the next format is 6");
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode lockJson() {
+        try {
+            return Json.MAPPER.readTree("{ \"format\": 5, \"content\": {} }");
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
         }
     }
 }
