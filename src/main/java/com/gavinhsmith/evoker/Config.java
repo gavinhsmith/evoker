@@ -19,8 +19,8 @@ import java.util.Map;
  */
 final class Config {
     static final Map<String, JsonNode> SERVER = defaults("java", "java", "memory", "", "jvmArgs", listOf(), "syncOnStart", true);
-    /** An empty instanceDir means Prism's usual folder. */
-    static final Map<String, JsonNode> USER = defaults("instanceDir", "");
+    /** An empty instanceDir means Prism's usual folder; an empty channel, the kind of evoker this is (see SelfUpdate). */
+    static final Map<String, JsonNode> USER = defaults("instanceDir", "", "channel", "");
 
     private final Path file;
     private final Map<String, JsonNode> defaults;
@@ -93,6 +93,9 @@ final class Config {
     void set(String key, String text) {
         check(key);
         if (key.equals("memory")) text = Jvm.checkMemory(text);
+        if (key.equals("channel") && !text.equals("release") && !text.equals("beta")) {
+            throw new EvokerException("channel is release or beta, not " + text);
+        }
         JsonNode kind = defaults.get(key), value;
         if (kind.isTextual()) {
             value = Json.MAPPER.valueToTree(text);

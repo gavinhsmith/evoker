@@ -30,8 +30,15 @@ class SelfUpdateTest {
     final byte[] newJar = "new evoker".getBytes();
     Path jar;
 
+    @TempDir
+    Path user;
+
+    private String userBefore;
+
     @BeforeEach
     void install() throws IOException {
+        userBefore = System.getProperty("evoker.configDir"); // the channel self-update remembers, this test's own
+        System.setProperty("evoker.configDir", user.toString());
         jar = dir.resolve("evoker.jar");
         Compat.writeString(jar, "old evoker");
         api.bytes("/dl/evoker.jar", newJar);
@@ -39,6 +46,8 @@ class SelfUpdateTest {
 
     @AfterEach
     void close() {
+        if (userBefore == null) System.clearProperty("evoker.configDir");
+        else System.setProperty("evoker.configDir", userBefore);
         api.close();
     }
 
@@ -162,6 +171,46 @@ class SelfUpdateTest {
         assertTrue(refused(true, "0.12.0-beta.2").contains("no evoker-0.12.0-beta.2.jar"));
     }
 
+    /** A release in GitHub's list: its tag, whether it is a prerelease or a draft, and an evoker.jar holding content. */
+    private String listed(String tag, boolean prerelease, boolean draft, String content) {
+        api.bytes("/dl/" + tag + ".jar", content.getBytes());
+        return "{\"tag_name\": \"" + tag + "\", \"name\": \"" + tag + "\", \"prerelease\": " + prerelease + ", \"draft\": " + draft
+                + ", \"assets\": [{\"name\": \"evoker.jar\", \"digest\": \"sha256:" + FakeServer.hash("SHA-256", content.getBytes())
+                + "\", \"browser_download_url\": \"" + api.base + "/dl/" + tag + ".jar\"}]}";
+    }
+
+    @Test
+    void theNewestBetaIsTheHighestInTheReleaseList() throws IOException {
+        // By date, as GitHub lists them: beta-build was made long ago, and a beta of an older version came out last.
+        String list = "[" + String.join(",",
+                listed("v0.13.1-beta.1", true, false, "0.13.1-beta.1"),
+                listed("v0.14.0-beta.4", true, false, "0.14.0-beta.4"),
+                listed("v0.14.0-beta.10", true, false, "0.14.0-beta.10"),
+                listed("v0.14.0-beta.11", true, true, "a draft"),
+                listed("v0.13.0", false, false, "an older release"),
+                listed("beta-build", true, false, "beta-build")) + "]";
+        api.bytes("/github" + SelfUpdate.LIST, list.getBytes());
+
+        assertTrue(updated("0.14.0-beta.4", null).contains("-> 0.14.0-beta.10"));
+        assertEquals("0.14.0-beta.10", Compat.readString(jar));
+        assertTrue(updated("0.14.0-beta.10", null).contains("is up to date (newest on the beta channel: 0.14.0-beta.10)"));
+    }
+
+    @Test
+    void aBetaIsFoundUnderItsOwnTagThenInBetaBuild() throws IOException {
+        api.bytes("/github" + SelfUpdate.TAG + "0.14.0-beta.4", listed("v0.14.0-beta.4", true, false, "own release").getBytes());
+        assertTrue(wanted("0.14.0-beta.9", true, "0.14.0-beta.4").contains("-> 0.14.0-beta.4"));
+        assertEquals("own release", Compat.readString(jar));
+
+        // Earlier betas are only in beta-build.
+        api.bytes("/dl/evoker-0.12.0-beta.3.jar", "in beta-build".getBytes());
+        api.bytes("/github" + SelfUpdate.BETA, ("{\"name\": \"evoker 0.14.0-beta.2\", \"assets\": [{\"name\": \"evoker-0.12.0-beta.3.jar\","
+                + " \"digest\": \"sha256:" + FakeServer.hash("SHA-256", "in beta-build".getBytes()) + "\", \"browser_download_url\": \""
+                + api.base + "/dl/evoker-0.12.0-beta.3.jar\"}]}").getBytes());
+        assertTrue(wanted("0.14.0-beta.9", true, "0.12.0-beta.3").contains("-> 0.12.0-beta.3"));
+        assertEquals("in beta-build", Compat.readString(jar));
+    }
+
     @Test
     void anEvokerThisJavaCannotRunIsNotInstalled() throws IOException {
         java.io.ByteArrayOutputStream zip = new java.io.ByteArrayOutputStream();
@@ -177,19 +226,55 @@ class SelfUpdateTest {
         assertEquals("old evoker", Compat.readString(jar));
     }
 
+    private void list(String... tags) {
+        StringBuilder list = new StringBuilder("[");
+        for (String tag : tags) list.append(list.length() > 1 ? "," : "").append(listed(tag, tag.contains("-beta."), false, tag));
+        api.bytes("/github" + SelfUpdate.LIST, list.append(']').toString().getBytes());
+    }
+
     @Test
-    void eachStaysOnItsOwnKindUntilToldToSwitch() throws IOException {
+    void aBetaTakesANewerReleaseAndStaysOnBetas() throws IOException {
+        list("v0.12.0", "v0.12.0-beta.9");
+        assertTrue(updated("0.12.0-beta.9", null).contains("-> 0.12.0"), "the release is newer");
+        assertEquals("beta", Config.user().string("channel"), "remembered, as 0.12.0 alone would say release");
+
+        list("v0.13.0-beta.1", "v0.12.0", "v0.12.0-beta.9");
+        assertTrue(updated("0.12.0", null).contains("-> 0.13.0-beta.1"));
+        assertTrue(updated("0.13.0-beta.1", null).contains("is up to date (newest on the beta channel: 0.13.0-beta.1)"));
+    }
+
+    @Test
+    void releasesStayOnReleasesUntilToldToSwitch() throws IOException {
         release("v0.12.0", "sha256:" + FakeServer.hash("SHA-256", newJar));
-        beta("0.12.0-beta.9");
+        list("v0.13.0-beta.1", "v0.12.0");
 
         assertTrue(updated("0.11.1", null).contains("updated evoker 0.11.1 -> 0.12.0"));
-        assertTrue(updated("0.12.0-beta.8", null).contains("-> 0.12.0-beta.9"));
-        assertTrue(updated("0.12.0-beta.9", null).contains("is up to date (newest beta"), "though 0.12.0 is out");
-        assertTrue(updated("0.12.0", null).contains("is up to date (newest release"));
+        assertTrue(updated("0.12.0", null).contains("is up to date (newest release: 0.12.0)"));
+        assertEquals("", Config.user().string("channel"), "nothing chosen, nothing written");
 
-        assertTrue(updated("0.12.0-beta.9", false).contains("-> 0.12.0"));
-        assertTrue(updated("0.11.1", true).contains("-> 0.12.0-beta.9"));
-        assertTrue(updated("0.12.0-beta.9", true).contains("is up to date"));
+        assertTrue(updated("0.12.0", true).contains("-> 0.13.0-beta.1"));
+        assertEquals("beta", Config.user().string("channel"));
+        Output.err(() -> assertTrue(wanted("0.13.0-beta.1", false, null).contains("-> 0.12.0"), "back, older or not"));
+        assertEquals("release", Config.user().string("channel"));
+        Output.err(() -> assertTrue(wanted("0.13.0-beta.1", null, null).contains("-> 0.12.0"), "a beta on the release channel"));
+    }
+
+    @Test
+    void aDryRunRemembersNothing() {
+        release("v0.12.0", "sha256:" + FakeServer.hash("SHA-256", newJar));
+        list("v0.13.0-beta.1", "v0.12.0");
+        Output.out(() -> SelfUpdate.run(new Http(), api.base + "/github", jar, "0.12.0", true, null, true));
+        assertEquals("", Config.user().string("channel"));
+    }
+
+    @Test
+    void aChannelIsReleaseOrBeta() {
+        assertTrue(assertThrows(EvokerException.class, () -> Config.user().set("channel", "nightly")).getMessage()
+                .contains("channel is release or beta"));
+        assertTrue(SelfUpdate.betaChannel("", "0.12.0-beta.1"));
+        assertFalse(SelfUpdate.betaChannel("", "0.12.0"));
+        assertTrue(SelfUpdate.betaChannel("beta", "0.12.0"));
+        assertFalse(SelfUpdate.betaChannel("release", "0.12.0-beta.1"));
     }
 
     @Test

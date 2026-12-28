@@ -17,8 +17,8 @@ Publish the folder anywhere that serves plain files (a GitHub repo works: `https
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/gavinhsmith/evoker/release/schema/evoker-4.json",
-  "format": 4,
+  "$schema": "https://raw.githubusercontent.com/gavinhsmith/evoker/release/schema/evoker-5.json",
+  "format": 5,
   "name": "My Pack",
   "author": "Your name",
   "description": "A small vanilla-like pack for friends.",

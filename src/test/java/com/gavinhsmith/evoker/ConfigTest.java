@@ -21,14 +21,18 @@ class ConfigTest {
     @TempDir
     Path user;
 
+    private String before;
+
     @BeforeEach
     void userDir() {
+        before = System.getProperty("evoker.configDir");
         System.setProperty("evoker.configDir", user.toString());
     }
 
     @AfterEach
     void reset() {
-        System.clearProperty("evoker.configDir");
+        if (before == null) System.clearProperty("evoker.configDir");
+        else System.setProperty("evoker.configDir", before);
     }
 
     private String run(String... args) {

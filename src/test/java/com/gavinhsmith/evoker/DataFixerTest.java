@@ -168,7 +168,26 @@ class DataFixerTest {
         old[0].withAbout("Gavin", "A pack").withContent(old[0].content()).withGame(old[0].game()).withJvm(null).write(dir);
         assertEquals("Gavin", Manifest.read(dir).author());
         assertEquals("A pack", Manifest.read(dir).description());
-        assertEquals(4, Json.MAPPER.readTree(dir.resolve(Manifest.FILE).toFile()).path("format").asInt(),
+        assertTrue(Json.MAPPER.readTree(dir.resolve(Manifest.FILE).toFile()).path("format").asInt() >= 4,
                 "a newer format, so evoker 0.11.1 refuses the pack instead of dropping them");
+    }
+
+    @Test
+    void aFormat4UserConfigReadsAndGetsAChannel() throws IOException {
+        String before = System.getProperty("evoker.configDir");
+        System.setProperty("evoker.configDir", dir.toString());
+        try {
+            Compat.writeString(dir.resolve("config.json"), "{ \"format\": 4, \"instanceDir\": \"/games/prism\" }");
+            assertEquals("/games/prism", Config.user().string("instanceDir"));
+            assertEquals("", Config.user().string("channel"), "none: the kind of evoker this is");
+
+            Config.user().set("channel", "beta");
+            assertTrue(Json.MAPPER.readTree(dir.resolve("config.json").toFile()).path("format").asInt() >= 5,
+                    "a newer format, so evoker 0.13.0 refuses it instead of dropping the channel");
+            assertEquals("/games/prism", Config.user().string("instanceDir"));
+        } finally {
+            if (before == null) System.clearProperty("evoker.configDir");
+            else System.setProperty("evoker.configDir", before);
+        }
     }
 }

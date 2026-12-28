@@ -1100,6 +1100,61 @@ class PrismInstanceTest {
 
     // --- an exported instance's evoker.jar updates itself ---
 
+    /** GitHub's release list, each tag's evoker.jar holding the tag. */
+    private void releases(String... tags) {
+        StringBuilder list = new StringBuilder("[");
+        for (String tag : tags) {
+            api.bytes("/dl/" + tag + ".jar", tag.getBytes());
+            list.append(list.length() > 1 ? "," : "").append("{\"tag_name\": \"").append(tag).append("\", \"prerelease\": ")
+                    .append(tag.contains("-beta.")).append(", \"assets\": [{\"name\": \"evoker.jar\", \"digest\": \"sha256:")
+                    .append(FakeServer.hash("SHA-256", tag.getBytes())).append("\", \"browser_download_url\": \"")
+                    .append(api.base).append("/dl/").append(tag).append(".jar\"}]}");
+        }
+        api.bytes("/github" + SelfUpdate.LIST, list.append(']').toString().getBytes());
+    }
+
+    private static String channel(Path instance) throws IOException {
+        return Json.MAPPER.readTree(instance.resolve(".evoker/self-update.json").toFile()).path("channel").asText(null);
+    }
+
+    @Test
+    void anExportedInstanceFollowsTheExportersChannel(@TempDir Path user) throws IOException {
+        String before = System.getProperty("evoker.configDir");
+        System.setProperty("evoker.configDir", user.toString());
+        try {
+            fabricPack();
+            assertEquals("release", channel(exportAndImport(zipPack(), "Releases")), "a release exports releases");
+            Config.user().set("channel", "beta");
+            Path dir = exportAndImport(zipPack(), "Betas");
+            assertEquals("beta", channel(dir));
+
+            // Its evoker follows that, whatever it is: a release takes the newest beta.
+            releases("v0.10.0-beta.1", "v0.9.0");
+            Path jar = dir.resolve(".evoker/evoker.jar");
+            String out = Output.out(() -> assertTrue(new PrismInstance(dir, new Http())
+                    .selfUpdate(new Http(), api.base + "/github", jar, "0.9.0", false, updateEvoker)));
+            assertTrue(out.contains("0.9.0 -> 0.10.0-beta.1"), out);
+            assertEquals("v0.10.0-beta.1", Compat.readString(jar));
+            assertEquals("beta", channel(dir), "kept with the time it looked");
+        } finally {
+            if (before == null) System.clearProperty("evoker.configDir");
+            else System.setProperty("evoker.configDir", before);
+        }
+    }
+
+    @Test
+    void anInstanceExportedBeforeChannelsStaysOnBetasPastARelease() throws IOException {
+        fabricPack();
+        Path dir = exportAndImport(zipPack(), "Old"), jar = dir.resolve(".evoker/evoker.jar");
+        DataFixer.write(dir.resolve(".evoker/self-update.json"), new PrismInstance.SelfUpdateCheck(null)); // no channel
+        releases("v0.10.0", "v0.10.0-beta.2");
+
+        String out = Output.out(() -> assertTrue(new PrismInstance(dir, new Http())
+                .selfUpdate(new Http(), api.base + "/github", jar, "0.10.0-beta.2", false, updateEvoker)));
+        assertTrue(out.contains("0.10.0-beta.2 -> 0.10.0"), out);
+        assertEquals("beta", channel(dir), "remembered, as 0.10.0 alone would say release");
+    }
+
     @Test
     void theBundledJarUpdatesAtMostOnceADay() throws IOException {
         fabricPack();
