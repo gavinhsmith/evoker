@@ -122,7 +122,8 @@ final class Packwiz {
         if (!curseforge.isEmpty()) {
             Main.warn("skipping " + curseforge.size() + " CurseForge files (evoker doesn't use CurseForge): " + curseforge);
         }
-        return new Mrpack(pack.path("name").asText(""), pack.path("version").asText(""), game, files, plain.size());
+        return new Mrpack(pack.path("name").asText(""), pack.path("author").asText(null),
+                pack.path("description").asText(null), pack.path("version").asText(""), game, files, plain.size());
     }
 
     /**
@@ -207,6 +208,8 @@ final class Packwiz {
         byte[] indexData = index.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
         StringBuilder packToml = new StringBuilder()
                 .append("name = ").append(quote(manifest.name()))
+                .append(manifest.author() == null ? "" : "\nauthor = " + quote(manifest.author()))
+                .append(manifest.description() == null ? "" : "\ndescription = " + quote(manifest.description()))
                 .append("\nversion = ").append(quote(Mrpack.versionId(pack)))
                 .append("\npack-format = \"packwiz:1.1.0\"\n\n[index]\nfile = \"index.toml\"\nhash-format = \"sha256\"")
                 .append("\nhash = ").append(quote(hex("sha256", indexData)))

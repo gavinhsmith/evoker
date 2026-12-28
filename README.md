@@ -100,9 +100,10 @@ evoker export prism https://raw.githubusercontent.com/you/my-pack/main/
 
 | Pack (in the pack folder) | |
 |---|---|
-| `evoker create <name> <loader> [version] [--side client\|server\|both]` | Start a pack |
+| `evoker create <name> <loader> [version] [--side client\|server\|both] [--author <name>] [--description <text>]` | Start a pack |
 | `evoker add <source:name>[@version]... [--optional] [--group <name>] [--force]` | Add content (one or more) with its dependencies (`--force`: even if some can't be resolved) |
 | `evoker add url:<name> <url> --type <type>` | Add a file from a URL |
+| `evoker add curseforge:<name>` | Find the right CurseForge file, to download yourself |
 | `evoker remove <name>` | Remove it and whatever only it needed |
 | `evoker list [--type <type>] [--output=json]` | Show versions, pins, sides and dependencies |
 | `evoker update [name] [--dry-run]` | Move `latest` entries to their newest versions |
@@ -127,7 +128,7 @@ evoker export prism https://raw.githubusercontent.com/you/my-pack/main/
 | `evoker client sync <pack>` | Update the instance (Prism runs this before every launch) |
 | `evoker client options <pack>` | Choose optional content again |
 
-`evoker config [setting] [value]` changes evoker's own settings, and says which file they are in. `evoker self-update` updates evoker to the newest release. Full reference: [Commands](https://github.com/gavinhsmith/evoker/wiki/Commands) · [evoker.json](https://github.com/gavinhsmith/evoker/wiki/evoker-json) · [Servers](https://github.com/gavinhsmith/evoker/wiki/Servers) · [Clients](https://github.com/gavinhsmith/evoker/wiki/Clients) · [Overrides](https://github.com/gavinhsmith/evoker/wiki/Overrides) · [Content Sources](https://github.com/gavinhsmith/evoker/wiki/Content-Sources)
+`evoker config [setting] [value]` changes evoker's own settings, and says which file they are in. `evoker self-update` updates evoker to the newest release, or with `--version` to a specific one. Full reference: [Commands](https://github.com/gavinhsmith/evoker/wiki/Commands) · [evoker.json](https://github.com/gavinhsmith/evoker/wiki/evoker-json) · [Servers](https://github.com/gavinhsmith/evoker/wiki/Servers) · [Clients](https://github.com/gavinhsmith/evoker/wiki/Clients) · [Overrides](https://github.com/gavinhsmith/evoker/wiki/Overrides) · [Content Sources](https://github.com/gavinhsmith/evoker/wiki/Content-Sources)
 
 ## Feedback
 
@@ -145,11 +146,12 @@ java -jar target/evoker.jar    # run the build
 
 On Windows use `mvnw.cmd`. `JAVA_HOME` must point at the JDK folder (not its `bin`).
 
-- Branch from `release`, open a PR; CI must pass on Linux and Windows.
+- Work happens on `beta`: branch from it and open a PR into it; CI must pass on Linux and Windows. Every push to `beta` replaces the [beta build](https://github.com/gavinhsmith/evoker/releases/tag/beta-build).
+- `release` is the newest release, and only takes PRs: from `beta`, or for an urgent fix from a branch off `release`, which is then merged back into `beta`.
 - Commit messages: `[tag] summary`, e.g. `[modrinth] resolve required dependencies`.
 - New logic needs a unit test; a new API client needs fixtures and an integration test.
 - Docs live in [`wiki/`](wiki/) and are synced to the GitHub Wiki on every push to `release`. Update them with behavior changes.
-- Releases: a maintainer pushes a tag (`git tag v0.3.0 && git push origin v0.3.0`) and CI publishes `evoker.jar` to GitHub Releases.
+- Releases: a maintainer merges the PR from `beta` (keep the branch), and pushes a tag on `release` (`git tag v0.3.0 && git push origin v0.3.0`); CI publishes `evoker.jar` to GitHub Releases. Then merge `release` back into `beta` and raise `<revision>` in `pom.xml` to the next version: CI refuses to publish betas of a version that is out.
 
 Coding agents: see [AGENTS.md](AGENTS.md).
 

@@ -36,7 +36,7 @@ Nothing in the pack is downloaded yet. Launch the instance from Prism for that; 
 
 ## The first launch
 
-A window says what evoker does and shows the pack's [`README.md`](#messages-from-the-pack), with **Install** and **Quit**.
+A window shows the pack's [author](evoker-json#author), its [description](evoker-json#description), its [`README.md`](#messages-from-the-pack) in a box (or a line, without one), and what evoker does, with **Install** and **Quit**.
 
 - **Install** asks about each optional entry, showing its title and description; entries in a [group](Content-Sources#groups) are one question. Then it downloads every entry whose `sides` include `client`, checking each file against its locked hash, and the pack's client [overrides](Overrides), and the game starts.
 - **Quit** (or closing the window) stops the launch with nothing installed; the next launch asks again.
@@ -76,6 +76,8 @@ The zip holds the instance without its content:
 
 Outside Prism, or with no display, it updates without asking. A failed check or download is only a warning, and the launch goes on. When the pack moves to a [newer evoker's format](Formats#a-newer-pack), evoker looks for its update right away. An instance exported from a development build can't update its evoker.
 
+**Betas:** an instance exported with a [beta](Getting-Started#betas) of evoker contains it, and updates itself to newer betas. Every window shows its version, and Prism's log says at each launch that it is a beta. To move your players to a release, send them a new export; one player can do it with `java -jar evoker.jar self-update --release` in the instance's `.evoker/` folder.
+
 An installed evoker can manage an exported instance too (`evoker client sync "My Pack"`, `evoker client options "My Pack"`). The pre-launch command keeps pointing at the instance's own evoker.
 
 ## Updates on launch
@@ -83,7 +85,7 @@ An installed evoker can manage an exported instance too (`evoker client sync "My
 Before every launch, Prism runs `evoker client sync`:
 
 1. Fetches the pack again from where it was installed from.
-2. **Nothing changed:** a window says that the pack's mods are up to date. It launches the game by itself after 3 seconds, or:
+2. **Nothing changed:** a window says that everything is up to date. It launches the game by itself after 3 seconds, or:
    - **Launch:** right away.
    - **Optional resources:** choose the pack's [optional content](#optional-content) again. **Done** installs or removes files to match, then the game launches; Cancel goes back. Only there if the pack has optional content.
    - **Quit**, or closing the window: the launch stops.
@@ -101,7 +103,7 @@ Prism saves its own copy of `mmc-pack.json` about five seconds after loading it,
 
 **While files download**, a window shows two bars: the whole pack (file 41 of 128) and the file being downloaded, by name and size. It opens only when something has to be downloaded.
 
-**The windows' size** follows your desktop's display scale. To set it yourself, start Prism with the environment variable `JAVA_TOOL_OPTIONS=-Devoker.scale=1.5` (from 0.5 to 4; 1 is the size on an ordinary screen).
+**The windows** show the pack's icon (if it has one) and name at the top, and at the bottom which evoker manages it, with a link to its GitHub page. They look like your desktop's own, or like plain Java where Java can't tell (Java 8 on most Linux desktops). Their size follows your desktop's display scale. To set it yourself, start Prism with the environment variable `JAVA_TOOL_OPTIONS=-Devoker.scale=1.5` (from 0.5 to 4; 1 is the size on an ordinary screen).
 
 **Launching is never blocked by updates:** if the pack can't be fetched (offline, the URL is gone) or a file can't be downloaded, evoker warns and the game launches with what's installed, without a window. A file that doesn't match its locked hash is never installed.
 
@@ -115,7 +117,7 @@ evoker client sync "My Pack"
 
 A pack's author can tell players something with two Markdown files next to `evoker.json`:
 
-- **`README.md`** is shown in the [first-launch](#the-first-launch) window, under what evoker says about itself.
+- **`README.md`** is shown in the [first-launch](#the-first-launch) window, under the pack's description.
 - **`UPDATE.md`** is shown in the update window, above the list of changes. Rewrite it when you publish something worth telling. Players see it with the next update that changes something for them, once: a message they already had isn't shown again, so it can stay there. Someone who skipped versions sees only the current one.
 
 Headings, paragraphs, lists, bold, italics, code and `http(s)` links are shown; links open in the browser. Images and HTML are left out. A long text scrolls. `evoker client sync` in a terminal prints the update message.

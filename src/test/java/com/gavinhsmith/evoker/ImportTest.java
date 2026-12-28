@@ -5,6 +5,7 @@ import java.util.stream.Stream;
 import static com.gavinhsmith.evoker.Compat.listOf;
 import static com.gavinhsmith.evoker.Compat.mapOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -112,6 +113,7 @@ class ImportTest {
         String config = "renderDistance = 12\n";
         Map<String, String> files = new LinkedHashMap<>();
         files.put("pack.toml", "name = \"Wiz Pack\"\n"
+                + "author = \"Merlin\"\n"
                 + "version = \"2.0.0\"\n"
                 + "pack-format = \"packwiz:1.1.0\"\n"
                 + "\n"
@@ -186,6 +188,8 @@ class ImportTest {
     private void checkWizPack(String err) throws IOException {
         Manifest m = Manifest.read(dir);
         assertEquals("Wiz Pack", m.name());
+        assertEquals("Merlin", m.author());
+        assertNull(m.description());
         assertEquals(new Manifest.Game("1.21.4", "fabric", "0.19.5"), m.game());
         assertEquals(new Manifest.Content("2.0", null, null, "mod", null), m.content().get("modrinth:alpha"),
                 "packwiz's default side says nothing: evoker works it out");

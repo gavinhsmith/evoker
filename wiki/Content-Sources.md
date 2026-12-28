@@ -157,6 +157,23 @@ evoker add url:my-shader https://example.com/MyShader.zip --type shaderpack --op
 - Installs that download a file no longer matching the lock (the file at that URL changed) keep what is installed and warn. The pack author's `update` re-downloads URL entries and accepts new files, so "latest" style links work.
 - Plain `http://` works, with a warning.
 
+## CurseForge
+
+evoker doesn't download from CurseForge, but it can find the file you need:
+
+```sh
+evoker add curseforge:sodium                    # the last part of the project's address
+evoker add curseforge:394468                    # or its project id
+evoker add curseforge:my-pack --type resourcepack
+```
+
+It prints the newest file for the pack's game version and loader (a release, if there is one) with the link to its page. If Modrinth has a project with the same name for your pack, it says so: when it's the same project, add that one. Otherwise download the file, put it online if its license allows that, and add it with the `evoker add url:` command it prints.
+
+- Nothing is added to the pack, and the command exits with `1`.
+- The same name can be a mod and, say, a resource pack: `--type` picks which one. Without it, mods come first (plugins, in a plugin server's pack).
+- The dependencies aren't known. Look for them on the project's page.
+- The lookup goes through [CFWidget](https://cfwidget.com), which isn't part of CurseForge or evoker. It can lag a little behind CurseForge.
+
 ## Modpacks (.mrpack)
 
 `evoker import` writes a new pack from a [Modrinth modpack](https://modrinth.com/modpacks):
@@ -167,7 +184,7 @@ evoker import ./MyPack-1.2.mrpack     # a local file
 evoker import https://…/MyPack.mrpack # a URL
 ```
 
-1. **Pack:** `name`, game version, `loader` and `build` come from the modpack (`fabric-loader`, `quilt-loader`, `neoforge`, or vanilla); `side` is `both`. Forge packs aren't supported.
+1. **Pack:** `name`, `description` (its `summary`), game version, `loader` and `build` come from the modpack (`fabric-loader`, `quilt-loader`, `neoforge`, or vanilla); `side` is `both`. Forge packs aren't supported.
 2. **Files:** every file becomes an entry. Its side and `optional` come from the file's `env` (`client` / `server`: `required`, `optional` or `unsupported`); `optional` on the client makes the entry optional.
    - Files Modrinth recognizes (by hash) become `modrinth:<slug>` entries **pinned to the modpack's version**, so they upgrade like any other entry.
    - Other files become `url:<file name>` entries.
@@ -186,7 +203,7 @@ evoker import https://raw.githubusercontent.com/me/pack/main/pack.toml
 evoker import ./my-packwiz-pack
 ```
 
-1. **Pack:** `name`, the Minecraft version and the loader (`fabric`, `quilt`, `neoforge`) come from `pack.toml`; `side` is `both`. Forge packs aren't supported.
+1. **Pack:** `name`, `author`, `description`, the Minecraft version and the loader (`fabric`, `quilt`, `neoforge`) come from `pack.toml`; `side` is `both`. Forge packs aren't supported.
 2. **Mods, resource packs, shaders** (the `.pw.toml` metafiles) become entries, the same way as `.mrpack` files: files Modrinth recognizes by their sha512 become pinned `modrinth:` entries, others with a download URL become `url:` entries.
    - A metafile's `side = "client"` or `"server"` is kept. `side = "both"` is packwiz's default, so it says nothing: evoker works the side out from Modrinth instead (url entries stay on both sides).
    - `[option] optional = true` makes the entry optional.
@@ -226,7 +243,7 @@ evoker export packwiz ../my-pack-pw   # somewhere else
 
 - Only `vanilla`, `fabric`, `quilt` and `neoforge` packs: the formats can't describe a plugin server.
 - Mods, resource packs and shaders are exported with their locked versions, under the [names](#file-names) evoker installs them with. Plugins and data packs are left out, with a warning.
-- **mrpack:** each entry's `env` comes from its sides: `required` where it runs, `unsupported` where it doesn't, and `optional` on the client for optional entries (without their groups, which the format doesn't have). The format needs each file's sha1, sha512 and size, so every file is downloaded once and checked against its locked hash; a file that changed upstream fails the export. The override folders go in as they are.
-- **packwiz:** a `.pw.toml` per entry with its side, locked hash, `[option]` for optional entries (without their groups) and `[update.modrinth]` for Modrinth ones; nothing is downloaded. `overrides/` become plain files. packwiz's plain files have no side, so `client-overrides/` and `server-overrides/` are left out, with a warning.
+- **mrpack:** the pack's description becomes its `summary`; the format has no place for the author. Each entry's `env` comes from its sides: `required` where it runs, `unsupported` where it doesn't, and `optional` on the client for optional entries (without their groups, which the format doesn't have). The format needs each file's sha1, sha512 and size, so every file is downloaded once and checked against its locked hash; a file that changed upstream fails the export. The override folders go in as they are.
+- **packwiz:** the pack's author and description, and a `.pw.toml` per entry with its side, locked hash, `[option]` for optional entries (without their groups) and `[update.modrinth]` for Modrinth ones; nothing is downloaded. `overrides/` become plain files. packwiz's plain files have no side, so `client-overrides/` and `server-overrides/` are left out, with a warning.
 - The version (`versionId`, packwiz `version`) is the start of `evoker.lock`'s sha256, so it changes exactly when the pack does.
 - Exporting packwiz into a folder that holds an earlier export replaces it (other files there, like `.git` or a README, stay). Any other non-empty folder is refused.

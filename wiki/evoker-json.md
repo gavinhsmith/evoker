@@ -17,8 +17,10 @@ Publish the folder anywhere that serves plain files (a GitHub repo works: `https
 
 ```json
 {
-  "format": 1,
+  "format": 4,
   "name": "My Pack",
+  "author": "Your name",
+  "description": "A small vanilla-like pack for friends.",
   "side": "both",
   "game": { "version": "1.21.4", "loader": "fabric", "build": "latest" },
   "content": {
@@ -39,6 +41,16 @@ Written by evoker: the file format version. See [Formats](Formats). A pack writt
 ## `name` (required)
 
 The pack's display name. It names the Prism instance and is how `evoker client` commands refer to the pack.
+
+## `author`
+
+Optional: who made the pack, as you want players to see it. Shown before a pack's [first launch](Clients#the-first-launch) and by `evoker list`.
+
+## `description`
+
+Optional: what the pack is, in a sentence or two, with **bold**, *italics* and links in Markdown if you like. Shown in the same places (as you wrote it by `evoker list`). Longer text belongs in the pack's `README.md`.
+
+Set both with `evoker create --author "…" --description "…"`, or write them into `evoker.json`; publishing them is enough, there is nothing to update.
 
 ## `side` (required)
 

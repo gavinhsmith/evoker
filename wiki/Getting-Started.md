@@ -20,9 +20,28 @@ irm https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.ps1 | i
 
 This installs to `%LOCALAPPDATA%\evoker` (or `$env:EVOKER_DIR`) and adds it to your user `PATH`; open a new terminal afterwards. Set `$env:EVOKER_NO_MODIFY_PATH = 1` to leave `PATH` alone.
 
-Both scripts install the latest release; set `EVOKER_VERSION` (e.g. `v0.1.0`) for a specific one. To update evoker later, run `evoker self-update` (or re-run the script). The launcher uses `JAVA_HOME` if it is set, otherwise `java` from your `PATH`.
+Both scripts install the latest release; set `EVOKER_VERSION` (e.g. `v0.1.0`) for a specific one. To update evoker later, run `evoker self-update` (or re-run the script); `evoker self-update --version 0.12.0` installs a specific release. The launcher uses `JAVA_HOME` if it is set, otherwise `java` from your `PATH`.
 
 **By hand:** download `evoker.jar` from the [latest release](https://github.com/gavinhsmith/evoker/releases/latest) and use `java -jar evoker.jar <command>` wherever these pages say `evoker <command>`.
+
+### Betas
+
+The newest work on evoker is published as a beta, replaced with every change. It may have bugs; try it on a copy of your pack or server.
+
+- Switch to it with `evoker self-update --beta`. From then on `evoker self-update` installs newer betas. `evoker self-update --release` goes back to the newest release.
+- `evoker self-update --beta --version 0.12.0-beta.3` installs a specific beta (from `0.12.0-beta.3` on; earlier ones weren't kept).
+- Evoker 0.11.1 and older don't know `--beta`: run the install script with `EVOKER_VERSION` set to `beta-build`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.sh | EVOKER_VERSION=beta-build bash
+```
+
+```powershell
+$env:EVOKER_VERSION = 'beta-build'; irm https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.ps1 | iex
+```
+
+- A beta may use a newer [file format](Formats) than the newest release, which then refuses packs, servers and instances the beta wrote until a release catches up. A pack you publish with a beta may need your players and servers to have one too.
+- An instance [exported](Clients#sharing-an-instance-export-prism) with a beta contains that beta, and updates itself to newer ones.
 
 ## 2. Make a pack
 

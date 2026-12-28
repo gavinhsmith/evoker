@@ -1,0 +1,112 @@
+{
+  "id": 394468,
+  "title": "Sodium",
+  "game": "minecraft",
+  "type": "Mods",
+  "urls": {
+    "curseforge": "https://www.curseforge.com/minecraft/mc-mods/sodium",
+    "project": "https://www.curseforge.com/minecraft/mc-mods/sodium"
+  },
+  "files": [
+    {
+      "id": 6382663,
+      "url": "https://www.curseforge.com/minecraft/mc-mods/sodium/files/6382663",
+      "display": "Sodium 0.6.13 for NeoForge",
+      "name": "sodium-neoforge-0.6.13+mc1.21.4.jar",
+      "type": "release",
+      "version": "1.21.4",
+      "filesize": 1161460,
+      "versions": [
+        "Client",
+        "1.21.4",
+        "NeoForge"
+      ],
+      "downloads": 409818,
+      "uploaded_at": "2025-04-04T00:16:16.627Z"
+    },
+    {
+      "id": 6400000,
+      "url": "https://www.curseforge.com/minecraft/mc-mods/sodium/files/6400000",
+      "display": "Sodium 0.6.13 for Fabric",
+      "name": "sodium-fabric-0.7.0-beta.1+mc1.21.4.jar",
+      "type": "beta",
+      "version": "1.21.4",
+      "filesize": 1306799,
+      "versions": [
+        "Client",
+        "Fabric",
+        "1.21.4",
+        "Quilt"
+      ],
+      "downloads": 1381606,
+      "uploaded_at": "2025-05-01T00:00:00Z"
+    },
+    {
+      "id": 6382661,
+      "url": "https://www.curseforge.com/minecraft/mc-mods/sodium/files/6382661",
+      "display": "Sodium 0.6.13 for Fabric",
+      "name": "sodium-fabric-0.6.13+mc1.21.4.jar",
+      "type": "release",
+      "version": "1.21.4",
+      "filesize": 1306799,
+      "versions": [
+        "Client",
+        "Fabric",
+        "1.21.4",
+        "Quilt"
+      ],
+      "downloads": 1381606,
+      "uploaded_at": "2025-04-04T00:15:50.507Z"
+    },
+    {
+      "id": 6021220,
+      "url": "https://www.curseforge.com/minecraft/mc-mods/sodium/files/6021220",
+      "display": "Sodium 0.6.6 for NeoForge",
+      "name": "sodium-neoforge-0.6.6+mc1.21.4.jar",
+      "type": "release",
+      "version": "1.21.4",
+      "filesize": 1150770,
+      "versions": [
+        "Client",
+        "1.21.4",
+        "NeoForge"
+      ],
+      "downloads": 190224,
+      "uploaded_at": "2024-12-25T04:21:08.717Z"
+    },
+    {
+      "id": 6021219,
+      "url": "https://www.curseforge.com/minecraft/mc-mods/sodium/files/6021219",
+      "display": "Sodium 0.6.6 for Fabric",
+      "name": "sodium-fabric-0.6.6+mc1.21.4.jar",
+      "type": "release",
+      "version": "1.21.4",
+      "filesize": 1286946,
+      "versions": [
+        "Fabric",
+        "Client",
+        "1.21.4",
+        "Quilt"
+      ],
+      "downloads": 733357,
+      "uploaded_at": "2024-12-25T04:20:39.153Z"
+    },
+    {
+      "id": 5960458,
+      "url": "https://www.curseforge.com/minecraft/mc-mods/sodium/files/5960458",
+      "display": "Sodium 0.6.2 for Fabric",
+      "name": "sodium-fabric-0.6.2+mc1.21.4.jar",
+      "type": "beta",
+      "version": "1.21.4",
+      "filesize": 1288943,
+      "versions": [
+        "Fabric",
+        "Client",
+        "1.21.4",
+        "Quilt"
+      ],
+      "downloads": 34007,
+      "uploaded_at": "2024-12-03T21:38:38.63Z"
+    }
+  ]
+}

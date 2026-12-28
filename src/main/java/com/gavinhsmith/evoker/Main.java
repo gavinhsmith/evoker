@@ -39,7 +39,8 @@ public final class Main {
     private static final String USAGE = "usage: evoker <command>\n"
             + "\n"
             + "pack commands (in the pack folder; they never install anything):\n"
-            + "  create <name> <loader> [game_version] [--side client|server|both] [--git]\n"
+            + "  create <name> <loader> [game_version] [--side client|server|both] [--author <name>]\n"
+            + "      [--description <text>] [--git]\n"
             + "                         start a pack (loader: vanilla, fabric, quilt, neoforge, paper, purpur, spigot)\n"
             + "  add <source:name>[@version]... [--type <type>] [--side <side>] [--optional] [--group <name>] [--force]\n"
             + "      [--exclude <dependency>,...]\n"
@@ -47,6 +48,8 @@ public final class Main {
             + "                         it even if some of its dependencies can't be resolved\n"
             + "  add url:<name> <url> --type <type> [--side <side>] [--optional] [--group <name>]\n"
             + "                         add a file from a URL\n"
+            + "  add curseforge:<name> [--type <type>]\n"
+            + "                         find the CurseForge file for the pack, to download yourself (adds nothing)\n"
             + "  jvm [client|server] [memory <size> | args <flag>...]\n"
             + "                         suggest memory and Java flags for running the pack\n"
             + "  remove <name>          remove content and whatever only it needed\n"
@@ -83,8 +86,9 @@ public final class Main {
             + "\n"
             + "  config [setting] [value] [--user]\n"
             + "                         show or change evoker's own settings (this server's, or with --user yours)\n"
-            + "  self-update [--dry-run]\n"
-            + "                         update evoker itself to the newest release\n"
+            + "  self-update [--beta | --release] [--version <version>] [--dry-run]\n"
+            + "                         update evoker itself; --beta switches to the newest beta, --release back;\n"
+            + "                         --version installs that release, or with --beta that beta\n"
             + "  version, -v            print the evoker version\n"
             + "  help, -h               print this list\n";
 
@@ -106,6 +110,7 @@ public final class Main {
     private final Http http = new Http();
     private final Server server;
     private final Modrinth modrinth;
+    private final CurseForge curseforge;
     private final Resolver resolver;
 
     Main(Path dir, Apis apis) {
@@ -113,6 +118,7 @@ public final class Main {
         Http lookups = Http.patient();
         this.server = new Server(lookups, apis);
         this.modrinth = new Modrinth(lookups, apis.modrinth());
+        this.curseforge = new CurseForge(lookups, apis.cfwidget());
         this.resolver = new Resolver(mapOf(
                 "modrinth", modrinth,
                 "hangar", new Hangar(lookups, apis.hangar()),
@@ -147,7 +153,7 @@ public final class Main {
             }
             switch (args[0]) {
                 case "create":
-                    main.create(rest, flags.get("--side"), flags.containsKey("--git"));
+                    main.create(rest, flags);
                     break;
                 case "add":
                     main.add(rest, flags);
@@ -235,7 +241,10 @@ public final class Main {
                     Terminal.out(main.config(rest, flags.containsKey("--user")));
                     break;
                 case "self-update":
-                    SelfUpdate.run(main.http, apis.github(), jar(), VERSION, dryRun);
+                    boolean beta = flags.containsKey("--beta"), release = flags.containsKey("--release");
+                    if (beta && release) throw new EvokerException("--beta and --release contradict each other");
+                    SelfUpdate.run(main.http, apis.github(), jar(), VERSION, beta ? Boolean.TRUE : release ? Boolean.FALSE : null,
+                            flags.get("--version"), dryRun);
                     break;
                 case "version":
                 case "-v":
@@ -259,9 +268,10 @@ public final class Main {
         }
     }
 
-    private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--group", "--exclude");
+    private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--group", "--exclude", "--version", "--author",
+            "--description");
     private static final Set<String> SWITCHES = setOf("--git", "--optional", "--pinned", "--keep-pinned",
-            "--accept-eula", "--user", "--dry-run", "--options-txt", "--force");
+            "--accept-eula", "--user", "--dry-run", "--options-txt", "--force", "--beta", "--release");
 
     /** Splits args into positional (added to positional) and flags: --flag value, --flag=value, or a bare switch. */
     static Map<String, String> flags(List<String> args, List<String> positional) {
@@ -322,9 +332,11 @@ public final class Main {
         Terminal.err((Terminal.live ? "" : "evoker: ") + Terminal.yellow("warning:") + " " + message);
     }
 
-    /** create <name> <loader> [game_version] [--side client|server|both] [--git] */
-    void create(List<String> positional, String side, boolean git) {
-        String usage = "create <name> <loader> [game_version] [--side client|server|both] [--git]";
+    /** create <name> <loader> [game_version] [--side client|server|both] [--author] [--description] [--git] */
+    void create(List<String> positional, Map<String, String> flags) {
+        String usage = "create <name> <loader> [game_version] [--side client|server|both] [--author <name>]"
+                + " [--description <text>] [--git]";
+        String side = flags.get("--side");
         String name = arg(positional, 0, usage);
         String loader = arg(positional, 1, usage).toLowerCase();
         if (positional.size() > 3) throw new EvokerException("usage: evoker " + usage);
@@ -335,13 +347,14 @@ public final class Main {
         if (side == null) side = PLUGIN_LOADERS.contains(loader) ? "server" : "both";
         if (version == null) version = server.latestRelease();
 
-        Manifest manifest = new Manifest(name, side, new Manifest.Game(version, loader, null), null);
+        Manifest manifest = new Manifest(name, side, new Manifest.Game(version, loader, null), null)
+                .withAbout(flags.get("--author"), flags.get("--description"));
         Lock lock = lock(manifest, Lock.empty(), key -> false, false);
         manifest.write(dir);
         lock.write(dir);
         log("created " + name + " (" + side + "): " + loader + " " + version
                 + (lock.game().build() == null ? "" : " build " + lock.game().build()));
-        if (git) initGit();
+        if (flags.containsKey("--git")) initGit();
     }
 
     private void initGit() {
@@ -370,6 +383,11 @@ public final class Main {
             url(ref.substring(4), positional, flags);
             return;
         }
+        if (ref.startsWith("curseforge:")) {
+            if (positional.size() > 1) throw new EvokerException("look up CurseForge projects one at a time: evoker add " + ref);
+            curseforge(ref.substring("curseforge:".length()), flags.get("--type"));
+            return;
+        }
         if (ref.startsWith("https://") || ref.startsWith("http://")) {
             throw new EvokerException("for a file from a URL, use: evoker add url:<name> <url> --type <type>");
         }
@@ -377,6 +395,9 @@ public final class Main {
         for (String r : positional) {
             if (r.startsWith("url:") || r.startsWith("https://") || r.startsWith("http://")) {
                 throw new EvokerException("add files from a URL one at a time: evoker add url:<name> <url> --type <type>");
+            }
+            if (r.startsWith("curseforge:")) {
+                throw new EvokerException("look up CurseForge projects one at a time: evoker add " + r);
             }
             int at = r.indexOf('@');
             String version = at > 0 ? r.substring(at + 1) : "latest";
@@ -388,6 +409,39 @@ public final class Main {
             if (entries.put(key, entry) != null) throw new EvokerException(key + " is there twice");
         }
         change(content -> content.putAll(entries), entries::containsKey, entries.keySet());
+    }
+
+    /**
+     * add curseforge:<name>: says which file to download, and how to add it. Always fails, as it adds nothing: a script
+     * shouldn't go on as if it had.
+     */
+    private void curseforge(String ref, String type) {
+        if (type != null) Manifest.checkType(type);
+        Manifest.Game game = Manifest.read(dir).game();
+        CurseForge.Found found = curseforge.find(ref, type, game);
+        log(found.title() + " on CurseForge, newest for " + game.loader() + " " + game.version() + ": " + found.file() + " ("
+                + found.release() + ", " + found.date() + ")");
+        log("  " + found.page());
+        String title = modrinthTitle(found, game);
+        if (title != null) {
+            log("Modrinth has a project with the same name, " + title + ". If it's the same one, add that instead:");
+            log("  evoker add modrinth:" + found.slug());
+        }
+        String side = Manifest.defaultSides(found.type()) != null ? ""
+                : " --side " + (found.sides() == null ? "<client|server|both>" : found.sides().size() == 2 ? "both" : found.sides().get(0));
+        log((title == null ? "To add it" : "Otherwise") + ", download it there, put it online if its license allows that, and run:");
+        log("  evoker add url:" + found.slug() + " <url> --type " + found.type() + side);
+        throw new EvokerException("nothing was added: evoker can't download from CurseForge");
+    }
+
+    /** The title of the Modrinth project with the same slug and type, if it has a version for the pack; or null. */
+    private String modrinthTitle(CurseForge.Found found, Manifest.Game game) {
+        try {
+            Manifest.Content latest = new Manifest.Content("latest", null, false, found.type(), null, null, null, null);
+            return Compat.orElse(modrinth.resolve(found.slug(), latest, null, game).entry().title(), found.slug());
+        } catch (EvokerException e) {
+            return null; // not there, or not for this game; the CurseForge file is still the answer
+        }
     }
 
     /** add url:<name> <url> --type <type> [--side] [--optional] [--group] */
@@ -644,8 +698,11 @@ public final class Main {
                 warn("cannot reach " + source.url() + " (" + e.getMessage() + "); check the URL before sharing the instance");
             }
         }
-        if (!VERSION.matches("\\d+(\\.\\d+)*")) {
+        if (!SelfUpdate.published(VERSION)) {
             warn("this is a development build of evoker (" + VERSION + "); instances exported from it can't update evoker");
+        }
+        if (SelfUpdate.isBeta(VERSION)) {
+            warn("this is a beta of evoker (" + VERSION + "); players of this instance get it too, and its newer betas");
         }
         log("exported " + manifest.name() + " to " + out + "; players import it in Prism Launcher (Add Instance > Import),"
                 + " and every launch installs the pack's newest version from " + source);
@@ -952,7 +1009,7 @@ public final class Main {
         Lock lock = lock(new Manifest(name, "both", pack.game(), content), Lock.empty(), key -> false, false, content.keySet());
         content.replaceAll((key, c) -> resolver.incomplete().contains(key) ? c
                 : new Manifest.Content(c.version(), c.side(), c.optional(), c.type(), c.url()));
-        Manifest manifest = new Manifest(name, "both", pack.game(), content);
+        Manifest manifest = new Manifest(name, "both", pack.game(), content).withAbout(pack.author(), pack.description());
         copyOverrides.run(); // only now, so that a failed import leaves nothing behind
         lock = new Lock(lock.game(), lock.server(), lock.content(), Overrides.scan(dir));
         manifest.write(dir);
@@ -1411,6 +1468,8 @@ public final class Main {
         }
         StringBuilder out = new StringBuilder(Terminal.bold(manifest.name()) + " (" + manifest.side() + "): " + g.loader() + " " + g.version()
                 + (game.build() == null ? "" : " build " + game.build()) + (game.pinned() ? " (pinned)" : "") + "\n");
+        if (manifest.author() != null) out.append("by ").append(manifest.author()).append("\n");
+        if (manifest.description() != null) out.append(manifest.description()).append("\n");
         int keyWidth = rows.stream().mapToInt(r -> r.key().length()).max().orElse(0);
         int versionWidth = rows.stream().mapToInt(r -> Compat.orElse(r.version(), "-").length()).max().orElse(0);
         Map<String, List<Listed>> groups = new LinkedHashMap<>();
