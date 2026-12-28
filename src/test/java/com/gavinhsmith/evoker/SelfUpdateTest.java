@@ -1,6 +1,8 @@
 package com.gavinhsmith.evoker;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -8,10 +10,15 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.jar.JarFile;
+import java.util.jar.JarOutputStream;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /** evoker self-update against a fake GitHub: the newest release's evoker.jar replaces the running one. */
@@ -199,5 +206,24 @@ class SelfUpdateTest {
 
         assertTrue(err.contains("0.11.1 is older than this one"), err);
         assertEquals("new evoker", Compat.readString(jar));
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void onWindowsTheUpdateWaitsUntilNothingHasTheJarOpen(@TempDir Path folder) throws Exception {
+        Path jar = folder.resolve("it's evoker.jar"), update = folder.resolve("update");
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+            out.putNextEntry(new ZipEntry("old"));
+        }
+        Files.write(update, new byte[] {1, 2, 3});
+        Path pending = folder.resolve("it's evoker.jar.new");
+        try (JarFile running = new JarFile(jar.toFile())) {
+            assertFalse(SelfUpdate.replace(jar, update));
+            Thread.sleep(5000);
+            assertTrue(Files.exists(pending), "still waiting");
+            assertEquals("old", running.entries().nextElement().getName());
+        }
+        for (int i = 0; i < 300 && Files.exists(pending); i++) Thread.sleep(100);
+        assertArrayEquals(new byte[] {1, 2, 3}, Files.readAllBytes(jar));
     }
 }

@@ -4,10 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.io.DataInputStream;
 import java.io.File;
 import java.io.IOException;
-import java.lang.management.ManagementFactory;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Base64;
 import java.util.function.Function;
 import java.util.jar.JarFile;
 import java.util.regex.Matcher;
@@ -75,7 +76,7 @@ final class SelfUpdate {
      * Updates jar (this evoker, at version) to github's newest beta or release, if that is newer or this is the other
      * kind (a beta stays one until it is told to go back), or to the wanted one: start hears its version,
      * and returns what shows the download, or null to leave it. True when a newer evoker.jar was installed (on
-     * Windows: once this process exits).
+     * Windows: once nothing runs from the old one).
      */
     static boolean run(Http http, String github, Path jar, String version, boolean beta, String wanted,
                        Function<String, Progress> start) {
@@ -145,8 +146,8 @@ final class SelfUpdate {
             Http.deleteQuietly(f.file());
         }
         Main.log(done ? "updated evoker " + version + " -> " + latest
-                : "evoker " + latest + " replaces " + version + " as soon as this command exits (Windows can't replace a running"
-                + " evoker.jar; stop any evoker servers running from it)");
+                : "evoker " + latest + " is downloaded, and replaces " + version + " once nothing runs from " + jar
+                + ": right after this command, or if an evoker server is running, when that stops");
         return true;
     }
 
@@ -166,9 +167,10 @@ final class SelfUpdate {
     }
 
     /**
-     * Puts update where jar is, and says whether that's done. Windows won't let the jar this JVM runs from be replaced
+     * Puts update where jar is, and says whether that's done. Windows won't let a jar that a JVM runs from be replaced
      * or renamed, so there update waits next to it as evoker.jar.new, and a hidden PowerShell moves it into place once
-     * this process has exited (retrying for a minute, while another evoker, like a running server, still has it open).
+     * nothing has the jar open: this process, but also a server, which can run for days. It has a console of its own, as
+     * closing this one would end it.
      */
     static boolean replace(Path jar, Path update) throws IOException {
         try {
@@ -179,14 +181,13 @@ final class SelfUpdate {
         }
         Path pending = jar.resolveSibling(jar.getFileName() + ".new");
         Files.move(update, pending, StandardCopyOption.REPLACE_EXISTING);
-        String pid = ManagementFactory.getRuntimeMXBean().getName().split("@")[0]; // "<pid>@<host>"
+        String script = "while (Test-Path -LiteralPath " + quote(pending) + ") { try { Move-Item -LiteralPath " + quote(pending)
+                + " -Destination " + quote(jar) + " -Force -ErrorAction Stop } catch { Start-Sleep 1 } }";
+        String encoded = Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_16LE));
         File nowhere = new File("NUL");
-        String script = "Wait-Process -Id " + pid + " -ErrorAction SilentlyContinue; "
-                + "for ($i = 0; $i -lt 60; $i++) { try { Move-Item -LiteralPath " + quote(pending) + " -Destination "
-                + quote(jar) + " -Force -ErrorAction Stop; break } catch { Start-Sleep 1 } }";
-        Process p = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
-                "-Command", script).redirectOutput(nowhere)
-                .redirectError(nowhere).start();
+        Process p = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                "Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile -NonInteractive -EncodedCommand "
+                + encoded + "'").redirectOutput(nowhere).redirectError(nowhere).start();
         p.getOutputStream().close();
         return false;
     }
