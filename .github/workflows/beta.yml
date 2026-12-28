@@ -40,6 +40,10 @@ jobs:
             echo "::error::$next is released already: raise <revision> in pom.xml to the next version"
             exit 1
           fi
+          # A rerun of a run that published: that beta again, its assets uploaded anew below.
+          again="$(git ls-remote --tags origin "refs/tags/v$next-beta.*" \
+            | awk -v sha="$GITHUB_SHA" '$1 == sha { sub("^refs/tags/v", "", $2); sub("\\^\\{\\}$", "", $2); print $2 }' | head -n 1)"
+          if [ -n "$again" ]; then echo "VERSION=$again" >> "$GITHUB_ENV"; exit 0; fi
           # Each version's betas count from 1: one more than the highest published beta of the same version.
           last="$(gh release list --limit 200 --json tagName --jq '.[].tagName' \
             | sed -n "s/^v$(printf '%s' "$next" | sed 's/\./\\./g')-beta\.\([0-9][0-9]*\)\$/\1/p" | sort -n | tail -n 1)"
@@ -67,7 +71,7 @@ jobs:
 
           [What changed since the last release](https://github.com/$GITHUB_REPOSITORY/compare/release...$GITHUB_SHA)
           EOF
-          if gh release view "v$VERSION" >/dev/null 2>&1; then # a rerun
+          if gh release view "v$VERSION" >/dev/null 2>&1; then # a rerun (see Work out the version)
             gh release upload "v$VERSION" target/evoker.jar target/evoker.jar.sig --clobber
           else
             gh release create "v$VERSION" target/evoker.jar target/evoker.jar.sig --target "$GITHUB_SHA" --prerelease --latest=false \
