@@ -58,7 +58,9 @@ class DialogsTest {
                     Dialogs.welcomeWindow(longName, "# Hi\n\n" + longName),
                     Dialogs.updateWindow("P", "hello", Collections.nCopies(20, "modrinth:a: added 1"), "note",
                             "Update", "Optional resources", "Play current", "Exit"),
-                    new Dialogs.ProgressWindow(longName).window())) {
+                    new Dialogs.ProgressWindow(longName).window(),
+                    Dialogs.chooseWindow("P", listOf(new Dialogs.Choice("a", longName, longName, true)),
+                            listOf(Dialogs.checkBox(longName, true))))) {
                 assertEquals(width, window.getPreferredSize().width);
             }
         });
@@ -104,12 +106,10 @@ class DialogsTest {
 
     @Test
     void changesAreShownByName() {
-        assertEquals("<b>sodium</b> &nbsp;<font color='#4DD9E8'>0.6.12 &rarr; 0.6.13</font>",
-                Dialogs.change("modrinth:sodium: 0.6.12 -> 0.6.13"));
-        assertEquals("<b>lithium</b> &nbsp;<font color='#9BF05B'>added 1.0</font>", Dialogs.change("modrinth:lithium: added 1.0"));
-        assertEquals("<b>iris</b> &nbsp;<font color='#FF7A5C'>removed</font>", Dialogs.change("modrinth:iris: removed"));
-        assertEquals("<b>loader</b> &nbsp;<font color='#4DD9E8'>fabric &rarr; quilt</font>", Dialogs.change("loader: fabric -> quilt"));
+        assertEquals("sodium: 0.6.12 &rarr; 0.6.13", Dialogs.change("modrinth:sodium: 0.6.12 -> 0.6.13"));
+        assertEquals("lithium: added 1.0", Dialogs.change("modrinth:lithium: added 1.0"));
+        assertEquals("loader: fabric &rarr; quilt", Dialogs.change("loader: fabric -> quilt"));
         assertEquals("config files changed", Dialogs.change("config files changed"));
-        assertEquals("<b>&lt;b&gt;</b> &nbsp;<font color='#4DD9E8'>&lt;i&gt;</font>", Dialogs.change("url:<b>: <i>"));
+        assertEquals("&lt;b&gt;: &lt;i&gt;", Dialogs.change("url:<b>: <i>"));
     }
 }

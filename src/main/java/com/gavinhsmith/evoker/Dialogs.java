@@ -1,23 +1,18 @@
 package com.gavinhsmith.evoker;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Font;
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.Insets;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -26,10 +21,10 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -37,11 +32,13 @@ import javax.swing.JEditorPane;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JProgressBar;
 import javax.swing.JRootPane;
 import javax.swing.JScrollPane;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import javax.swing.UIManager;
 import javax.swing.WindowConstants;
 import javax.swing.event.HyperlinkEvent;
 import javax.swing.text.DefaultCaret;
@@ -98,8 +95,11 @@ final class Dialogs {
         }
     }
 
-    /** How wide the content of every window is, the space between the things in it, and the space around it. */
-    private static final int CONTENT_WIDTH = Look.px(460), GAP = Look.px(12), EDGE = Look.px(20);
+    /** How wide the content of every window is, and the space between the things in it and around it. */
+    private static final int CONTENT_WIDTH = Look.px(460), GAP = Look.px(14);
+
+    /** Between a label and what it belongs to. */
+    private static final int NEAR = Look.px(5);
 
     /** Lists of optional content and a pack's messages scroll when they are higher than this. */
     private static final int SCROLL_HEIGHT = Look.px(300);
@@ -108,11 +108,11 @@ final class Dialogs {
     static String version = Main.VERSION;
 
     /**
-     * What is in a window: the pack's icon and name with a status under it, a body (or null), and buttons, the first
+     * What is in a window: the pack's name with a status under it, a body (or null), and buttons, the first
      * being the default one.
      */
     static final class Window extends JPanel {
-        final List<Look.Button> buttons = new ArrayList<>();
+        final List<JButton> buttons = new ArrayList<>();
         final JLabel status;
         /** Closes the window; called when a button is pressed. */
         Runnable close = () -> { };
@@ -120,42 +120,32 @@ final class Dialogs {
         private Timer timer;
 
         Window(String pack, String status, JComponent body, String... labels) {
-            super(new BorderLayout(0, EDGE));
-            setBackground(Look.BACK);
-            setBorder(BorderFactory.createEmptyBorder(EDGE, EDGE, EDGE, EDGE));
-            JPanel names = new JPanel(new BorderLayout());
-            names.setOpaque(false);
-            this.status = Look.label(status, Font.PLAIN, 13, Look.MUTED);
-            names.add(Look.label(pack, Font.BOLD, 20, Look.TEXT), BorderLayout.CENTER);
-            JPanel lines = new JPanel(new BorderLayout());
-            lines.setOpaque(false);
-            lines.add(this.status, BorderLayout.CENTER);
-            if (SelfUpdate.isBeta(version)) {
-                lines.add(Look.label("evoker beta " + version + ": it may have bugs", Font.PLAIN, 13, Look.ORANGE), BorderLayout.SOUTH);
-            }
-            names.add(lines, BorderLayout.SOUTH);
-            JPanel header = new JPanel(new BorderLayout(GAP + Look.px(2), 0));
-            header.setOpaque(false);
-            header.add(new Look.Badge(pack, icon()), BorderLayout.WEST);
-            header.add(names, BorderLayout.CENTER);
+            super(new BorderLayout(0, body == null ? GAP / 2 : GAP)); // without a body, there are two gaps between
+            setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP, GAP));
+            this.status = label(status);
+            JLabel name = label(pack);
+            name.setFont(Look.font(true));
+            JPanel header = SelfUpdate.isBeta(version)
+                    ? column(NEAR, name, this.status, label("evoker beta " + version + ": it may have bugs"))
+                    : column(NEAR, name, this.status);
             header.setPreferredSize(new Dimension(CONTENT_WIDTH, header.getPreferredSize().height)); // a long name is cut off
             add(header, BorderLayout.NORTH);
             if (body != null) add(body, BorderLayout.CENTER);
             if (labels.length == 0) return;
             JPanel row = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-            row.setOpaque(false);
             for (String label : labels) {
                 int index = buttons.size();
-                Look.Button button = new Look.Button(label, index == 0);
+                JButton button = new JButton(label);
+                button.setFont(Look.font(false));
                 button.addActionListener(e -> press(index));
                 buttons.add(button);
-                if (index > 0) row.add(Box.createHorizontalStrut(Look.px(8)));
+                if (index > 0) row.add(Box.createHorizontalStrut(Look.px(6)));
                 row.add(button);
             }
             int over = row.getPreferredSize().width - CONTENT_WIDTH; // fonts differ in width
-            if (over > 0) {
-                for (Look.Button button : buttons) button.padding = Math.max(Look.px(8), button.padding - over / buttons.size() - 1);
-                row.invalidate();
+            for (JButton button : buttons) {
+                Dimension size = button.getPreferredSize();
+                if (over > 0) button.setPreferredSize(new Dimension(size.width - over / buttons.size() - 1, size.height));
             }
             add(row, BorderLayout.SOUTH);
         }
@@ -173,7 +163,7 @@ final class Dialogs {
 
         /** Counts down on the first button (a second takes tick milliseconds), then presses it. */
         void countdown(int tick) {
-            Look.Button first = buttons.get(0);
+            JButton first = buttons.get(0);
             String label = first.getText();
             int[] left = {SECONDS};
             first.setText(label + " (" + SECONDS + "s)");
@@ -193,15 +183,12 @@ final class Dialogs {
     /** How long the window that says everything is up to date waits before it launches. */
     private static final int SECONDS = 3;
 
-    /** The icon Prism shows for the instance it runs us for, or null. */
-    private static BufferedImage icon() {
-        String dir = System.getenv("INST_DIR");
-        Path file = dir == null ? null : PrismInstance.icon(Paths.get(dir));
-        try {
-            return file == null ? null : ImageIO.read(file.toFile());
-        } catch (IOException e) {
-            return null;
-        }
+    /** Plain text, as a pack's name isn't markup, unless it is <html>. */
+    private static JLabel label(String text) {
+        JLabel label = new JLabel(text);
+        label.setFont(Look.font(false));
+        label.putClientProperty("html.disable", !text.startsWith("<html>"));
+        return label;
     }
 
     /** Opens window until a button is pressed or it is closed; returns the button's index, or -1. */
@@ -227,7 +214,7 @@ final class Dialogs {
     /** A checkbox per entry; returns the chosen keys, or null if the window is closed or cancelled. */
     static Set<String> choose(String pack, List<Choice> choices) {
         return onEdt(() -> {
-            List<JCheckBox> boxes = choices.stream().map(c -> Look.checkBox(c.title(), c.selected())).collect(Collectors.toList());
+            List<JCheckBox> boxes = choices.stream().map(c -> checkBox(c.title(), c.selected())).collect(Collectors.toList());
             if (show(pack, chooseWindow(pack, choices, boxes)) != 0) return null;
             Set<String> chosen = new TreeSet<>();
             for (int i = 0; i < choices.size(); i++) {
@@ -237,9 +224,20 @@ final class Dialogs {
         });
     }
 
+    private static final int CHECK_GAP = Look.px(8);
+
+    static JCheckBox checkBox(String title, boolean selected) {
+        JCheckBox box = new JCheckBox(title, selected);
+        box.putClientProperty("html.disable", true);
+        box.setFont(Look.font(false));
+        Look.resize(box);
+        box.setIconTextGap(CHECK_GAP);
+        return box;
+    }
+
     static Window chooseWindow(String pack, List<Choice> choices, List<JCheckBox> boxes) {
         List<JComponent> rows = new ArrayList<>();
-        int indent = Look.CHECK + Look.CHECK_GAP;
+        int indent = Look.CHECK + CHECK_GAP;
         for (int i = 0; i < choices.size(); i++) {
             JCheckBox box = boxes.get(i);
             String description = choices.get(i).description();
@@ -247,7 +245,7 @@ final class Dialogs {
                 rows.add(box);
                 continue;
             }
-            JLabel under = text(Markdown.escape(description), CONTENT_WIDTH - 2 * GAP - Look.px(20) - indent, Look.MUTED);
+            JLabel under = text(Markdown.escape(description), CONTENT_WIDTH - 2 * ROOM - Look.px(20) - indent);
             under.setBorder(BorderFactory.createEmptyBorder(0, indent, 0, 0));
             under.addMouseListener(new MouseAdapter() {
                 @Override
@@ -256,22 +254,19 @@ final class Dialogs {
                 }
             });
             JPanel row = new JPanel(new BorderLayout(0, Look.px(2)));
-            row.setOpaque(false);
             row.add(box, BorderLayout.NORTH);
             row.add(under, BorderLayout.CENTER);
             rows.add(row);
         }
-        JPanel list = column(rows.toArray(new JComponent[0]));
-        list.setOpaque(true);
-        list.setBackground(Look.CARD);
-        list.setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP, GAP));
+        JPanel list = column(Look.px(10), rows.toArray(new JComponent[0]));
+        list.setBorder(BorderFactory.createEmptyBorder(ROOM, ROOM, ROOM, ROOM));
         return new Window(pack, "Choose the optional content you want", scroll(list), "Done", "Cancel");
     }
 
     /** html, wrapped to width. */
-    private static JLabel text(String html, int width, Color color) {
+    private static JLabel text(String html, int width) {
         // pt, as Swing makes px 1.3 times as wide
-        return Look.label("<html><div style='width:" + width + "pt'>" + html + "</div></html>", Font.PLAIN, 13, color);
+        return label("<html><div style='width:" + width + "pt'>" + html + "</div></html>");
     }
 
     static void message(String pack, String text) {
@@ -279,7 +274,7 @@ final class Dialogs {
     }
 
     static Window messageWindow(String pack, String text) {
-        return new Window(pack, "A message from evoker", text(Markdown.escape(text), CONTENT_WIDTH, Look.TEXT), "OK");
+        return new Window(pack, "A message from evoker", text(Markdown.escape(text), CONTENT_WIDTH), "OK");
     }
 
     /** The instance's evoker is about to update itself; false to quit (or if closed). */
@@ -288,9 +283,9 @@ final class Dialogs {
     }
 
     static Window updateEvokerWindow(String pack, String from, String to) {
-        return new Window(pack, "evoker needs an update", text(change("evoker: " + from + " -> " + to)
-                + "<br><br>evoker keeps this pack up to date. Once it has updated itself, launch the instance again.",
-                CONTENT_WIDTH, Look.TEXT), "Update", "Quit");
+        return new Window(pack, "evoker needs an update", column(GAP, text(change("evoker: " + from + " -> " + to), CONTENT_WIDTH),
+                text("evoker keeps this pack up to date. Once it has updated itself, launch the instance again.", CONTENT_WIDTH)),
+                "Update", "Quit");
     }
 
     /** What evoker is and does, before it installs a pack for the first time; false to quit (or if closed). */
@@ -300,10 +295,11 @@ final class Dialogs {
 
     /** readme: the pack's own words (Markdown), or null. */
     static Window welcomeWindow(String pack, String readme) {
-        JLabel evoker = text("evoker will now download the pack's mods, resource packs, shaders and configs."
-                + "<br><br>Before later launches it checks for a new version of the pack, and asks you before updating."
-                + " Your worlds, and files you add yourself, are left alone.", CONTENT_WIDTH, Look.TEXT);
-        return new Window(pack, "Kept up to date by evoker", readme == null ? evoker : column(evoker, markdown(readme)),
+        JLabel now = text("evoker will now download the pack's mods, resource packs, shaders and configs.", CONTENT_WIDTH);
+        JLabel later = text("Before later launches it checks for a new version of the pack, and asks you before updating."
+                + " Your worlds, and files you add yourself, are left alone.", CONTENT_WIDTH);
+        return new Window(pack, "Kept up to date by evoker", readme == null ? column(GAP, now, later)
+                : column(GAP, now, later, markdown(readme)),
                 "Install", "Quit");
     }
 
@@ -323,14 +319,14 @@ final class Dialogs {
         return new Window(pack, "evoker mods are up to date", null, buttons);
     }
 
-    /** components under each other, with space between. */
-    private static JPanel column(JComponent... components) {
+    /** components under each other, with gap between. */
+    private static JPanel column(int gap, JComponent... components) {
         JPanel panel = new JPanel();
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-        panel.setOpaque(false);
         for (JComponent c : components) {
-            if (panel.getComponentCount() > 0) panel.add(Box.createVerticalStrut(GAP));
+            if (panel.getComponentCount() > 0) panel.add(Box.createVerticalStrut(gap));
             c.setAlignmentX(JComponent.LEFT_ALIGNMENT);
+            c.setMaximumSize(new Dimension(Short.MAX_VALUE, c.getPreferredSize().height)); // a label's text can get longer
             panel.add(c);
         }
         return panel;
@@ -342,15 +338,16 @@ final class Dialogs {
         pane.setContentType("text/html");
         pane.setEditable(false);
         pane.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true);
-        pane.setFont(Look.font(Font.PLAIN, 13));
-        pane.setForeground(Look.TEXT);
-        pane.setBackground(Look.CARD);
-        pane.setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP - Look.px(10), GAP)); // the last paragraph has 10 under it
+        pane.setFont(Look.font(false));
+        pane.setForeground(UIManager.getColor("Label.foreground"));
+        pane.setBackground(UIManager.getColor("Panel.background"));
+        pane.setBorder(BorderFactory.createEmptyBorder(ROOM, ROOM, ROOM - Look.px(8), ROOM)); // the last paragraph has 8 under it
         StyleSheet style = ((HTMLDocument) pane.getDocument()).getStyleSheet();
         style.addRule("body { margin: 0 }");
-        style.addRule("a { color: #4DD9E8 }");
-        style.addRule("h2, h3, h4 { margin-top: 0; margin-bottom: " + Look.px(6) + " }");
-        style.addRule("p, ul, ol, pre { margin-top: 0; margin-bottom: " + Look.px(10) + " }");
+        style.addRule("a { color: " + Look.link() + " }");
+        style.addRule("h2, h3, h4 { margin-top: 0; margin-bottom: " + NEAR + "; font-size: " + pane.getFont().getSize() + "pt }");
+        style.addRule("h2 { font-size: " + Look.font(true).getSize() + "pt }");
+        style.addRule("p, ul, ol, pre { margin-top: 0; margin-bottom: " + Look.px(8) + " }");
         style.addRule("ul, ol { margin-left: " + Look.px(20) + " }");
         ((DefaultCaret) pane.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE); // stays at the top
         pane.setText(Markdown.html(text));
@@ -360,13 +357,16 @@ final class Dialogs {
         return scroll(pane);
     }
 
-    /** A card with content in it, as high as it needs up to a limit, then it scrolls. */
+    /** The space around what is in a box. */
+    private static final int ROOM = Look.px(10);
+
+    /** A box with content in it, as high as it needs up to a limit, then it scrolls. */
     private static JComponent scroll(JComponent content) {
         JScrollPane scroll = new JScrollPane(content, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
                 JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-        scroll.setBorder(Look.card(0));
-        scroll.getViewport().setBackground(Look.CARD);
-        Look.style(scroll.getVerticalScrollBar());
+        scroll.setBorder(BorderFactory.createLineBorder(Look.line()));
+        scroll.setViewportBorder(null);
+        scroll.getVerticalScrollBar().setUnitIncrement(Look.px(16));
         Insets frame = scroll.getInsets();
         content.setSize(CONTENT_WIDTH - frame.left - frame.right, Short.MAX_VALUE); // wraps the text, which tells its height
         Dimension size = new Dimension(CONTENT_WIDTH, Math.min(content.getPreferredSize().height + frame.top + frame.bottom, SCROLL_HEIGHT));
@@ -402,25 +402,17 @@ final class Dialogs {
     static Window updateWindow(String pack, String message, List<String> changes, String note, String... buttons) {
         String list = changes.stream().limit(SHOWN).map(Dialogs::change).collect(Collectors.joining("<br>"));
         if (changes.size() > SHOWN) list += "<br>and " + (changes.size() - SHOWN) + " more";
-        JPanel card = new JPanel(new BorderLayout());
-        card.setBackground(Look.CARD);
-        card.setBorder(Look.card(GAP));
-        card.add(text(list, CONTENT_WIDTH - 2 * GAP - 2 * Look.px(2), Look.TEXT));
-        JLabel under = text(note, CONTENT_WIDTH, Look.MUTED);
-        return new Window(pack, "An update is available", message == null ? column(card, under)
-                : column(markdown(message), Look.label("What changes", Font.BOLD, 14, Look.TEXT), card, under), buttons);
+        JLabel changed = text(list, CONTENT_WIDTH), under = text(note, CONTENT_WIDTH);
+        return new Window(pack, "An update is available", message == null ? column(GAP, changed, under)
+                : column(GAP, markdown(message), changed, under), buttons);
     }
 
     private static final Pattern CHANGE = Pattern.compile("(?:[a-z]+:(?! ))?([^:]+): (.*)");
 
-    /** A line like "modrinth:sodium: 0.6.12 -> 0.6.13" as html: the name bold, what happened to it in color. */
+    /** A line like "modrinth:sodium: 0.6.12 -> 0.6.13" as html, without the source. */
     static String change(String line) {
         Matcher m = CHANGE.matcher(line);
-        if (!m.matches()) return Markdown.escape(line);
-        String what = m.group(2);
-        String color = what.startsWith("added") ? "#9BF05B" : what.equals("removed") ? "#FF7A5C" : "#4DD9E8";
-        return "<b>" + Markdown.escape(m.group(1)) + "</b> &nbsp;<font color='" + color + "'>"
-                + Markdown.escape(what).replace("-&gt;", "&rarr;") + "</font>";
+        return Markdown.escape(m.matches() ? m.group(1) + ": " + m.group(2) : line).replace("-&gt;", "&rarr;");
     }
 
     /**
@@ -429,8 +421,8 @@ final class Dialogs {
      */
     static final class ProgressWindow implements Progress {
         private final String pack;
-        private final JLabel fileLabel = Look.label(" ", Font.PLAIN, 13, Look.TEXT);
-        private final Look.Bar fileBar = new Look.Bar(Look.CYAN), packBar = new Look.Bar(Look.GREEN);
+        private final JLabel fileLabel = label(" ");
+        private final JProgressBar fileBar = new JProgressBar(0, 1000), packBar = new JProgressBar(0, 1000);
         private Window window;
         private JFrame frame;
         private boolean failed;
@@ -496,7 +488,7 @@ final class Dialogs {
 
         Window window() {
             fileLabel.setPreferredSize(new Dimension(CONTENT_WIDTH, fileLabel.getPreferredSize().height)); // whatever the text
-            return window = new Window(pack, "Installing", column(packBar, fileLabel, fileBar));
+            return window = new Window(pack, "Installing", column(GAP, packBar, column(NEAR, fileLabel, fileBar)));
         }
 
         /** The current file: read of length bytes, length -1 if unknown and 0 for a file that is in place. */
@@ -509,10 +501,11 @@ final class Dialogs {
                             + (length < 0 ? "" : " of " + megabytes(length)) + " MB)");
             SwingUtilities.invokeLater(() -> {
                 window.status.setText(of);
-                packBar.set(whole);
+                packBar.setValue((int) (1000 * whole));
                 if (text == null) return;
                 fileLabel.setText(text);
-                fileBar.set(length < 0 ? -1 : part);
+                fileBar.setIndeterminate(length < 0);
+                fileBar.setValue((int) (1000 * part));
             });
         }
 
