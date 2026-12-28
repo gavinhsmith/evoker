@@ -51,7 +51,7 @@ Tests live in `src/test/java/com/gavinhsmith/evoker/`. `FakeApi` serves fixtures
 
 ## Behavior rules worth knowing
 
-- The format is for what an older evoker would get wrong. Changing the shape of a pack's `evoker.json` / `evoker.lock`, or of `.evoker/*.json` / `config.json` in a way an older evoker would misread (not a new optional setting it can ignore), means adding a fixer to `DataFixer.FIXERS` (with a test that the old shape reads), the version to `DataFixer.SINCE`, and a row in `wiki/Formats.md`. Never break an old file silently.
+- There are two format numbers, each only for its own files. Changing the shape of a pack's `evoker.json` / `evoker.lock` means adding a fixer to `DataFixer.FIXERS` (the pack format, `format`; with a test that the old shape reads), the version to `DataFixer.SINCE`, and a row in `wiki/Formats.md`. Changing the shape of evoker's own files (`.evoker/*.json`, `config.json`) means a fixer in `DataFixer.CONFIG_FIXERS` (the config format, `configFormat`) and a row in its table there; never a pack format bump. Never break an old file silently.
 - `schema/evoker-<format>.json` is the JSON Schema of `evoker.json`, which evoker writes into the file as `$schema`. A new format needs a new one (copy the last, update its `$id`); keep the old ones, as published packs point at them. `SchemaTest` checks it against what evoker writes.
 
 - Pack commands never install anything; they resolve into `evoker.lock` (hashes come from upstream, or a one-off temp download).

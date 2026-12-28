@@ -41,7 +41,7 @@ Written by evoker: the [JSON Schema](https://json-schema.org) of this file. Edit
 
 ## `format`
 
-Written by evoker: the file format version. See [Formats](Formats). A pack written by hand can leave it out.
+Written by evoker: the pack format version, which `evoker.lock` has too. See [Formats](Formats). A pack written by hand can leave it out.
 
 ## `name` (required)
 

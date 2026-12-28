@@ -14,20 +14,30 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 
 /**
- * Brings evoker's files from older formats to the current one. Every file evoker writes for itself carries the same
- * "format" number; a file without one is in evoker 0.6.0's format (0). Each fixer takes one format to the next.
+ * Brings evoker's files from older formats to the current ones. There are two numbers, each going up only when its
+ * own files change shape:
+ * <ul>
+ * <li>the pack format, "format" in a pack's evoker.json and evoker.lock (also kept in .evoker/); a file without one is
+ * in evoker 0.6.0's format (0);
+ * <li>the config format, "configFormat" in evoker's own files: a server's or an instance's .evoker/ state and
+ * config.json, the user's config.json. Until 0.14.0 those carried the pack format; a file without a configFormat is 0.
+ * </ul>
+ * Each fixer takes one format to the next.
  * <p>
  * A file from a newer evoker is refused, pointing at the download. A pack in an older format is fixed in memory when
  * it is read, with a warning to run evoker migrate ({@link #upgrade} on the pack folder). evoker's own state (a
  * server's or an instance's .evoker/, the user's config) is upgraded without asking, when it is opened.
  */
 final class DataFixer {
-    /** The files that carry a format: a pack's (also kept in .evoker/), and the state in .evoker/ and config.json. */
+    /** The files that carry the pack format; every other file evoker writes for itself carries the config format. */
+    static final List<String> PACK_FILES = listOf(Manifest.FILE, Lock.FILE);
+
+    /** The files upgrade looks at: a pack's (also kept in .evoker/), and the state in .evoker/ and config.json. */
     static final List<String> FILES = listOf(Manifest.FILE, Lock.FILE, "source.json", "installed.json", "options.json",
             Pack.ZIP_STATE, PrismInstance.SELF_UPDATE, "config.json");
 
     /**
-     * FIXERS.get(n) takes a file (its name, its JSON) from format n to n + 1, in place. Add one, and bump nothing
+     * FIXERS.get(n) takes a pack file (its name, its JSON) from format n to n + 1, in place. Add one, and bump nothing
      * else: FORMAT is their count.
      */
     private static final List<BiConsumer<String, ObjectNode>> FIXERS = listOf(
@@ -50,7 +60,16 @@ final class DataFixer {
             // (Format 5 is skipped: see BETA_FIVE. The next fixer, 4 → 5, changes nothing, and the one after it is 5 → 6.)
     );
 
+    /** The pack format. */
     static final int FORMAT = FIXERS.size();
+
+    /** CONFIG_FIXERS.get(n) takes one of evoker's own files from config format n to n + 1, in place. */
+    private static final List<BiConsumer<String, ObjectNode>> CONFIG_FIXERS = listOf(
+            // 0 → 1 (0.14.0): its own number, so the pack format follows only the pack. The shared number it had goes.
+            (name, json) -> json.remove("format"));
+
+    /** The config format. */
+    static final int CONFIG_FORMAT = CONFIG_FIXERS.size();
 
     /** The JSON Schema of this format's evoker.json, which evoker.json names so that editors can help write it. */
     static final String SCHEMA = "https://raw.githubusercontent.com/gavinhsmith/evoker/release/schema/evoker-" + FORMAT + ".json";
@@ -59,9 +78,9 @@ final class DataFixer {
     static final List<String> SINCE = listOf("0.6.0", "0.7.0", "0.8.0", "0.10.0", "0.12.0");
 
     /**
-     * Betas 0.14.0-beta.3 to beta.8 wrote format 5 for what is format 4: they added an optional "channel" to evoker's
-     * own settings, which isn't what the format is for. Read as 4, while that is the current format; so the next
-     * format change makes it 6.
+     * Betas 0.14.0-beta.3 to beta.8 wrote pack format 5 for what is format 4: the number was shared then, and they
+     * added a "channel" to evoker's own settings. Read as 4, while that is the current format; so the next pack format
+     * change makes it 6.
      */
     static final int BETA_FIVE = 5;
 
@@ -86,14 +105,17 @@ final class DataFixer {
     private static ObjectNode fix(String name, JsonNode json, String where) {
         if (!(json instanceof ObjectNode)) throw new EvokerException("invalid " + where + ": not a JSON object");
         ObjectNode object = (ObjectNode) json;
-        int format = object.path("format").asInt(0);
-        if (format == BETA_FIVE && FORMAT == 4) format = 4;
-        if (format > FORMAT) {
-            throw new NewerFormat(where + " was written by a newer evoker (format " + format + "; evoker " + Main.VERSION
-                    + " reads up to " + FORMAT + "). Download the newest evoker: " + SelfUpdate.DOWNLOAD);
+        boolean pack = PACK_FILES.contains(name);
+        String key = pack ? "format" : "configFormat";
+        int current = pack ? FORMAT : CONFIG_FORMAT;
+        int format = object.path(key).asInt(0);
+        if (pack && format == BETA_FIVE && FORMAT == 4) format = 4;
+        if (format > current) {
+            throw new NewerFormat(where + " was written by a newer evoker (" + (pack ? "format " : "config format ") + format
+                    + "; evoker " + Main.VERSION + " reads up to " + current + "). Download the newest evoker: " + SelfUpdate.DOWNLOAD);
         }
         ObjectNode fixed = object.deepCopy();
-        for (int n = format; n < FORMAT; n++) FIXERS.get(n).accept(name, fixed);
+        for (int n = format; n < current; n++) (pack ? FIXERS : CONFIG_FIXERS).get(n).accept(name, fixed);
         return stamp(name, fixed);
     }
 
@@ -124,9 +146,15 @@ final class DataFixer {
         Json.write(file, stamp(file.getFileName().toString(), Json.MAPPER.valueToTree(value)));
     }
 
-    /** value (evoker's own state, not a pack's evoker.json) as JSON, stamped with the current format. */
+    /** value (evoker's own state, not a pack's evoker.json) as JSON, stamped with the current config format. */
     static ObjectNode stamped(Object value) {
         return stamp("", Json.MAPPER.valueToTree(value));
+    }
+
+    /** Whether json (a file called name) isn't in its current format, so upgrade rewrites it. */
+    private static boolean outdated(String name, JsonNode json) {
+        if (PACK_FILES.contains(name)) return json.path("format").asInt(0) != FORMAT;
+        return json.path("configFormat").asInt(0) != CONFIG_FORMAT || json.has("format");
     }
 
     /** Rewrites, in the current format, every evoker file in folder that is in an older one; returns their names. */
@@ -141,7 +169,7 @@ final class DataFixer {
             } catch (IOException e) {
                 throw new EvokerException("invalid " + file + ": " + Json.message(e), e);
             }
-            if (json.path("format").asInt(0) != FORMAT) {
+            if (outdated(name, json)) {
                 Json.write(file, fix(name, json, file.toString()));
                 upgraded.add(name);
             }
@@ -149,13 +177,19 @@ final class DataFixer {
         return upgraded;
     }
 
-    /** json (a file called name) with the current format first, after evoker.json's schema. */
+    /**
+     * json (a file called name) with its current format first, after evoker.json's schema: the pack format for a
+     * pack's files, the config format for the rest.
+     */
     private static ObjectNode stamp(String name, ObjectNode json) {
         ObjectNode stamped = Json.MAPPER.createObjectNode();
+        boolean pack = PACK_FILES.contains(name);
         if (name.equals(Manifest.FILE)) stamped.put("$schema", SCHEMA);
-        stamped.put("format", FORMAT);
+        if (pack) stamped.put("format", FORMAT);
+        else stamped.put("configFormat", CONFIG_FORMAT);
         json.properties().forEach(e -> {
-            if (!e.getKey().equals("format") && !e.getKey().equals("$schema")) stamped.set(e.getKey(), e.getValue());
+            String key = e.getKey();
+            if (!key.equals("format") && !key.equals("configFormat") && !key.equals("$schema")) stamped.set(key, e.getValue());
         });
         return stamped;
     }
