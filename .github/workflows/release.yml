@@ -21,10 +21,12 @@ jobs:
           java-version: 8
           cache: maven
       - run: ./mvnw -B verify -Drevision="${GITHUB_REF_NAME#v}"
-      - name: Publish
-        # Notes from the release before, not the newest beta tag.
+      - name: Draft
+        # A draft, which nobody sees and evoker doesn't install, until the maintainer signs it with the release key and
+        # publishes it: .github/signing/release.sh (wiki/Signing.md). Notes from the release before, not the newest beta tag.
         run: |
           previous="$(git tag --list 'v*' --sort=-v:refname | grep -v -- '-beta\.' | grep -vxF "$GITHUB_REF_NAME" | head -n 1 || true)"
-          gh release create "$GITHUB_REF_NAME" target/evoker.jar --generate-notes ${previous:+--notes-start-tag "$previous"}
+          gh release create "$GITHUB_REF_NAME" target/evoker.jar --draft --generate-notes ${previous:+--notes-start-tag "$previous"}
+          echo "::notice::$GITHUB_REF_NAME is a draft: sign and publish it with .github/signing/release.sh $GITHUB_REF_NAME <release key>"
         env:
           GH_TOKEN: ${{ github.token }}

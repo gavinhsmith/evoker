@@ -123,6 +123,14 @@ final class SelfUpdate {
         if (asset == null) {
             throw new EvokerException("there is no " + name + " to download for evoker " + latest + "; see " + RELEASES);
         }
+        JsonNode signature = null;
+        for (JsonNode a : found.release.path("assets")) if (a.path("name").asText("").equals(name + ".sig")) signature = a;
+        boolean beforeSigning = compare(latest, FIRST_SIGNED) < 0;
+        if (signature == null && !(beforeSigning && wanted != null)) {
+            throw new EvokerException("evoker " + latest + " isn't signed, so it may not be what was published; not installing it"
+                    + (beforeSigning ? " (it is from before evoker was signed: to install it anyway, evoker self-update --version "
+                    + latest + ")" : ""));
+        }
         Http.Fetched f;
         try (Progress progress = start.apply(latest)) {
             if (progress == null) return false;
@@ -136,10 +144,17 @@ final class SelfUpdate {
         boolean done;
         try {
             String digest = asset.path("digest").asText(null);
-            if (digest == null) {
-                Main.warn("GitHub published no sha256 for evoker.jar " + latest + "; installing it unchecked");
-            } else if (!digest.equalsIgnoreCase(f.hash())) {
+            if (digest != null && !digest.equalsIgnoreCase(f.hash())) {
                 throw new EvokerException("the downloaded evoker.jar doesn't match the sha256 GitHub published for it; not installing it");
+            }
+            if (signature == null) {
+                Main.warn("evoker " + latest + " is from before evoker was signed; installing it without checking who made it");
+            } else {
+                byte[] signed = http.bytesOrNull(signature.path("browser_download_url").asText(""));
+                if (signed == null || !verify(latest, f.sha256(), signed)) {
+                    throw new EvokerException("the downloaded evoker.jar isn't signed by evoker's " + (isBeta(latest) ? "beta" : "release")
+                            + " key; not installing it");
+                }
             }
             int java = java(f.file());
             if (java > Double.parseDouble(System.getProperty("java.class.version"))) {
@@ -219,6 +234,72 @@ final class SelfUpdate {
         String latest = release.path("tag_name").asText("").replaceFirst("^v", "");
         if (!published(latest) || isBeta(latest)) throw new EvokerException("unexpected newest release " + latest + "; see " + DOWNLOAD);
         return new Found(release, latest, "evoker.jar");
+    }
+
+    /**
+     * The public keys evoker.jar may be signed with (ECDSA P-256), in PEM files bundled with evoker. A release is signed
+     * by hand by the maintainer, with a key that never leaves them (release-keys.pem; .github/signing/release.sh); a
+     * beta by .github/workflows/beta.yml, with a key GitHub keeps (beta-keys.pem). A beta key never signs a release:
+     * the version is part of what is signed. A new key is appended to its file, in a version signed with an old one,
+     * before it signs anything.
+     */
+    static final String RELEASE_KEYS = "release-keys.pem", BETA_KEYS = "beta-keys.pem";
+
+    /** The first evoker whose jar is signed. Older ones are installed only when asked for by --version. */
+    static final String FIRST_SIGNED = "0.14.0-beta.5";
+
+    private static final Pattern PEM = Pattern.compile("-----BEGIN PUBLIC KEY-----([A-Za-z0-9+/=\\s]+)-----END PUBLIC KEY-----");
+
+    /** What signatures are checked against. Tests put their own keys here. */
+    static java.util.List<java.security.PublicKey> releaseKeys = keys(RELEASE_KEYS), betaKeys = keys(BETA_KEYS);
+
+    /** The keys in the bundled PEM file resource: none if it is missing, so that nothing signed is installed. */
+    static java.util.List<java.security.PublicKey> keys(String resource) {
+        java.util.List<java.security.PublicKey> keys = new java.util.ArrayList<>();
+        try (java.io.InputStream in = SelfUpdate.class.getResourceAsStream(resource)) {
+            if (in == null) return keys;
+            java.io.ByteArrayOutputStream pem = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            for (int n; (n = in.read(buffer)) > 0; ) pem.write(buffer, 0, n);
+            java.security.KeyFactory ec = java.security.KeyFactory.getInstance("EC");
+            Matcher block = PEM.matcher(new String(pem.toByteArray(), StandardCharsets.US_ASCII));
+            while (block.find()) {
+                byte[] der = Base64.getMimeDecoder().decode(block.group(1).replaceAll("\\s", ""));
+                keys.add(ec.generatePublic(new java.security.spec.X509EncodedKeySpec(der)));
+            }
+        } catch (IOException | java.security.GeneralSecurityException e) {
+            throw new IllegalStateException("evoker's " + resource + " is broken", e);
+        }
+        return keys;
+    }
+
+    /**
+     * What is signed: the version and the jar's sha256, so that a jar can't pass for another version (an older one
+     * served as the newest). The workflows write the same with printf.
+     */
+    static String statement(String version, String sha256) {
+        return "evoker " + version + "\nsha256:" + sha256.toLowerCase(java.util.Locale.ROOT) + "\n";
+    }
+
+    /**
+     * Whether signature (DER, as openssl dgst -sign writes it) is over statement(version, sha256), by a release key,
+     * or for a beta, by a beta key too.
+     */
+    static boolean verify(String version, String sha256, byte[] signature) {
+        byte[] statement = statement(version, sha256).getBytes(StandardCharsets.UTF_8);
+        java.util.List<java.security.PublicKey> keys = new java.util.ArrayList<>(releaseKeys);
+        if (isBeta(version)) keys.addAll(betaKeys);
+        for (java.security.PublicKey key : keys) {
+            try {
+                java.security.Signature check = java.security.Signature.getInstance("SHA256withECDSA");
+                check.initVerify(key);
+                check.update(statement);
+                if (check.verify(signature)) return true;
+            } catch (java.security.GeneralSecurityException e) {
+                // a broken signature: not this key's
+            }
+        }
+        return false;
     }
 
     /** The class file version of the evoker in jar (Java 8's is 52), or 0 if that can't be told. */

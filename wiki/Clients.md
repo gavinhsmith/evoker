@@ -71,7 +71,7 @@ The zip holds the instance without its content:
 
 **The instance's evoker updates itself first.** At most once a day, before it looks at the pack, it checks for a newer evoker release. If there is one, a window says *evoker needs an update*, with both versions:
 
-- **Update** installs it (checked against the sha256 GitHub publishes), as [`self-update`](Commands#everywhere) does, then stops the launch and asks the player to press Launch again, which runs the new evoker.
+- **Update** installs it (only if it is [signed](Signing), and checked against the sha256 GitHub publishes), as [`self-update`](Commands#everywhere) does, then stops the launch and asks the player to press Launch again, which runs the new evoker.
 - **Quit**, or closing the window, stops the launch. The next one asks again.
 
 Outside Prism, or with no display, it updates without asking. A failed check or download is only a warning, and the launch goes on. When the pack moves to a [newer evoker's format](Formats#a-newer-pack), evoker looks for its update right away. An instance exported from a development build can't update its evoker.

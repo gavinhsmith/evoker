@@ -42,17 +42,20 @@ class SelfUpdateTest {
         jar = dir.resolve("evoker.jar");
         Compat.writeString(jar, "old evoker");
         api.bytes("/dl/evoker.jar", newJar);
+        Signing.trust();
     }
 
     @AfterEach
     void close() {
+        Signing.untrust();
         if (userBefore == null) System.clearProperty("evoker.configDir");
         else System.setProperty("evoker.configDir", userBefore);
         api.close();
     }
 
     private void release(String tag, String digest) {
-        api.json("/github" + SelfUpdate.RELEASE, "github-release.json", "tag", tag, "digest", digest);
+        api.json("/github" + SelfUpdate.RELEASE, "github-release.json", "tag", tag, "digest", digest,
+                "signature", Signing.asset(api, "/dl/evoker.jar", tag.substring(1), newJar));
     }
 
     private void run(String version, boolean dryRun) {
@@ -121,7 +124,7 @@ class SelfUpdateTest {
 
     private void beta(String version) {
         api.json("/github" + SelfUpdate.BETA, "github-release.json", "tag", "evoker " + version,
-                "digest", "sha256:" + FakeServer.hash("SHA-256", newJar));
+                "digest", "sha256:" + FakeServer.hash("SHA-256", newJar), "signature", Signing.asset(api, "/dl/evoker.jar", version, newJar));
     }
 
     private String updated(String version, Boolean beta) throws IOException {
@@ -140,7 +143,7 @@ class SelfUpdateTest {
     @Test
     void versionPicksARelease() throws IOException {
         api.json("/github" + SelfUpdate.TAG + "0.10.0", "github-release.json", "tag", "v0.10.0",
-                "digest", "sha256:" + FakeServer.hash("SHA-256", newJar));
+                "digest", "sha256:" + FakeServer.hash("SHA-256", newJar), "signature", Signing.asset(api, "/dl/evoker.jar", "0.10.0", newJar));
 
         assertTrue(wanted("0.12.0", null, "0.10.0").contains("updated evoker 0.12.0 -> 0.10.0"));
         assertEquals("new evoker", Compat.readString(jar));
@@ -176,7 +179,8 @@ class SelfUpdateTest {
         api.bytes("/dl/" + tag + ".jar", content.getBytes());
         return "{\"tag_name\": \"" + tag + "\", \"name\": \"" + tag + "\", \"prerelease\": " + prerelease + ", \"draft\": " + draft
                 + ", \"assets\": [{\"name\": \"evoker.jar\", \"digest\": \"sha256:" + FakeServer.hash("SHA-256", content.getBytes())
-                + "\", \"browser_download_url\": \"" + api.base + "/dl/" + tag + ".jar\"}]}";
+                + "\", \"browser_download_url\": \"" + api.base + "/dl/" + tag + ".jar\"}"
+                + (tag.startsWith("v") ? Signing.asset(api, "/dl/" + tag + ".jar", tag.substring(1), content.getBytes()) : "") + "]}";
     }
 
     @Test
@@ -220,7 +224,7 @@ class SelfUpdateTest {
         }
         api.bytes("/dl/evoker.jar", zip.toByteArray());
         api.json("/github" + SelfUpdate.TAG + "0.8.0", "github-release.json", "tag", "v0.8.0",
-                "digest", "sha256:" + FakeServer.hash("SHA-256", zip.toByteArray()));
+                "digest", "sha256:" + FakeServer.hash("SHA-256", zip.toByteArray()), "signature", "");
 
         assertTrue(refused(null, "0.8.0").contains("needs Java 156"));
         assertEquals("old evoker", Compat.readString(jar));
@@ -291,6 +295,75 @@ class SelfUpdateTest {
 
         assertTrue(err.contains("0.11.1 is older than this one"), err);
         assertEquals("new evoker", Compat.readString(jar));
+    }
+
+    /** The newest release, 0.20.0, its evoker.jar signed (or not) as signature says: the asset JSON after a comma. */
+    private void releaseSignedAs(String signature) {
+        api.json("/github" + SelfUpdate.RELEASE, "github-release.json", "tag", "v0.20.0",
+                "digest", "sha256:" + FakeServer.hash("SHA-256", newJar), "signature", signature);
+    }
+
+    private String sigAsset(byte[] signature) {
+        api.bytes("/dl/evoker.jar.sig", signature);
+        return ", {\"name\": \"evoker.jar.sig\", \"browser_download_url\": \"" + api.base + "/dl/evoker.jar.sig\"}";
+    }
+
+    private String refusedUpdate() throws IOException {
+        String message = assertThrows(EvokerException.class, () -> run("0.19.0", false)).getMessage();
+        assertEquals("old evoker", Compat.readString(jar), "not installed");
+        return message;
+    }
+
+    @Test
+    void onlyAJarSignedForItsVersionByEvokersKeyIsInstalled() throws IOException {
+        releaseSignedAs("");
+        assertTrue(refusedUpdate().contains("evoker 0.20.0 isn't signed"));
+
+        releaseSignedAs(sigAsset(Signing.sign(Signing.RELEASE, "0.20.0", "another jar".getBytes())));
+        assertTrue(refusedUpdate().contains("isn't signed by evoker's release key"), "signed, but for another jar");
+
+        releaseSignedAs(sigAsset(Signing.sign(Signing.RELEASE, "0.10.0", newJar)));
+        assertTrue(refusedUpdate().contains("isn't signed by evoker's release key"), "an older release served as the newest");
+
+        releaseSignedAs(sigAsset(Signing.sign(Signing.BETA, "0.20.0", newJar)));
+        assertTrue(refusedUpdate().contains("isn't signed by evoker's release key"), "CI's key can't sign a release");
+
+        releaseSignedAs(sigAsset("not a signature".getBytes()));
+        assertTrue(refusedUpdate().contains("isn't signed by evoker's release key"));
+
+        releaseSignedAs(sigAsset(Signing.sign(Signing.RELEASE, "0.20.0", newJar)));
+        assertTrue(Output.out(() -> run("0.19.0", false)).contains("-> 0.20.0"));
+        assertEquals("new evoker", Compat.readString(jar));
+    }
+
+    @Test
+    void aBetaIsSignedByEitherKey() {
+        byte[] sha = newJar;
+        String hash = FakeServer.hash("SHA-256", sha);
+        assertTrue(SelfUpdate.verify("0.20.0-beta.1", hash, Signing.sign(Signing.BETA, "0.20.0-beta.1", sha)));
+        assertTrue(SelfUpdate.verify("0.20.0-beta.1", hash, Signing.sign(Signing.RELEASE, "0.20.0-beta.1", sha)));
+        assertFalse(SelfUpdate.verify("0.20.0", hash, Signing.sign(Signing.BETA, "0.20.0", sha)));
+        assertFalse(SelfUpdate.verify("0.20.0-beta.2", hash, Signing.sign(Signing.BETA, "0.20.0-beta.1", sha)));
+    }
+
+    @Test
+    void anEvokerFromBeforeSigningIsInstalledOnlyWhenAskedFor() {
+        api.json("/github" + SelfUpdate.TAG + "0.10.0", "github-release.json", "tag", "v0.10.0",
+                "digest", "sha256:" + FakeServer.hash("SHA-256", newJar), "signature", "");
+        String err = Output.err(() -> assertTrue(wanted("0.12.0", null, "0.10.0").contains("-> 0.10.0")));
+        assertTrue(err.contains("from before evoker was signed"), err);
+
+        api.json("/github" + SelfUpdate.RELEASE, "github-release.json", "tag", "v0.13.0",
+                "digest", "sha256:" + FakeServer.hash("SHA-256", newJar), "signature", "");
+        String message = assertThrows(EvokerException.class, () -> run("0.12.0", false)).getMessage();
+        assertTrue(message.contains("to install it anyway, evoker self-update --version 0.13.0"), message);
+    }
+
+    @Test
+    void evokerIsBundledWithItsKeys() {
+        assertFalse(SelfUpdate.keys(SelfUpdate.RELEASE_KEYS).isEmpty(), "src/main/resources/com/gavinhsmith/evoker/release-keys.pem");
+        assertFalse(SelfUpdate.keys(SelfUpdate.BETA_KEYS).isEmpty(), "src/main/resources/com/gavinhsmith/evoker/beta-keys.pem");
+        assertTrue(SelfUpdate.keys("no-such-keys.pem").isEmpty());
     }
 
     @Test

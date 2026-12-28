@@ -148,6 +148,7 @@ On Windows use `mvnw.cmd`. `JAVA_HOME` must point at the JDK folder (not its `bi
 
 - Work happens on `beta`: branch from it and open a PR into it; CI must pass on Linux and Windows. Every push to `beta` replaces the [beta build](https://github.com/gavinhsmith/evoker/releases/tag/beta-build).
 - `release` is the newest release, and only takes PRs: from `beta`, or for an urgent fix from a branch off `release`, which is then merged back into `beta`.
+- Releases are signed: CI signs betas, and the maintainer signs each release by hand ([Signing](https://github.com/gavinhsmith/evoker/wiki/Signing)).
 - Commit messages: `[tag] summary`, e.g. `[modrinth] resolve required dependencies`.
 - New logic needs a unit test; a new API client needs fixtures and an integration test.
 - Docs live in [`wiki/`](wiki/) and are synced to the GitHub Wiki on every push to `release`. Update them with behavior changes.
