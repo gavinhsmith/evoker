@@ -123,7 +123,8 @@ final class Dialogs {
     static String version = Main.VERSION;
 
     /**
-     * What is in a window: the pack's icon (if it has one) beside its name with a status under it, a body (or null), buttons, the first
+     * What is in a window: the pack's icon (if it has one, as high as a name, a status and a line of description)
+     * beside its name with a status under it, a body (or null), buttons, the first
      * being the default one, and which evoker this is.
      */
     static final class Window extends JPanel {
@@ -146,17 +147,13 @@ final class Dialogs {
             JLabel name = label(pack);
             name.setFont(Look.font(true));
             BufferedImage icon = icon();
-            JPanel names;
-            int iconSize = 0;
-            // The icon is as high as the text beside it, which can take more lines the less room the icon leaves.
-            for (int high = 0; ; iconSize = high) {
-                names = column(NEAR, name, this.status);
-                if (description != null) {
-                    names = column(GAP, names, line(description, icon == null ? CONTENT_WIDTH : CONTENT_WIDTH - iconSize - GAP));
-                }
-                high = Math.min(ICON_HEIGHT, names.getPreferredSize().height);
-                if (icon == null || high <= iconSize) break;
+            JPanel names = column(NEAR, name, this.status);
+            int iconSize = names.getPreferredSize().height + GAP + label(" ").getPreferredSize().height;
+            if (description != null) {
+                names = column(GAP, names, line(description, icon == null ? CONTENT_WIDTH : CONTENT_WIDTH - iconSize - GAP));
             }
+            int room = icon == null ? 0 : Math.max(0, iconSize - names.getPreferredSize().height); // centers less text
+            names.setBorder(BorderFactory.createEmptyBorder(room / 2, 0, room - room / 2, 0));
             JPanel header = new JPanel(new BorderLayout(GAP, 0));
             header.add(names, BorderLayout.CENTER);
             if (icon != null) {
@@ -221,9 +218,6 @@ final class Dialogs {
 
     /** How long the window that says everything is up to date waits before it launches. */
     private static final int SECONDS = 3;
-
-    /** A pack's icon isn't higher than this, however long its description is. */
-    private static final int ICON_HEIGHT = Look.px(96);
 
     /** The icon Prism shows for the instance, or null if it has none of its own. */
     private static BufferedImage icon() {

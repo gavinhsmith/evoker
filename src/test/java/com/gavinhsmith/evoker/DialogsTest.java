@@ -107,8 +107,12 @@ class DialogsTest {
         });
     }
 
+    private static javax.swing.Icon icon(Dialogs.Window window) {
+        return ((javax.swing.JLabel) ((java.awt.Container) window.getComponent(0)).getComponent(1)).getIcon();
+    }
+
     @Test
-    void thePacksIconIsAsHighAsItsNameAndStatus(@TempDir Path prism) throws Exception {
+    void thePacksIconIsAsHighInEveryWindow(@TempDir Path prism) throws Exception {
         Path dir = Files.createDirectories(prism.resolve("instances/P"));
         Files.createDirectories(prism.resolve("icons"));
         Compat.writeString(dir.resolve("instance.cfg"), "name=P\niconKey=evoker-P\n");
@@ -120,18 +124,16 @@ class DialogsTest {
                 java.awt.Dimension without = Dialogs.messageWindow("P", "short").getPreferredSize();
                 Dialogs.instance = dir.toString();
                 Dialogs.Window window = Dialogs.messageWindow("P", "short");
-                assertEquals(without, window.getPreferredSize());
-                java.awt.Container header = (java.awt.Container) window.getComponent(0);
-                javax.swing.Icon icon = ((javax.swing.JLabel) header.getComponent(1)).getIcon();
-                assertEquals(header.getComponent(0).getPreferredSize().height, icon.getIconWidth());
+                assertEquals(without.width, window.getPreferredSize().width);
+                javax.swing.Icon icon = icon(window);
                 assertEquals(icon.getIconWidth() / 2, icon.getIconHeight(), "not stretched");
-                for (int words : new int[] {3, 20, 500}) {
+                for (int words : new int[] {1, 3, 500}) {
                     window = Dialogs.welcomeWindow(pack("P", "G", String.join(" ", Collections.nCopies(words, "Cozy"))), null);
                     assertEquals(without.width, window.getPreferredSize().width);
-                    header = (java.awt.Container) window.getComponent(0);
-                    icon = ((javax.swing.JLabel) header.getComponent(1)).getIcon();
-                    assertEquals(Math.min(Look.px(96), header.getComponent(0).getPreferredSize().height), icon.getIconWidth(),
-                            "as high as the name, author and description");
+                    assertEquals(icon.getIconWidth(), icon(window).getIconWidth(), "whatever the description");
+                    int text = ((java.awt.Container) window.getComponent(0)).getComponent(0).getPreferredSize().height;
+                    if (words == 500) assertTrue(text > icon.getIconWidth());
+                    else assertEquals(icon.getIconWidth(), text, 2, "the name, author and one line of description");
                 }
                 Files.write(prism.resolve("icons/evoker-P.png"), new byte[] {1, 2, 3});
                 assertEquals(without, Dialogs.messageWindow("P", "short").getPreferredSize(), "not an image");
