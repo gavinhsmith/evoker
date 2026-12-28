@@ -193,6 +193,7 @@ final class ServerFolder {
     /** server start: syncs (unless syncOnStart is off; never blocking), then runs the server; its exit code. */
     int start() {
         requireSource();
+        Main.log("evoker " + Main.VERSION); // for the server's log: a running server keeps the evoker it started with
         if (Config.server(dir).bool("syncOnStart")) {
             try {
                 sync(false, "text");
