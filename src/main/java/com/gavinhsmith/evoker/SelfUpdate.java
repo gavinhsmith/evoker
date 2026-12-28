@@ -66,7 +66,7 @@ final class SelfUpdate {
                 Main.warn("evoker " + latest + " is older than this one (" + version + "), and may refuse packs, servers"
                         + " and instances that this one wrote");
             }
-            if (!dryRun) return Terminal.download("evoker " + latest);
+            if (!dryRun) return Terminal.install();
             Main.log("evoker " + latest + " is available (this is " + version + "); nothing was changed (--dry-run)");
             return null;
         });
@@ -120,10 +120,10 @@ final class SelfUpdate {
             if (progress == null) return false;
             Main.step("downloading evoker " + latest);
             progress.total(1);
-            progress.next();
-            progress.file("evoker " + latest);
-            f = http.download(asset.path("browser_download_url").asText(""), jar.toAbsolutePath().getParent(), "SHA-256",
-                    null, progress);
+            try (Progress.Download download = progress.file("evoker " + latest)) {
+                f = http.download(asset.path("browser_download_url").asText(""), jar.toAbsolutePath().getParent(), "SHA-256",
+                        null, download);
+            }
         }
         boolean done;
         try {

@@ -88,16 +88,19 @@ class TerminalTest {
                 progress.total(12);
                 progress.next();
                 progress.next();
-                progress.file("modrinth:sodium 1.0");
-                progress.bytes(1_000_000, 4_000_000);
-                progress.bytes(4_000_000, 4_000_000);
+                try (Progress.Download sodium = progress.file("modrinth:sodium 1.0")) {
+                    sodium.bytes(1_000_000, 4_000_000);
+                    sodium.bytes(4_000_000, 4_000_000);
+                }
                 progress.next();
-                progress.file("modrinth:iris 1.0");
-                progress.bytes(500, -1);
+                Progress.Download iris = progress.file("modrinth:iris 1.0");
+                iris.bytes(500, -1);
+                progress.file("modrinth:lithium 1.0");
             }
         });
         assertTrue(out.contains("[ 2/12]  25% of 4.0 MB  modrinth:sodium 1.0"), out);
         assertTrue(out.contains("[ 3/12] 1 kB  modrinth:iris 1.0"), out);
+        assertTrue(out.contains("[ 3/12] 4.0 MB  modrinth:iris 1.0, modrinth:lithium 1.0"), out);
         assertTrue(out.trim().endsWith(ERASE + "downloaded 2 files (4.0 MB)"), out);
     }
 

@@ -60,15 +60,24 @@ final class Overrides {
                                      Pack.Source source, Http http, Progress progress) {
         Installer installer = new Installer(root, http, progress);
         TreeMap<String, String> installed = new TreeMap<>();
-        forSide(overrides, side).forEach((target, packPath) -> {
+        Map<String, String> targets = forSide(overrides, side);
+        String url = targets.isEmpty() ? null : url(source, http);
+        targets.forEach((target, packPath) -> {
             String hash = overrides.get(packPath), old = before.get(target);
             Path file = inside(root, target);
-            progress.next();
+            String disk = url != null && Files.exists(file) ? installer.hash(file, "SHA-256") : null;
+            if (url == null || disk != null && (disk.equals(hash) || !disk.equals(old))) progress.next(); // see below
+            else installer.expect(packPath, url + encode(packPath), file.getParent(), hash);
+        });
+        installer.start();
+        targets.forEach((target, packPath) -> {
+            String hash = overrides.get(packPath), old = before.get(target);
+            Path file = inside(root, target);
             if (!Files.exists(file)) {
                 if (fetch(installer, source, http, packPath, file, hash)) installed.put(target, hash);
                 return;
             }
-            String disk = Http.hash(file, "SHA-256");
+            String disk = installer.hash(file, "SHA-256");
             if (disk.equals(hash)) {
                 installed.put(target, hash);
             } else if (old == null) {
@@ -80,6 +89,7 @@ final class Overrides {
                 installed.put(target, old);
             }
         });
+        installer.finish();
         before.forEach((target, old) -> {
             Path file = inside(root, target);
             if (installed.containsKey(target) || !Files.exists(file)) return;
@@ -87,6 +97,15 @@ final class Overrides {
             else Main.warn("keeping your changed " + target + ", which the pack no longer has");
         });
         return installed;
+    }
+
+    /** Where to download overrides from, or null when they are copied from a local pack (or can't be had: see fetch). */
+    private static String url(Pack.Source source, Http http) {
+        try {
+            return source.local(http).url();
+        } catch (EvokerException e) {
+            return null;
+        }
     }
 
     /** Installs one override from the pack: downloaded from a pack URL, copied from a local pack. */

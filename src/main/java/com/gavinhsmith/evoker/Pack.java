@@ -90,7 +90,7 @@ final class Pack extends Value {
             Zip zip = http.zips.get(toString());
             if (zip != null) return zip;
             if (url != null) {
-                Http.Fetched f = http.download(url, tempDir(), null, etag, Progress.NONE);
+                Http.Fetched f = http.download(url, tempDir(), null, etag, Progress.Download.NONE);
                 if (f == null) return null;
                 zip = new Zip(f.file(), Http.hash("SHA-256", f.sha256()), f.etag());
             } else {

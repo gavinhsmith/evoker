@@ -537,7 +537,7 @@ final class PrismInstance {
                 newest[0] = latest;
                 declined[0] = !player.updateEvoker(name(), version, latest);
                 if (declined[0]) return null;
-                return Dialogs.available() ? new Dialogs.ProgressWindow(name()) : Terminal.download("evoker " + latest);
+                return Dialogs.available() ? new Dialogs.ProgressWindow(name()) : Terminal.install();
             });
             if (updated) stop("evoker was updated to " + newest[0] + ". Press Launch again.");
             if (declined[0]) {
@@ -1097,13 +1097,20 @@ final class PrismInstance {
         Set<String> files = placed.files, wanted = wanted(lock, pack.manifest().content().keySet(), chosen);
         progress.total(wanted.size() + Overrides.forSide(lock.overrideFiles(), "client").size());
         for (String key : wanted) {
-            progress.next();
+            Lock.Entry entry = lock.content().get(key);
+            String folder = folder(entry.type());
+            if (folder == null) progress.next();
+            else installer.expect(key, entry, game.resolve(folder), names.get(key), placed);
+        }
+        installer.start();
+        for (String key : wanted) {
             Lock.Entry entry = lock.content().get(key);
             String folder = folder(entry.type());
             if (folder == null) continue;
             installer.place(key, entry, game.resolve(folder), names.get(key), placed,
                     (from, to) -> GameOptions.renamed(game, entry.type(), from, to));
         }
+        installer.finish();
         if (before != null) {
             for (String old : before.files()) {
                 if (!files.contains(old)) installer.delete("no longer wanted", game.resolve(old));
