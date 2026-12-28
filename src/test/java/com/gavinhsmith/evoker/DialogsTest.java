@@ -55,11 +55,11 @@ class DialogsTest {
     @Test
     void theFirstLaunchSaysWhoMadeThePackAndWhatItIs() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            String texts = texts(Dialogs.welcomeWindow(pack("P", "Gavin <G>", "Cozy & <b>small"), null));
+            String texts = texts(Dialogs.welcomeWindow(pack("P", "Gavin <G>", "Cozy & **small**"), "# Rules"));
             assertTrue(texts.contains("by Gavin <G>\n"), texts);
-            assertTrue(texts.contains("Cozy &amp; &lt;b&gt;small"), texts);
+            assertTrue(texts.matches("(?s).*Cozy &amp; <b>small</b>.*Rules.*evoker will now.*"), "the pack's words, then evoker's: " + texts);
             texts = texts(Dialogs.welcomeWindow(pack("P", null, null), null));
-            assertTrue(texts.contains("Ready to install"), texts);
+            assertTrue(texts.contains("Ready to install") && !texts.contains("<body"), "no box: " + texts);
         });
     }
 
@@ -103,6 +103,7 @@ class DialogsTest {
         StringBuilder texts = new StringBuilder();
         for (java.awt.Component c : in.getComponents()) {
             if (c instanceof javax.swing.JLabel) texts.append(((javax.swing.JLabel) c).getText()).append('\n');
+            if (c instanceof javax.swing.JEditorPane) texts.append(((javax.swing.JEditorPane) c).getText()).append('\n');
             if (c instanceof java.awt.Container) texts.append(texts((java.awt.Container) c));
         }
         return texts.toString();

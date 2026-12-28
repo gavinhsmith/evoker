@@ -48,7 +48,7 @@ Optional: who made the pack, as you want players to see it. Shown before a pack'
 
 ## `description`
 
-Optional: what the pack is, in a sentence or two of plain text. Shown in the same places. Longer text belongs in the pack's `README.md`.
+Optional: what the pack is, in a sentence or two, with **bold**, *italics* and links in Markdown if you like. Shown in the same places (as you wrote it by `evoker list`). Longer text belongs in the pack's `README.md`.
 
 Set both with `evoker create --author "…" --description "…"`, or write them into `evoker.json`; publishing them is enough, there is nothing to update.
 

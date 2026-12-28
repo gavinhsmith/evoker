@@ -17,12 +17,14 @@ import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -324,14 +326,14 @@ final class Dialogs {
         return onEdt(() -> show(pack.name(), welcomeWindow(pack, readme))) == 0;
     }
 
-    /** readme: the pack's own words (Markdown), or null. */
+    /** The pack's description and readme (Markdown, or null) are its own words; the rest is evoker's. */
     static Window welcomeWindow(Manifest pack, String readme) {
         List<JComponent> body = new ArrayList<>();
-        if (pack.description() != null) body.add(text(Markdown.escape(pack.description()), CONTENT_WIDTH));
+        String words = Stream.of(pack.description(), readme).filter(Objects::nonNull).collect(Collectors.joining("\n\n"));
+        if (!words.isEmpty()) body.add(markdown(words)); // in a box, apart from what evoker says
         body.add(text("evoker will now download this pack's mods, resource packs, shaders, and configs.", CONTENT_WIDTH));
         body.add(text("evoker allows pack maintainers to keep your modpack up to date without messing with your options.",
                 CONTENT_WIDTH));
-        if (readme != null) body.add(markdown(readme));
         return new Window(pack.name(), pack.author() == null ? "Ready to install" : "by " + pack.author(),
                 column(GAP, body.toArray(new JComponent[0])), "Install", "Quit");
     }
