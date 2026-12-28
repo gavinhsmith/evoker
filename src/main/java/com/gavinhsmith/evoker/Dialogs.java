@@ -249,7 +249,7 @@ final class Dialogs {
     }
 
     private static JLabel link(String text, String url) {
-        JLabel link = label("<html><font color='" + Look.link() + "'><u>" + text + "</u></font></html>");
+        JLabel link = html("<font color='" + Look.link() + "'><u>" + text + "</u></font>");
         link.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         link.addMouseListener(new MouseAdapter() {
             @Override
@@ -260,11 +260,19 @@ final class Dialogs {
         return link;
     }
 
-    /** Plain text, as a pack's name isn't markup, unless it is <html>. */
+    /** Plain text, always: a pack's name isn't markup, even one that starts with <html>. */
     private static JLabel label(String text) {
         JLabel label = new JLabel(text);
         label.setFont(Look.font(false));
-        label.putClientProperty("html.disable", !text.startsWith("<html>"));
+        label.putClientProperty("html.disable", true);
+        return label;
+    }
+
+    /** evoker's own markup, with anything from a pack in it escaped (Markdown.escape, or Markdown.html). */
+    private static JLabel html(String html) {
+        JLabel label = new JLabel("<html>" + html + "</html>");
+        label.setFont(Look.font(false));
+        label.putClientProperty("html.disable", false);
         return label;
     }
 
@@ -343,7 +351,7 @@ final class Dialogs {
     /** html, wrapped to width. */
     private static JLabel text(String html, int width) {
         // pt, as Swing makes px 1.3 times as wide
-        return label("<html><div style='width:" + width + "pt'>" + html + "</div></html>");
+        return html("<div style='width:" + width + "pt'>" + html + "</div>");
     }
 
     static void message(String pack, String text) {

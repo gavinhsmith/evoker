@@ -188,4 +188,26 @@ class DialogsTest {
         assertEquals("config files changed", Dialogs.change("config files changed"));
         assertEquals("&lt;b&gt;: &lt;i&gt;", Dialogs.change("url:<b>: <i>"));
     }
+
+    private static java.util.List<javax.swing.JLabel> labels(java.awt.Container in) {
+        java.util.List<javax.swing.JLabel> labels = new java.util.ArrayList<>();
+        for (java.awt.Component c : in.getComponents()) {
+            if (c instanceof javax.swing.JLabel) labels.add((javax.swing.JLabel) c);
+            if (c instanceof java.awt.Container) labels.addAll(labels((java.awt.Container) c));
+        }
+        return labels;
+    }
+
+    @Test
+    void aPackNameIsNeverHtml() {
+        String name = "<html><img src='http://example.com/track.png'>Free <b>diamonds</b>";
+        Dialogs.Window window = Dialogs.updateWindow(name, null, listOf("added modrinth:<b>x</b>"), "<i>note</i>", "Update");
+        java.util.List<javax.swing.JLabel> labels = labels(window);
+
+        javax.swing.JLabel shown = labels.stream().filter(l -> l.getText().equals(name)).findFirst().orElse(null);
+        assertTrue(shown != null, "the name, as it is: " + texts(window));
+        assertEquals(Boolean.TRUE, shown.getClientProperty("html.disable"));
+        assertTrue(texts(window).contains("modrinth:&lt;b&gt;x&lt;/b&gt;"),
+                "a change is escaped, inside evoker's own markup: " + texts(window));
+    }
 }
