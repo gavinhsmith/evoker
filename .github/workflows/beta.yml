@@ -43,17 +43,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat > notes.md <<EOF
-          The newest build of the [beta branch](https://github.com/$GITHUB_REPOSITORY/tree/beta), from commit $GITHUB_SHA. It may have bugs, and each new build replaces it.
+          The newest build of the [beta branch](https://github.com/$GITHUB_REPOSITORY/tree/beta), from commit $GITHUB_SHA. It may have bugs. \`evoker.jar\` is always the newest beta; the others are earlier ones.
 
           - Switch to it with \`evoker self-update --beta\` (evoker 0.12.0 or newer), and back with \`evoker self-update --release\`.
           - Or [install it](https://github.com/$GITHUB_REPOSITORY/blob/beta/wiki/Getting-Started.md#betas).
 
           [What changed since the last release](https://github.com/$GITHUB_REPOSITORY/compare/release...$GITHUB_SHA)
           EOF
-          # The tag stays where it was first made: only the jar, the name (self-update reads the version from it) and the notes change.
+          # Each beta also stays under its own name, for evoker self-update --beta --version.
+          cp target/evoker.jar "evoker-$VERSION.jar"
+          # The tag stays where it was first made: only the jars, the name (self-update reads the version from it) and the notes change.
           if gh release view beta-build >/dev/null 2>&1; then
-            gh release upload beta-build target/evoker.jar --clobber
+            gh release upload beta-build "evoker-$VERSION.jar" target/evoker.jar --clobber
             gh release edit beta-build --title "evoker $VERSION" --notes-file notes.md --prerelease
           else
-            gh release create beta-build target/evoker.jar --title "evoker $VERSION" --notes-file notes.md --prerelease
+            gh release create beta-build "evoker-$VERSION.jar" target/evoker.jar --title "evoker $VERSION" --notes-file notes.md --prerelease
           fi
