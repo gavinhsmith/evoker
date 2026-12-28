@@ -85,7 +85,7 @@ An installed evoker can manage an exported instance too (`evoker client sync "My
 Before every launch, Prism runs `evoker client sync`:
 
 1. Fetches the pack again from where it was installed from.
-2. **Nothing changed:** a window says that the pack's mods are up to date. It launches the game by itself after 3 seconds, or:
+2. **Nothing changed:** a window says that everything is up to date. It launches the game by itself after 3 seconds, or:
    - **Launch:** right away.
    - **Optional resources:** choose the pack's [optional content](#optional-content) again. **Done** installs or removes files to match, then the game launches; Cancel goes back. Only there if the pack has optional content.
    - **Quit**, or closing the window: the launch stops.
@@ -103,7 +103,7 @@ Prism saves its own copy of `mmc-pack.json` about five seconds after loading it,
 
 **While files download**, a window shows two bars: the whole pack (file 41 of 128) and the file being downloaded, by name and size. It opens only when something has to be downloaded.
 
-**The windows** look like your desktop's own, or like plain Java where Java can't tell (Java 8 on most Linux desktops). Their size follows your desktop's display scale. To set it yourself, start Prism with the environment variable `JAVA_TOOL_OPTIONS=-Devoker.scale=1.5` (from 0.5 to 4; 1 is the size on an ordinary screen).
+**The windows** show the pack's name at the top, and at the bottom which evoker manages it, with a link to its GitHub page. They look like your desktop's own, or like plain Java where Java can't tell (Java 8 on most Linux desktops). Their size follows your desktop's display scale. To set it yourself, start Prism with the environment variable `JAVA_TOOL_OPTIONS=-Devoker.scale=1.5` (from 0.5 to 4; 1 is the size on an ordinary screen).
 
 **Launching is never blocked by updates:** if the pack can't be fetched (offline, the URL is gone) or a file can't be downloaded, evoker warns and the game launches with what's installed, without a window. A file that doesn't match its locked hash is never installed.
 

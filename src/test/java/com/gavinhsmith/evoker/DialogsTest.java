@@ -67,14 +67,16 @@ class DialogsTest {
     }
 
     @Test
-    void everyWindowSaysThatEvokerIsABeta() throws Exception {
+    void everyWindowSaysWhichEvokerThisIs() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             try {
+                Dialogs.version = "0.12.0";
                 Dialogs.Window release = Dialogs.messageWindow("P", "short");
+                assertTrue(texts(release).contains("Managed by ") && texts(release).contains(" v0.12.0\n"), texts(release));
                 Dialogs.version = "0.12.0-beta.14";
                 Dialogs.Window beta = Dialogs.messageWindow("P", "short");
                 assertEquals(release.getPreferredSize().width, beta.getPreferredSize().width);
-                assertTrue(texts(beta).contains("evoker beta 0.12.0-beta.14: it may have bugs"), texts(beta));
+                assertTrue(texts(beta).contains(" v0.12.0-beta.14, a beta: it may have bugs"), texts(beta));
                 assertFalse(texts(release).contains("beta"), texts(release));
             } finally {
                 Dialogs.version = Main.VERSION;

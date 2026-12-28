@@ -1,6 +1,7 @@
 package com.gavinhsmith.evoker;
 
 import java.awt.BorderLayout;
+import java.awt.Cursor;
 import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -104,12 +105,14 @@ final class Dialogs {
     /** Lists of optional content and a pack's messages scroll when they are higher than this. */
     private static final int SCROLL_HEIGHT = Look.px(300);
 
-    /** This evoker's version: every window says so when it is a beta. */
+    private static final String EVOKER = "https://github.com/gavinhsmith/evoker";
+
+    /** This evoker's version, which every window shows. */
     static String version = Main.VERSION;
 
     /**
-     * What is in a window: the pack's name with a status under it, a body (or null), and buttons, the first
-     * being the default one.
+     * What is in a window: the pack's name with a status under it, a body (or null), buttons, the first
+     * being the default one, and which evoker this is.
      */
     static final class Window extends JPanel {
         final List<JButton> buttons = new ArrayList<>();
@@ -125,13 +128,14 @@ final class Dialogs {
             this.status = label(status);
             JLabel name = label(pack);
             name.setFont(Look.font(true));
-            JPanel header = SelfUpdate.isBeta(version)
-                    ? column(NEAR, name, this.status, label("evoker beta " + version + ": it may have bugs"))
-                    : column(NEAR, name, this.status);
+            JPanel header = column(NEAR, name, this.status);
             header.setPreferredSize(new Dimension(CONTENT_WIDTH, header.getPreferredSize().height)); // a long name is cut off
             add(header, BorderLayout.NORTH);
             if (body != null) add(body, BorderLayout.CENTER);
-            if (labels.length == 0) return;
+            if (labels.length == 0) {
+                add(footer(), BorderLayout.SOUTH);
+                return;
+            }
             JPanel row = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
             for (String label : labels) {
                 int index = buttons.size();
@@ -147,7 +151,7 @@ final class Dialogs {
                 Dimension size = button.getPreferredSize();
                 if (over > 0) button.setPreferredSize(new Dimension(size.width - over / buttons.size() - 1, size.height));
             }
-            add(row, BorderLayout.SOUTH);
+            add(column(GAP, row, footer()), BorderLayout.SOUTH);
         }
 
         /** The index of the button that was pressed, -1 if none was. */
@@ -182,6 +186,24 @@ final class Dialogs {
 
     /** How long the window that says everything is up to date waits before it launches. */
     private static final int SECONDS = 3;
+
+    /** "Managed by evoker v0.12.0", evoker being a link. */
+    private static JPanel footer() {
+        JLabel evoker = label("<html><font color='" + Look.link() + "'><u>evoker</u></font></html>");
+        evoker.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        evoker.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                browse(EVOKER);
+            }
+        });
+        JPanel footer = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        footer.add(label("Managed by "));
+        footer.add(evoker);
+        footer.add(label((SelfUpdate.published(version) ? " v" : " ") + version
+                + (SelfUpdate.isBeta(version) ? ", a beta: it may have bugs" : "")));
+        return footer;
+    }
 
     /** Plain text, as a pack's name isn't markup, unless it is <html>. */
     private static JLabel label(String text) {
@@ -298,7 +320,7 @@ final class Dialogs {
         JLabel now = text("evoker will now download the pack's mods, resource packs, shaders and configs.", CONTENT_WIDTH);
         JLabel later = text("Before later launches it checks for a new version of the pack, and asks you before updating."
                 + " Your worlds, and files you add yourself, are left alone.", CONTENT_WIDTH);
-        return new Window(pack, "Kept up to date by evoker", readme == null ? column(GAP, now, later)
+        return new Window(pack, "Ready to install", readme == null ? column(GAP, now, later)
                 : column(GAP, now, later, markdown(readme)),
                 "Install", "Quit");
     }
@@ -316,7 +338,7 @@ final class Dialogs {
     }
 
     static Window upToDateWindow(String pack, String... buttons) {
-        return new Window(pack, "evoker mods are up to date", null, buttons);
+        return new Window(pack, "Everything is up to date", null, buttons);
     }
 
     /** components under each other, with gap between. */
