@@ -51,6 +51,7 @@ Tests live in `src/test/java/com/gavinhsmith/evoker/`. `FakeApi` serves fixtures
 ## Behavior rules worth knowing
 
 - Changing the shape of any file evoker writes (`evoker.json`, `evoker.lock`, `.evoker/*.json`, `config.json`) means adding a fixer to `DataFixer.FIXERS` (with a test that the old shape reads), the version to `DataFixer.SINCE`, and a row in `wiki/Formats.md`. Never break an old file silently.
+- `schema/evoker-<format>.json` is the JSON Schema of `evoker.json`, which evoker writes into the file as `$schema`. A new format needs a new one (copy the last, update its `$id`); keep the old ones, as published packs point at them. `SchemaTest` checks it against what evoker writes.
 
 - Pack commands never install anything; they resolve into `evoker.lock` (hashes come from upstream, or a one-off temp download).
 - If something can't be resolved but is locked, keep the locked version and warn (`update` / `upgrade` never fail on content; `upgrade` does fail without a loader build). Except a rate limit that outlasts the waiting (`RateLimitedException`): that stops the command, since nothing was really checked.

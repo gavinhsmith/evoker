@@ -17,6 +17,7 @@ Publish the folder anywhere that serves plain files (a GitHub repo works: `https
 
 ```json
 {
+  "$schema": "https://raw.githubusercontent.com/gavinhsmith/evoker/release/schema/evoker-4.json",
   "format": 4,
   "name": "My Pack",
   "author": "Your name",
@@ -33,6 +34,10 @@ Publish the folder anywhere that serves plain files (a GitHub repo works: `https
   }
 }
 ```
+
+## `$schema`
+
+Written by evoker: the [JSON Schema](https://json-schema.org) of this file. Editors that support it (VS Code and the JetBrains IDEs, for example) use it to suggest and explain keys and to underline mistakes, such as a misspelled key, which evoker itself ignores. It changes nothing about the pack. A pack made before evoker 0.14.0 gets the line the next time a command changes `evoker.json`; you can also add it yourself.
 
 ## `format`
 
@@ -101,7 +106,7 @@ The short form is just the version: `"latest"`, or a pinned version (the version
 | Key | Meaning |
 |---|---|
 | `version` | `latest` or a pinned version. Not used by `url` entries. |
-| `side` | `client`, `server` or `both`. Optional: evoker works it out from the source (see [Sides](Content-Sources#sides)); set it only to override. Required for `url` entries. |
+| `side` | `client`, `server` or `both`. Optional: evoker works it out from the source (see [Sides](Content-Sources#sides)); set it only to override. Required for `url` entries that are mods. |
 | `optional` | `true` lets players choose whether to install it. Servers always install it if it runs there. Default `false`. |
 | `group` | A name, e.g. `"Shaders"`: optional entries with the same one are a single choice for players (see [Groups](Content-Sources#groups)). Makes the entry `optional`. |
 | `type` | `mod`, `plugin`, `datapack`, `resourcepack` or `shaderpack`. Required for `url` entries; for other sources only when the project is published as more than one type. |
