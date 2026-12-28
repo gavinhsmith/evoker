@@ -8,6 +8,6 @@
       "content_type": "application/java-archive",
       "digest": "{digest}",
       "browser_download_url": "{base}/dl/evoker.jar"
-    }
+    }{signature}
   ]
 }

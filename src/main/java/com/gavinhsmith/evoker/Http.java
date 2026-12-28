@@ -40,7 +40,15 @@ final class Http {
     }
 
     Http(IntConsumer wait) {
+        this(wait, Limits.READ_MILLIS);
+    }
+
+    /** How long to wait for a response's next bytes; tests make it short. */
+    private final int readMillis;
+
+    Http(IntConsumer wait, int readMillis) {
         this.wait = wait;
+        this.readMillis = readMillis;
     }
 
     /** For looking up content, which takes many requests: waits as long as the upstream asks, a few times. */
@@ -237,7 +245,7 @@ final class Http {
     /** request, waiting and trying again while the upstream answers that there were too many (HTTP 429). */
     private HttpURLConnection send(String url, String etag, byte[] json) {
         for (int waits = 0; ; waits++) {
-            HttpURLConnection response = request(url, etag, json);
+            HttpURLConnection response = request(url, etag, json, readMillis);
             if (wait == null || status(response) != 429) return response;
             String host = response.getURL().getHost();
             if (waits == MAX_WAITS) {
@@ -263,12 +271,14 @@ final class Http {
      * Sends a GET (with If-None-Match when etag isn't null), or a POST of json when that isn't null. Follows redirects
      * between http and https, which HttpURLConnection doesn't, but never from https down to http.
      */
-    private static HttpURLConnection request(String url, String etag, byte[] json) {
+    private static HttpURLConnection request(String url, String etag, byte[] json, int readMillis) {
         try {
             URL at = new URL(URI.create(url).toASCIIString());
             for (int redirects = 0; ; redirects++) {
                 HttpURLConnection connection = (HttpURLConnection) at.openConnection();
                 connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(Limits.CONNECT_MILLIS);
+                connection.setReadTimeout(readMillis);
                 connection.setRequestProperty("User-Agent", USER_AGENT);
                 connection.setRequestProperty("Accept", "*/*");
                 if (etag != null) connection.setRequestProperty("If-None-Match", etag);
@@ -298,7 +308,7 @@ final class Http {
 
     /** The whole body of a response. */
     private static byte[] body(String url, HttpURLConnection response) {
-        try (InputStream in = response.getInputStream()) {
+        try (InputStream in = Limits.of(response.getInputStream(), Limits.DOCUMENT)) {
             byte[] body = Compat.readAllBytes(in);
             checkComplete(response, body.length);
             return body;
@@ -325,6 +335,39 @@ final class Http {
         int status = status(response);
         if (status == 429) throw new RateLimitedException(url + " returned HTTP 429", waitSeconds(response, 0));
         if (status >= 300) throw new EvokerException(url + " returned HTTP " + status);
+    }
+
+    /**
+     * Whether url is plain http:// to a host on the internet, where anyone on the way can change what it serves. Hosts
+     * that are this computer or on its network (private, link-local and Tailscale addresses, names without a dot or
+     * ending in .local, .lan, .internal or .home.arpa) don't count: no lookup is made, as DNS could say anything.
+     */
+    static boolean unencrypted(String url) {
+        if (!url.startsWith("http://")) return false;
+        String host;
+        try {
+            host = URI.create(url).getHost();
+        } catch (IllegalArgumentException e) {
+            return true;
+        }
+        if (host == null) return true;
+        host = host.toLowerCase(java.util.Locale.ROOT).replaceFirst("\\.$", "");
+        if (host.startsWith("[") && host.endsWith("]")) host = host.substring(1, host.length() - 1);
+        if (host.equals("localhost") || host.endsWith(".localhost") || !host.contains(".") && !host.contains(":")
+                || host.matches(".*\\.(local|lan|internal|home\\.arpa)")) {
+            return false;
+        }
+        if (!host.matches("[0-9.]+|[0-9a-f:.]+")) return true; // a name on the internet
+        try {
+            java.net.InetAddress a = java.net.InetAddress.getByName(host); // an address literal: parsed, not looked up
+            byte[] b = a.getAddress();
+            boolean tailscale = b.length == 4 && (b[0] & 0xff) == 100 && (b[1] & 0xc0) == 64; // 100.64.0.0/10
+            boolean uniqueLocal = b.length == 16 && (b[0] & 0xfe) == 0xfc; // fc00::/7
+            return !(a.isLoopbackAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress() || a.isAnyLocalAddress()
+                    || tailscale || uniqueLocal);
+        } catch (java.net.UnknownHostException e) {
+            return true;
+        }
     }
 
     /** Threads that don't keep evoker running. */

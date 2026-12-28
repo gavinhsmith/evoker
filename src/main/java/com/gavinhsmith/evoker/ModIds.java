@@ -15,7 +15,6 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /** The ids mods declare inside their jars, to notice two builds of the same mod in one mods folder. */
@@ -49,7 +48,7 @@ final class ModIds {
 
     /** The ids of the mods in a jar for a loader; none if it isn't readable, which is for the loader to complain about. */
     static List<String> of(Path jar, String loader) {
-        try (ZipFile zip = new ZipFile(jar.toFile())) {
+        try (ZipFile zip = Limits.zip(jar)) {
             switch (loader) {
                 case "quilt": {
                     String id = read(zip, "quilt.mod.json").path("quilt_loader").path("id").asText("");
@@ -75,9 +74,8 @@ final class ModIds {
     }
 
     private static JsonNode read(ZipFile zip, String name) throws IOException {
-        ZipEntry entry = zip.getEntry(name);
-        if (entry == null) return Json.MAPPER.missingNode();
-        try (InputStream in = zip.getInputStream(entry)) {
+        try (InputStream in = Limits.document(zip, name)) {
+            if (in == null) return Json.MAPPER.missingNode();
             return name.endsWith(".toml") ? Packwiz.TOML.readTree(in) : JSON.readTree(in);
         }
     }

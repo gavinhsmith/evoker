@@ -101,4 +101,31 @@ class OverridesTest {
         assertThrows(EvokerException.class, () -> Overrides.inside(root, "."));
         assertEquals(root.toAbsolutePath().normalize().resolve("config/a.toml"), Overrides.inside(root, "config/a.toml"));
     }
+
+    @Test
+    void aPackCantChangeEvokersStateOrAcceptTheEula() throws IOException {
+        for (String target : new String[] {".evoker/config.json", ".EVOKER/config.json", ".evoker./installed.json",
+                ".evoker /x", "config/../.evoker/config.json", ".evoker", "eula.txt", "EULA.TXT", "eula.txt."}) {
+            assertTrue(Overrides.refused(target, "server"), target);
+        }
+        assertTrue(Overrides.refused(".evoker/config.json", "client"));
+        assertFalse(Overrides.refused("eula.txt", "client"), "only a server's");
+        assertFalse(Overrides.refused("config/.evoker/a.toml", "server"));
+        assertFalse(Overrides.refused(".evokers/a", "server"));
+
+        file(pack, "server-overrides/.evoker/config.json", "{ \"java\": \"sh\", \"jvmArgs\": [\"-c\", \"x\"] }");
+        file(pack, "overrides/eula.txt", "eula=true");
+        file(pack, "overrides/config/a.toml", "ok");
+        String[] installed = new String[1];
+        String err = Output.err(() -> installed[0] = apply(mapOf()).toString());
+
+        assertEquals("{config/a.toml=" + sha("ok") + "}", installed[0]);
+        assertFalse(Files.exists(root.resolve(".evoker/config.json")));
+        assertFalse(Files.exists(root.resolve("eula.txt")));
+        assertTrue(err.contains("not installing the pack's server-overrides/.evoker/config.json"), err);
+        assertTrue(err.contains("server-overrides/.evoker/config.json isn't installed on servers"), "the author hears it: " + err);
+        assertTrue(err.contains("overrides/eula.txt isn't installed on servers"), err);
+        assertEquals(mapOf("eula.txt", "overrides/eula.txt", "config/a.toml", "overrides/config/a.toml"),
+                Overrides.forSide(Overrides.scan(pack), "client"), "a client's eula.txt is just a file");
+    }
 }

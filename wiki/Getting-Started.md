@@ -20,28 +20,29 @@ irm https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.ps1 | i
 
 This installs to `%LOCALAPPDATA%\evoker` (or `$env:EVOKER_DIR`) and adds it to your user `PATH`; open a new terminal afterwards. Set `$env:EVOKER_NO_MODIFY_PATH = 1` to leave `PATH` alone.
 
-Both scripts install the latest release; set `EVOKER_VERSION` (e.g. `v0.1.0`) for a specific one. To update evoker later, run `evoker self-update` (or re-run the script); `evoker self-update --version 0.12.0` installs a specific release. The launcher uses `JAVA_HOME` if it is set, otherwise `java` from your `PATH`.
+Both scripts install the latest release; set `EVOKER_VERSION` (e.g. `v0.1.0`) for a specific one. To update evoker later, run `evoker self-update` (or re-run the script); `evoker self-update --version 0.12.0` installs a specific release. The launcher uses `JAVA_HOME` if it is set, otherwise `java` from your `PATH`. `self-update` installs only a [signed](Signing) evoker; the install scripts don't check signatures, but you can by hand.
 
 **By hand:** download `evoker.jar` from the [latest release](https://github.com/gavinhsmith/evoker/releases/latest) and use `java -jar evoker.jar <command>` wherever these pages say `evoker <command>`.
 
 ### Betas
 
-The newest work on evoker is published as a beta, replaced with every change. It may have bugs; try it on a copy of your pack or server.
+The newest work on evoker is published as a beta with every change. It may have bugs; try it on a copy of your pack or server. Each beta, from `0.14.0-beta.3` on, is also kept as a prerelease of its own on the [releases page](https://github.com/gavinhsmith/evoker/releases) (`v0.14.0-beta.3`), with its `evoker.jar`.
 
-- Switch to it with `evoker self-update --beta`. From then on `evoker self-update` installs newer betas. `evoker self-update --release` goes back to the newest release.
+- Switch to it with `evoker self-update --beta`. That puts you on the **beta channel** (the [`channel`](Configuration#user-settings) setting): from then on `evoker self-update` installs the newest beta or release, whichever is newer, so a release reaches you too, and you stay on betas after it. `evoker self-update --release` goes back to releases.
+- A beta you installed before evoker had channels is put on the beta channel the next time it updates, so it stays on betas past the release.
 - `evoker self-update --beta --version 0.12.0-beta.3` installs a specific beta (from `0.12.0-beta.3` on; earlier ones weren't kept).
-- Evoker 0.11.1 and older don't know `--beta`: run the install script with `EVOKER_VERSION` set to `beta-build`:
+- To install a beta with the install script, or to switch to one from evoker 0.11.1 and older (which don't know `--beta`), set `EVOKER_VERSION` to a beta's tag from the releases page. Being a beta, it then updates to newer ones:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.sh | EVOKER_VERSION=beta-build bash
+curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.sh | EVOKER_VERSION=v0.14.0-beta.5 bash
 ```
 
 ```powershell
-$env:EVOKER_VERSION = 'beta-build'; irm https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.ps1 | iex
+$env:EVOKER_VERSION = 'v0.14.0-beta.5'; irm https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.ps1 | iex
 ```
 
 - A beta may use a newer [file format](Formats) than the newest release, which then refuses packs, servers and instances the beta wrote until a release catches up. A pack you publish with a beta may need your players and servers to have one too.
-- An instance [exported](Clients#sharing-an-instance-export-prism) with a beta contains that beta, and updates itself to newer ones.
+- An instance [exported](Clients#sharing-an-instance-export-prism) on the beta channel (or with a beta) follows the beta channel too, and contains the evoker you exported it with.
 
 ## 2. Make a pack
 
@@ -86,7 +87,11 @@ evoker serve                 # http://localhost:8080/ ; Ctrl+C to stop
 evoker serve --port 9000
 ```
 
-It prints the pack URL to use from other computers (`http://<this computer>:8080/`). Open the port in the firewall for them. It listens on IPv4, so a pack served from WSL is reachable from Windows at `http://localhost:<port>/` too. evoker serves only the pack: `evoker.json`, `evoker.lock`, the icon, `README.md`, `UPDATE.md` and the override files listed in the lock, read from disk on every request, so commands you run while it's up are live straight away. It also serves `/prism.zip`, the pack as a Prism instance players can import from that URL (see [Sharing an instance](Clients#sharing-an-instance-export-prism)). It's plain HTTP with no TLS: use it on networks you trust, and put a real web server in front of it for anything public.
+It prints the pack URL to use from other computers (`http://<this computer>:8080/`). Open the port in the firewall for them. It listens on IPv4, so a pack served from WSL is reachable from Windows at `http://localhost:<port>/` too. evoker serves only the pack: `evoker.json`, `evoker.lock`, the icon, `README.md`, `UPDATE.md` and the override files listed in the lock, read from disk on every request, so commands you run while it's up are live straight away. It also serves `/prism.zip`, the pack as a Prism instance players can import from that URL (see [Sharing an instance](Clients#sharing-an-instance-export-prism)). It's plain HTTP with no TLS: use it on networks you trust. For anything public, put an HTTPS reverse proxy (Caddy, nginx) in front of it and give `serve` the public address, so `/prism.zip` points players there:
+
+```sh
+evoker serve --url https://pack.example.com/
+```
 
 Every `update` / `upgrade` you push reaches servers on their next `server start`, and players on their next launch.
 

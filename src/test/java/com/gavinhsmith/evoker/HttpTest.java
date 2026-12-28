@@ -127,4 +127,18 @@ class HttpTest {
             assertEquals(0, left.count(), "no temp file is left");
         }
     }
+
+    @Test
+    void plainHttpToTheInternetIsUnencrypted() {
+        for (String url : new String[] {"http://example.com/pack/", "http://pack.example.com:8080/", "http://8.8.8.8/",
+                "http://[2001:4860::8888]/", "http://example.com./", "http://100.128.0.1/", "http://localhost.example.com/"}) {
+            assertTrue(Http.unencrypted(url), url);
+        }
+        for (String url : new String[] {"https://example.com/", "http://localhost:8810/", "http://LOCALHOST/", "http://127.0.0.1/",
+                "http://[::1]:8080/", "http://192.168.1.20/", "http://10.0.0.5:80/", "http://172.16.4.4/", "http://169.254.1.1/",
+                "http://100.101.102.103/", "http://[fd12::1]/", "http://myserver:8080/", "http://pc.local/", "http://nas.lan/",
+                "http://box.home.arpa/", "http://0.0.0.0/"}) {
+            org.junit.jupiter.api.Assertions.assertFalse(Http.unencrypted(url), url);
+        }
+    }
 }

@@ -55,7 +55,7 @@ evoker export prism https://raw.githubusercontent.com/me/pack/main/
 
 The URL is where the instance fetches the pack from (any [pack URL](Commands#pack-urls), a zip URL too), so publish the pack there. evoker warns if there's no pack at it yet. Share `My Pack-prism.zip`. Players open Prism, choose **Add Instance → Import**, and pick the zip or paste its URL. Then they launch it.
 
-[`evoker serve`](Getting-Started#hosting-it-yourself) serves the same zip at `http://<this computer>:8080/prism.zip`, which points at the server it came from: players paste that URL into Prism's import.
+[`evoker serve`](Getting-Started#hosting-it-yourself) serves the same zip at `http://<this computer>:8080/prism.zip`, which points at the server it came from (or at `serve --url`): players paste that URL into Prism's import. Prefer an `https://` URL for players outside your own network: evoker warns when exporting with a public `http://` one, as anyone on a player's network could change the pack.
 
 The zip holds the instance without its content:
 
@@ -71,7 +71,7 @@ The zip holds the instance without its content:
 
 **The instance's evoker updates itself first.** At most once a day, before it looks at the pack, it checks for a newer evoker release. If there is one, a window says *evoker needs an update*, with both versions:
 
-- **Update** installs it (checked against the sha256 GitHub publishes), as [`self-update`](Commands#everywhere) does, then stops the launch and asks the player to press Launch again, which runs the new evoker.
+- **Update** installs it (only if it is [signed](Signing), and checked against the sha256 GitHub publishes), as [`self-update`](Commands#everywhere) does, then stops the launch and asks the player to press Launch again, which runs the new evoker.
 - **Quit**, or closing the window, stops the launch. The next one asks again.
 
 Outside Prism, or with no display, it updates without asking. A failed check or download is only a warning, and the launch goes on. When the pack moves to a [newer evoker's format](Formats#a-newer-pack), evoker looks for its update right away. An instance exported from a development build can't update its evoker.
@@ -120,7 +120,7 @@ Prism saves its own copy of `mmc-pack.json` about five seconds after loading it,
 
 **The windows** show the pack's icon (if it has one) and name at the top, and at the bottom which evoker manages it, with a link to its GitHub page. They look like your desktop's own, or like plain Java where Java can't tell (Java 8 on most Linux desktops). Their size follows your desktop's display scale. To set it yourself, start Prism with the environment variable `JAVA_TOOL_OPTIONS=-Devoker.scale=1.5` (from 0.5 to 4; 1 is the size on an ordinary screen).
 
-**Launching is never blocked by updates:** if the pack can't be fetched (offline, the URL is gone) or a file can't be downloaded, evoker warns and the game launches with what's installed, without a window. A file that doesn't match its locked hash is never installed.
+**Launching is never blocked by updates:** if the pack can't be fetched (offline, the URL is gone, or the server doesn't connect within 15 seconds or stops sending for 60) or a file can't be downloaded, evoker warns and the game launches with what's installed, without a window. A file that doesn't match its locked hash is never installed.
 
 Run it yourself any time:
 
@@ -162,7 +162,7 @@ In the instance folder:
 | `instance.cfg` | Name, icon, and `PreLaunchCommand` (with `OverrideCommands=true`): `"$INST_JAVA" -jar "<path to evoker.jar>" client sync "$INST_DIR"`. Older instances run `client update`, which still works and switches them to `client sync`. Prism fills in `$INST_JAVA` (the instance's own Java, so nothing else is needed on `PATH`) and `$INST_DIR` itself, on every OS, and runs it in the instance's `minecraft/` folder. On Windows that Java is `javaw.exe`, which has no console: questions and messages during an update need a window. |
 | `mmc-pack.json` | The Minecraft and loader components: `net.minecraft`, plus `net.fabricmc.fabric-loader`, `org.quiltmc.quilt-loader` or `net.neoforged`. Prism adds the rest (LWJGL, intermediary mappings) itself on the first launch. Later version changes edit the `version` fields in place. |
 | `minecraft/` | The game folder: `mods/`, `resourcepacks/`, `shaderpacks/`. |
-| `.evoker/` | evoker's state: `source.json` (where the pack came from), `evoker.json` / `evoker.lock` (the pack as last installed), `options.json` (your optional choices), `UPDATE.md` (the last update message you had), `installed.json` (files evoker installed), `pack-zip.json` (for a zipped pack: the hash and ETag of the zip last installed). An [exported instance](#sharing-an-instance-export-prism) also has `evoker.jar` and `self-update.json` (when its evoker last looked for a newer release). |
+| `.evoker/` | evoker's state: `source.json` (where the pack came from), `evoker.json` / `evoker.lock` (the pack as last installed), `options.json` (your optional choices), `UPDATE.md` (the last update message you had), `installed.json` (files evoker installed), `pack-zip.json` (for a zipped pack: the hash and ETag of the zip last installed). An [exported instance](#sharing-an-instance-export-prism) also has `evoker.jar` and `self-update.json` (when its evoker last looked for a newer one, and its channel: `release`, or `beta` when it was exported on the beta channel). |
 
 The pack icon is copied to Prism's icons folder as `evoker-<instance>.png` (icon key `evoker-<instance>`).
 

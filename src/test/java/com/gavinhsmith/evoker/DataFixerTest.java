@@ -43,8 +43,8 @@ class DataFixerTest {
     @Test
     void refusesNewerFormatsAndLocksFromBefore04() {
         EvokerException e = assertThrows(EvokerException.class,
-                () -> DataFixer.fix("installed.json", Json.MAPPER.readTree("{ \"format\": 999 }")));
-        assertTrue(e.getMessage().contains("newer evoker"), e.getMessage());
+                () -> DataFixer.fix("installed.json", Json.MAPPER.readTree("{ \"configFormat\": 999 }")));
+        assertTrue(e.getMessage().contains("newer evoker (config format 999"), e.getMessage());
         e = assertThrows(EvokerException.class, () -> DataFixer.fix(Lock.FILE, Json.MAPPER.readTree("{ \"lockVersion\": 1 }")));
         assertTrue(e.getMessage().contains("0.3 or older"), e.getMessage());
     }
@@ -52,13 +52,13 @@ class DataFixerTest {
     @Test
     void upgradeRewritesOldFilesAndLeavesCurrentOnesAndOthersAlone() throws IOException {
         Compat.writeString(dir.resolve("installed.json"), "{ \"files\": [] }");
-        Compat.writeString(dir.resolve("options.json"), "{ \"format\": " + DataFixer.FORMAT + ", \"chosen\": [] }");
+        Compat.writeString(dir.resolve("options.json"), "{ \"configFormat\": " + DataFixer.CONFIG_FORMAT + ", \"chosen\": [] }");
         Compat.writeString(dir.resolve("mmc-pack.json"), "{ \"components\": [] }");
 
         DataFixer.upgrade(dir);
 
-        assertEquals(DataFixer.FORMAT, Json.MAPPER.readTree(dir.resolve("installed.json").toFile()).path("format").asInt());
-        assertEquals("{ \"format\": " + DataFixer.FORMAT + ", \"chosen\": [] }", Compat.readString(dir.resolve("options.json")));
+        assertEquals(DataFixer.CONFIG_FORMAT, Json.MAPPER.readTree(dir.resolve("installed.json").toFile()).path("configFormat").asInt());
+        assertEquals("{ \"configFormat\": " + DataFixer.CONFIG_FORMAT + ", \"chosen\": [] }", Compat.readString(dir.resolve("options.json")));
         assertEquals("{ \"components\": [] }", Compat.readString(dir.resolve("mmc-pack.json")), "not evoker's file");
     }
 
@@ -133,8 +133,10 @@ class DataFixerTest {
 
         new ServerFolder(dir, new Http());
 
-        assertEquals(DataFixer.FORMAT, Json.MAPPER.readTree(state.resolve("config.json").toFile()).path("format").asInt());
-        assertFalse(Json.MAPPER.readTree(state.resolve(Lock.FILE).toFile()).has("lockVersion"));
+        assertEquals(DataFixer.CONFIG_FORMAT, Json.MAPPER.readTree(state.resolve("config.json").toFile()).path("configFormat").asInt());
+        JsonNode lock = Json.MAPPER.readTree(state.resolve(Lock.FILE).toFile());
+        assertFalse(lock.has("lockVersion"));
+        assertEquals(DataFixer.FORMAT, lock.path("format").asInt(), "the pack's copy keeps the pack format");
         assertEquals("[\"-Xmx2G\"]", Config.server(dir).get("jvmArgs").toString());
     }
 
@@ -168,7 +170,76 @@ class DataFixerTest {
         old[0].withAbout("Gavin", "A pack").withContent(old[0].content()).withGame(old[0].game()).withJvm(null).write(dir);
         assertEquals("Gavin", Manifest.read(dir).author());
         assertEquals("A pack", Manifest.read(dir).description());
-        assertEquals(4, Json.MAPPER.readTree(dir.resolve(Manifest.FILE).toFile()).path("format").asInt(),
+        assertTrue(Json.MAPPER.readTree(dir.resolve(Manifest.FILE).toFile()).path("format").asInt() >= 4,
                 "a newer format, so evoker 0.11.1 refuses the pack instead of dropping them");
+    }
+
+    @Test
+    void aChannelIsntAFormatChange() throws IOException {
+        String before = System.getProperty("evoker.configDir");
+        System.setProperty("evoker.configDir", dir.toString());
+        try {
+            Compat.writeString(dir.resolve("config.json"), "{ \"format\": 4, \"instanceDir\": \"/games/prism\" }");
+            assertEquals("/games/prism", Config.user().string("instanceDir"));
+            assertEquals("", Config.user().string("channel"), "none: the kind of evoker this is");
+
+            Config.user().set("channel", "beta");
+            JsonNode config = Json.MAPPER.readTree(dir.resolve("config.json").toFile());
+            assertEquals(DataFixer.CONFIG_FORMAT, config.path("configFormat").asInt());
+            assertFalse(config.has("format"), "the pack format isn't the config's");
+            assertEquals("/games/prism", Config.user().string("instanceDir"));
+        } finally {
+            if (before == null) System.clearProperty("evoker.configDir");
+            else System.setProperty("evoker.configDir", before);
+        }
+    }
+
+    @Test
+    void aBetasFormat5IsFormat4() throws IOException {
+        Compat.writeString(dir.resolve("config.json"), "{ \"format\": 5, \"instanceDir\": \"/games/prism\", \"channel\": \"beta\" }");
+        String before = System.getProperty("evoker.configDir");
+        System.setProperty("evoker.configDir", dir.toString());
+        try {
+            assertEquals("beta", Config.user().string("channel"), "0.14.0-beta.3 to beta.8 wrote it");
+        } finally {
+            if (before == null) System.clearProperty("evoker.configDir");
+            else System.setProperty("evoker.configDir", before);
+        }
+        com.fasterxml.jackson.databind.node.ObjectNode lock = DataFixer.fix(Lock.FILE, Json.MAPPER.readTree(
+                "{ \"format\": 5, \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\", \"build\": \"0.19.5\" }, \"content\": {} }"));
+        assertEquals(4, lock.path("format").asInt(), "and is written as 4 again");
+        assertEquals("1.21.4", lock.path("game").path("version").asText());
+
+        String err = Output.err(() -> DataFixer.fixPack(Lock.FILE, lockJson(), "/packs/beta-pack/evoker.lock"));
+        assertTrue(err.contains("written by a beta of evoker 0.14.0 (format 5)") && err.contains("evoker migrate"), err);
+
+        assertTrue(DataFixer.FORMAT == 4 || DataFixer.FORMAT >= 6, "5 means 4 to evokers 0.14.0 on: the next format is 6");
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode lockJson() {
+        try {
+            return Json.MAPPER.readTree("{ \"format\": 5, \"content\": {} }");
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    void evokersOwnFilesHaveTheirOwnFormat() throws IOException {
+        // Until 0.14.0, the shared number: any of 0 to 5 (a beta's) is config format 0.
+        for (int old = 0; old <= 5; old++) {
+            ObjectNode fixed = DataFixer.fix("source.json", Json.MAPPER.readTree("{ \"format\": " + old + ", \"url\": \"https://x\" }"));
+            assertEquals("{\"configFormat\":1,\"url\":\"https://x\"}", fixed.toString(), "from format " + old);
+        }
+        assertEquals(1, DataFixer.CONFIG_FORMAT);
+
+        // Each number follows its own files.
+        Path state = dir.resolve("state");
+        Files.createDirectories(state);
+        DataFixer.write(state.resolve("installed.json"), Compat.mapOf("files", Compat.listOf()));
+        DataFixer.write(state.resolve(Lock.FILE), Compat.mapOf("content", Compat.mapOf()));
+        assertEquals("{\"configFormat\":1,\"files\":[]}", Json.MAPPER.readTree(state.resolve("installed.json").toFile()).toString());
+        assertEquals("{\"format\":" + DataFixer.FORMAT + ",\"content\":{}}", Json.MAPPER.readTree(state.resolve(Lock.FILE).toFile()).toString());
+        assertEquals(DataFixer.CONFIG_FORMAT, DataFixer.stamped(Compat.mapOf()).path("configFormat").asInt());
     }
 }

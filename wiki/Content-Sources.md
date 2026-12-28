@@ -28,7 +28,7 @@ Usually the source says what a project is. When a Modrinth project is published 
 
 Installed files keep the name their author gave them, e.g. `sodium-fabric-0.6.13+mc1.21.4.jar`, as some mods look for others by file name. It is the last part of the entry's URL in `evoker.lock`.
 
-- An entry is called `<source>-<projectId>.jar` (or `.zip`) instead when its URL has no usable name, such as a `url:` entry ending in `/download`, or when two entries of the pack have the same one.
+- An entry is called `<source>-<projectId>.jar` (or `.zip`) instead when its URL has no usable name, such as a `url:` entry ending in `/download`, or when two entries of the pack have the same one. Characters a file name can't have (`/ \ : < > " | ? *`) become `-` in it, so a `url:My/Mod` entry is `url-My-Mod.jar`.
 - A different file with that name that evoker didn't install is left alone, with a warning; the entry gets the other name.
 - evoker 0.10.0 and older called every file `<source>-<projectId>`. Newer ones rename those the next time the pack is installed or synced, without downloading them again. If a config in your pack mentions such a name (a resource pack in `options.txt`, say), change it to the new one.
 
@@ -189,6 +189,8 @@ evoker import https://…/MyPack.mrpack # a URL
    - Files Modrinth recognizes (by hash) become `modrinth:<slug>` entries **pinned to the modpack's version**, so they upgrade like any other entry.
    - Other files become `url:<file name>` entries.
 3. **Overrides** (`overrides/`, `client-overrides/`, `server-overrides/`: configs, mostly) are copied into the pack folder as they are. See [Overrides](Overrides).
+
+A modpack or Prism instance zip with more than 100,000 files, or that unpacks to more than 8 GiB, is refused (a zipped evoker pack: more than 1 GiB), as is a JSON file in it over 64 MiB.
 
 A required dependency that isn't in the modpack and can't be resolved doesn't stop the import: it is left out with a warning, and the entry that needs it gets `"force": true` (see [`force`](evoker-json)). Some mods for several loaders list one that only another loader needs, like Zoomify with Kotlin for Forge.
 

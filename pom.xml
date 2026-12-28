@@ -9,7 +9,7 @@
   <version>${revision}</version>
 
   <properties>
-    <revision>0.13.0-SNAPSHOT</revision>
+    <revision>0.14.0-SNAPSHOT</revision>
     <maven.compiler.release>8</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <!-- Tests tagged "live" hit real APIs; run only them with -Plive -->
@@ -43,6 +43,12 @@
       <version>5.14.5</version>
       <scope>test</scope>
     </dependency>
+    <dependency>
+      <groupId>com.networknt</groupId>
+      <artifactId>json-schema-validator</artifactId>
+      <version>2.0.8</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>
@@ -51,6 +57,12 @@
       <plugin>
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.6.1</version>
+        <configuration>
+          <systemPropertyVariables>
+            <!-- user settings of the tests' own, never the developer's -->
+            <evoker.configDir>${project.build.directory}/test-user-config</evoker.configDir>
+          </systemPropertyVariables>
+        </configuration>
       </plugin>
       <plugin>
         <artifactId>maven-shade-plugin</artifactId>

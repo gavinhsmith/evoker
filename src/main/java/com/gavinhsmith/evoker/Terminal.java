@@ -68,20 +68,53 @@ final class Terminal {
         return colors && !text.isEmpty() ? "\033[" + code + "m" + text + "\033[0m" : text;
     }
 
+    /** The color codes style writes: the only escape sequences safe lets through. */
+    private static final java.util.regex.Pattern OURS = java.util.regex.Pattern.compile("\033\\[(?:0|1|2|31|32|33|36)m");
+
+    /**
+     * text without what could make a terminal do something besides show it: control characters (escape sequences that
+     * set the title or the clipboard, move the cursor, clear the screen; carriage returns, backspaces) and Unicode's
+     * bidirectional overrides, which make text read differently from what it says. Packs' names, titles and file names
+     * and upstreams' messages end up in evoker's output. Kept: line breaks, tabs, and the colors of style.
+     */
+    static String safe(String text) {
+        StringBuilder out = new StringBuilder(text.length());
+        java.util.regex.Matcher ours = OURS.matcher(text);
+        for (int i = 0; i < text.length(); ) {
+            char c = text.charAt(i);
+            if (c == '\033' && ours.region(i, text.length()).lookingAt()) {
+                out.append(ours.group());
+                i = ours.end();
+                continue;
+            }
+            boolean bidi = c >= '\u202a' && c <= '\u202e' || c >= '\u2066' && c <= '\u2069';
+            if (c == '\n' || c == '\t' || !Character.isISOControl(c) && !bidi) out.append(c);
+            i++;
+        }
+        return out.toString();
+    }
+
     /** A line that stays. */
     static synchronized void out(String line) {
         clear();
-        System.out.println(line);
+        System.out.println(safe(line));
+    }
+
+    /** JSON for scripts, as it is: JSON escapes control characters itself, and safe would change names. */
+    static synchronized void json(String json) {
+        clear();
+        System.out.println(json);
     }
 
     static synchronized void err(String line) {
         clear();
-        System.err.println(line);
+        System.err.println(safe(line));
     }
 
     /** Replaces the last line with what is going on now, until the next output. Only on a terminal. */
     static synchronized void status(String text) {
         if (!live) return;
+        text = safe(text);
         String line = text.length() > WIDTH ? text.substring(0, WIDTH - 3) + "..." : text;
         System.out.print("\r\033[K" + dim(line));
         System.out.flush();

@@ -109,7 +109,7 @@ evoker export prism https://raw.githubusercontent.com/you/my-pack/main/
 | `evoker update [name] [--dry-run]` | Move `latest` entries to their newest versions |
 | `evoker upgrade [version] [--dry-run]` | Move the pack to a new game version |
 | `evoker zip [file.zip]` | Zip the pack to install from disk or publish |
-| `evoker serve [--port <port>]` | Host the pack over plain HTTP; its address is the pack URL |
+| `evoker serve [--port <port>] [--url <url>]` | Host the pack over plain HTTP; its address is the pack URL (`--url`: the HTTPS address it is reached at) |
 | `evoker export mrpack\|packwiz` | Write the pack as a Modrinth modpack or a packwiz pack |
 | `evoker export prism <pack-url>` | Write a Prism instance with evoker inside, for players without evoker |
 | `evoker migrate` | Update the pack from an older evoker's format |
@@ -146,8 +146,9 @@ java -jar target/evoker.jar    # run the build
 
 On Windows use `mvnw.cmd`. `JAVA_HOME` must point at the JDK folder (not its `bin`).
 
-- Work happens on `beta`: branch from it and open a PR into it; CI must pass on Linux and Windows. Every push to `beta` replaces the [beta build](https://github.com/gavinhsmith/evoker/releases/tag/beta-build).
+- Work happens on `beta`: branch from it and open a PR into it; CI must pass on Linux and Windows. Every push to `beta` publishes a signed beta, as a prerelease of its own.
 - `release` is the newest release, and only takes PRs: from `beta`, or for an urgent fix from a branch off `release`, which is then merged back into `beta`.
+- Releases are signed: CI signs betas, and the maintainer signs each release by hand ([Signing](https://github.com/gavinhsmith/evoker/wiki/Signing)).
 - Commit messages: `[tag] summary`, e.g. `[modrinth] resolve required dependencies`.
 - New logic needs a unit test; a new API client needs fixtures and an integration test.
 - Docs live in [`wiki/`](wiki/) and are synced to the GitHub Wiki on every push to `release`. Update them with behavior changes.

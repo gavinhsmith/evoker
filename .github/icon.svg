@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="60 -5 180 180">
+  <title>eVoker icon</title>
+  <rect x="60" y="-5" width="180" height="180" rx="32" fill="#1c1a26"/>
+  <path d="M88 35h24l25 14-15 8 25 14-15 8 18 17-8 5 8 17v37h-15Zm124 0h-24l-25 14 15 8-25 14 15 8-18 17 8 5-8 17v37h15Z" fill="#d8d3bd"/>
+  <path d="M145 24h10v10h-10zm-19-10h6v6h-6zm44 3h7v7h-7z" fill="#9b6dd6"/>
+</svg>

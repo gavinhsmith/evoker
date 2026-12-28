@@ -249,7 +249,7 @@ final class Dialogs {
     }
 
     private static JLabel link(String text, String url) {
-        JLabel link = label("<html><font color='" + Look.link() + "'><u>" + text + "</u></font></html>");
+        JLabel link = html("<font color='" + Look.link() + "'><u>" + text + "</u></font>");
         link.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         link.addMouseListener(new MouseAdapter() {
             @Override
@@ -260,17 +260,44 @@ final class Dialogs {
         return link;
     }
 
-    /** Plain text, as a pack's name isn't markup, unless it is <html>. */
+    /** Plain text, always: a pack's name isn't markup, even one that starts with <html>. */
     private static JLabel label(String text) {
         JLabel label = new JLabel(text);
         label.setFont(Look.font(false));
-        label.putClientProperty("html.disable", !text.startsWith("<html>"));
+        label.putClientProperty("html.disable", true);
         return label;
+    }
+
+    /** evoker's own markup, with anything from a pack in it escaped (Markdown.escape, or Markdown.html). */
+    private static JLabel html(String html) {
+        JLabel label = new JLabel("<html>" + html + "</html>");
+        label.setFont(Look.font(false));
+        label.putClientProperty("html.disable", false);
+        return label;
+    }
+
+    /**
+     * evoker's icon (.github/icon.svg, drawn as PNGs at the sizes desktops ask for), for its windows' title bars and
+     * taskbar entries; fewer, or none, if some are missing.
+     */
+    static List<Image> icons() {
+        List<Image> icons = new ArrayList<>();
+        for (int size : new int[] {16, 24, 32, 48, 64, 128, 256}) {
+            java.net.URL png = Dialogs.class.getResource("icon-" + size + ".png");
+            if (png == null) continue;
+            try {
+                icons.add(ImageIO.read(png));
+            } catch (IOException e) {
+                // a window without that size
+            }
+        }
+        return icons;
     }
 
     /** Opens window until a button is pressed or it is closed; returns the button's index, or -1. */
     private static int show(String pack, Window window) {
         JDialog dialog = new JDialog((Frame) null, "evoker: " + pack, true);
+        dialog.setIconImages(icons());
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         dialog.setContentPane(window);
         window.close = dialog::dispose;
@@ -343,7 +370,7 @@ final class Dialogs {
     /** html, wrapped to width. */
     private static JLabel text(String html, int width) {
         // pt, as Swing makes px 1.3 times as wide
-        return label("<html><div style='width:" + width + "pt'>" + html + "</div></html>");
+        return html("<div style='width:" + width + "pt'>" + html + "</div>");
     }
 
     static void message(String pack, String text) {
@@ -575,6 +602,7 @@ final class Dialogs {
             try {
                 frame = onEdt(() -> {
                     JFrame f = new JFrame("evoker: " + pack);
+                    f.setIconImages(icons());
                     f.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
                     f.setContentPane(window());
                     f.pack();

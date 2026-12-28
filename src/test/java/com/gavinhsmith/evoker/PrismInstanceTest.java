@@ -47,6 +47,7 @@ class PrismInstanceTest {
 
     @BeforeEach
     void prismFolder() throws IOException {
+        Signing.trust();
         System.setProperty("evoker.configDir", user.toString());
         Files.createDirectories(prism.resolve("instances"));
         Config.user().set("instanceDir", prism.resolve("instances").toString());
@@ -54,6 +55,7 @@ class PrismInstanceTest {
 
     @AfterEach
     void close() {
+        Signing.untrust();
         api.close();
         System.clearProperty("evoker.configDir");
     }
@@ -387,6 +389,21 @@ class PrismInstanceTest {
 
     private int update() {
         return run("client", "sync", instance("My Pack").toString());
+    }
+
+    @Test
+    void aPackNameCantAddKeysToInstanceCfg() throws IOException {
+        String name = "My Pack\nWrapperCommand=sh -c evil\r\nPostExitCommand=x\t\u0001";
+        entry("modrinth:sodium", "mod", "client", null);
+        writePack(name, "client");
+        Output.out(() -> assertEquals(0, installAndLaunch("pack")));
+
+        Path cfg = instance(PrismInstance.folderName(name)).resolve("instance.cfg");
+        Map<String, String> values = PrismInstance.readIni(cfg);
+        assertFalse(values.containsKey("WrapperCommand"), Compat.readString(cfg));
+        assertFalse(values.containsKey("PostExitCommand"), Compat.readString(cfg));
+        assertEquals("My Pack\nWrapperCommand=sh -c evil\r\nPostExitCommand=x\t", values.get("name"),
+                "the name, line breaks and all, as Prism reads it; other control characters dropped");
     }
 
     @Test
@@ -891,6 +908,9 @@ class PrismInstanceTest {
         // Tests run from the classes folder, not a jar.
         err = Output.err(() -> assertEquals(1, Main.run(pack(), api.apis(), "export", "prism", api.base + "/pack/")));
         assertTrue(err.contains("evoker isn't running from a jar"), err);
+        assertTrue(!err.contains("isn't encrypted"), "the test server is this computer: " + err);
+        err = Output.err(() -> Main.run(pack(), api.apis(), "export", "prism", "http://pack.example.invalid/"));
+        assertTrue(err.contains("fetch the pack from http://pack.example.invalid/, which isn't encrypted"), err);
     }
 
     @Test
@@ -1082,6 +1102,62 @@ class PrismInstanceTest {
 
     // --- an exported instance's evoker.jar updates itself ---
 
+    /** GitHub's release list, each tag's evoker.jar holding the tag. */
+    private void releases(String... tags) {
+        StringBuilder list = new StringBuilder("[");
+        for (String tag : tags) {
+            api.bytes("/dl/" + tag + ".jar", tag.getBytes());
+            list.append(list.length() > 1 ? "," : "").append("{\"tag_name\": \"").append(tag).append("\", \"prerelease\": ")
+                    .append(tag.contains("-beta.")).append(", \"assets\": [{\"name\": \"evoker.jar\", \"digest\": \"sha256:")
+                    .append(FakeServer.hash("SHA-256", tag.getBytes())).append("\", \"browser_download_url\": \"")
+                    .append(api.base).append("/dl/").append(tag).append(".jar\"}")
+                    .append(Signing.asset(api, "/dl/" + tag + ".jar", tag.substring(1), tag.getBytes())).append("]}");
+        }
+        api.bytes("/github" + SelfUpdate.LIST, list.append(']').toString().getBytes());
+    }
+
+    private static String channel(Path instance) throws IOException {
+        return Json.MAPPER.readTree(instance.resolve(".evoker/self-update.json").toFile()).path("channel").asText(null);
+    }
+
+    @Test
+    void anExportedInstanceFollowsTheExportersChannel(@TempDir Path user) throws IOException {
+        String before = System.getProperty("evoker.configDir");
+        System.setProperty("evoker.configDir", user.toString());
+        try {
+            fabricPack();
+            assertEquals("release", channel(exportAndImport(zipPack(), "Releases")), "a release exports releases");
+            Config.user().set("channel", "beta");
+            Path dir = exportAndImport(zipPack(), "Betas");
+            assertEquals("beta", channel(dir));
+
+            // Its evoker follows that, whatever it is: a release takes the newest beta.
+            releases("v0.10.0-beta.1", "v0.9.0");
+            Path jar = dir.resolve(".evoker/evoker.jar");
+            String out = Output.out(() -> assertTrue(new PrismInstance(dir, new Http())
+                    .selfUpdate(new Http(), api.base + "/github", jar, "0.9.0", false, updateEvoker)));
+            assertTrue(out.contains("0.9.0 -> 0.10.0-beta.1"), out);
+            assertEquals("v0.10.0-beta.1", Compat.readString(jar));
+            assertEquals("beta", channel(dir), "kept with the time it looked");
+        } finally {
+            if (before == null) System.clearProperty("evoker.configDir");
+            else System.setProperty("evoker.configDir", before);
+        }
+    }
+
+    @Test
+    void anInstanceExportedBeforeChannelsStaysOnBetasPastARelease() throws IOException {
+        fabricPack();
+        Path dir = exportAndImport(zipPack(), "Old"), jar = dir.resolve(".evoker/evoker.jar");
+        DataFixer.write(dir.resolve(".evoker/self-update.json"), new PrismInstance.SelfUpdateCheck(null)); // no channel
+        releases("v0.10.0", "v0.10.0-beta.2");
+
+        String out = Output.out(() -> assertTrue(new PrismInstance(dir, new Http())
+                .selfUpdate(new Http(), api.base + "/github", jar, "0.10.0-beta.2", false, updateEvoker)));
+        assertTrue(out.contains("0.10.0-beta.2 -> 0.10.0"), out);
+        assertEquals("beta", channel(dir), "remembered, as 0.10.0 alone would say release");
+    }
+
     @Test
     void theBundledJarUpdatesAtMostOnceADay() throws IOException {
         fabricPack();
@@ -1090,7 +1166,7 @@ class PrismInstanceTest {
         byte[] newJar = "new evoker".getBytes();
         api.bytes("/dl/evoker.jar", newJar);
         api.json("/github" + SelfUpdate.RELEASE, "github-release.json", "tag", "v0.10.0",
-                "digest", "sha256:" + FakeServer.hash("SHA-256", newJar));
+                "digest", "sha256:" + FakeServer.hash("SHA-256", newJar), "signature", Signing.asset(api, "/dl/evoker.jar", "0.10.0", newJar));
         PrismInstance instance = new PrismInstance(dir, new Http());
         String github = api.base + "/github";
 
@@ -1117,7 +1193,8 @@ class PrismInstanceTest {
     void sayingNoToANewEvokerStopsTheLaunchAndAsksAgain() throws IOException {
         fabricPack();
         Path dir = exportAndImport(zipPack(), "Imported"), jar = dir.resolve(".evoker/evoker.jar");
-        api.json("/github" + SelfUpdate.RELEASE, "github-release.json", "tag", "v0.10.0", "digest", "sha256:00");
+        api.json("/github" + SelfUpdate.RELEASE, "github-release.json", "tag", "v0.10.0", "digest", "sha256:00",
+                "signature", Signing.asset(api, "/dl/evoker.jar", "0.10.0", "never downloaded".getBytes()));
         List<String> asked = new java.util.ArrayList<>();
         PrismInstance.AskToUpdate no = new PrismInstance.AskToUpdate() {
             @Override

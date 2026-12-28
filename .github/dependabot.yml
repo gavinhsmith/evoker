@@ -9,6 +9,9 @@ updates:
       # JUnit 6 needs Java 17, and the tests run on Java 8
       - dependency-name: "org.junit.jupiter:*"
         versions: [">=6"]
+      # 3.x needs Java 17 too
+      - dependency-name: "com.networknt:json-schema-validator"
+        versions: [">=3"]
   - package-ecosystem: github-actions
     directory: /
     target-branch: beta

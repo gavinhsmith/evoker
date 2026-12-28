@@ -72,6 +72,31 @@ class FileNamesTest {
         assertEquals("url-d.jar", names.get("url:d"));
     }
 
+    @Test
+    void aProjectIdCantLeaveTheFolder() throws IOException {
+        // A lock is the pack's: its projectId must not become a path, as the plain name is used when the URL has no usable one.
+        Lock.Entry evil = entry("mod", "x/../../../../owned", api.base + "/download", "evil");
+        assertEquals("modrinth-x-..-..-..-..-owned.jar", FileNames.plain("modrinth:x", evil));
+        assertEquals("url-b-c-d-.jar", FileNames.plain("url:a", entry("mod", "b\\c:d\n", "https://cdn/download", "")));
+        assertEquals("url-My Mod.jar", FileNames.plain("url:a", entry("mod", "My Mod", "https://cdn/download", "")),
+                "safe names stay as they were");
+
+        api.bytes("/download", "evil".getBytes());
+        assertEquals("[mods/modrinth-x-..-..-..-..-owned.jar]", place(lock(), lock("modrinth:x", evil)));
+        assertTrue(Files.exists(game.resolve("mods/modrinth-x-..-..-..-..-owned.jar")));
+        assertTrue(Files.notExists(game.getParent().getParent().resolve("owned.jar")));
+    }
+
+    @Test
+    void installPathsStayInTheirFolder() {
+        Installer installer = new Installer(game, new Http());
+        Installer.Placed placed = new Installer.Placed(game, listOf(), lock());
+        Lock.Entry e = entry("mod", "AAAA", "https://cdn/download", "");
+        EvokerException thrown = org.junit.jupiter.api.Assertions.assertThrows(EvokerException.class,
+                () -> installer.place("modrinth:a", e, game.resolve("mods"), "../../owned.jar", placed, renamed::put));
+        assertTrue(thrown.getMessage().contains("escapes its folder"), thrown.getMessage());
+    }
+
     /** Installs now over the files in before, which came from then; returns the files that are evoker's. */
     private Object place(Lock then, Lock now, String... before) {
         Installer installer = new Installer(game, new Http());

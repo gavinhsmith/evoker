@@ -96,8 +96,16 @@ final class Lock extends Value {
         private final String loader;
         private final String build;
 
+        /**
+         * What a game version or loader build may be: 1.21.4, 25w14a, 0.19.5, 21.1.77-beta, 232. They come from the
+         * pack's lock and end up in paths and installer arguments (NeoForge's @libraries/.../<build>/unix_args.txt).
+         */
+        private static final java.util.regex.Pattern SAFE = java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9._+-]{0,63}");
+
         @ConstructorProperties({"version", "loader", "build"})
         Game(String version, String loader, String build) {
+            if (version != null && !SAFE.matcher(version).matches()) throw new EvokerException("\"" + version + "\" isn't a game version");
+            if (build != null && !SAFE.matcher(build).matches()) throw new EvokerException("\"" + build + "\" isn't a " + loader + " build");
             this.version = version;
             this.loader = loader;
             this.build = build;

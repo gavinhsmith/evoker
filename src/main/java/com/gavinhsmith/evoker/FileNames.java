@@ -32,9 +32,12 @@ final class FileNames {
         return e.type() + "/" + String.valueOf(upstream(e)).toLowerCase(Locale.ROOT);
     }
 
-    /** {@code <source>-<projectId>.<ext>}: always unique, and what evoker 0.10.0 and older called every file. */
+    /**
+     * {@code <source>-<projectId>.<ext>}: always unique, and what evoker 0.10.0 and older called every file. Both parts
+     * come from the pack's lock, so characters no file name may have (path separators among them) become "-".
+     */
     static String plain(String key, Lock.Entry e) {
-        return Resolver.source(key) + "-" + e.projectId() + extension(e);
+        return (Resolver.source(key) + "-" + e.projectId()).replaceAll("[\\p{Cntrl}<>:\"/\\\\|?*]", "-") + extension(e);
     }
 
     private static String extension(Lock.Entry e) {
