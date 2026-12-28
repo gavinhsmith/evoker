@@ -1,7 +1,10 @@
 package com.gavinhsmith.evoker;
 
 import java.io.Console;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 /**
  * How evoker's output looks. For a person at a terminal: colors, and a last line that shows what is going on and goes
@@ -66,18 +69,18 @@ final class Terminal {
     }
 
     /** A line that stays. */
-    static void out(String line) {
+    static synchronized void out(String line) {
         clear();
         System.out.println(line);
     }
 
-    static void err(String line) {
+    static synchronized void err(String line) {
         clear();
         System.err.println(line);
     }
 
     /** Replaces the last line with what is going on now, until the next output. Only on a terminal. */
-    static void status(String text) {
+    static synchronized void status(String text) {
         if (!live) return;
         String line = text.length() > WIDTH ? text.substring(0, WIDTH - 3) + "..." : text;
         System.out.print("\r\033[K" + dim(line));
@@ -86,19 +89,11 @@ final class Terminal {
     }
 
     /** Removes the status, if there is one. */
-    static void clear() {
+    static synchronized void clear() {
         if (!status) return;
         status = false;
         System.out.print("\r\033[K");
         System.out.flush();
-    }
-
-    /** Shows how downloading name goes, on a terminal. */
-    static Progress download(String name) {
-        if (!live) return Progress.NONE;
-        Downloads progress = new Downloads();
-        progress.file(name);
-        return progress;
     }
 
     /** Shows how installing a pack's files goes, on a terminal, and sums it up at the end. */
@@ -107,49 +102,76 @@ final class Terminal {
     }
 
     private static final class Downloads implements Progress {
-        private int total, current, downloaded;
-        private long size, before, shown;
-        private String name = "";
+        private final List<One> running = new ArrayList<>();
+        private int total, done, downloaded;
+        private long size, shown;
 
         @Override
-        public void total(int files) {
+        public synchronized void total(int files) {
             total = files;
         }
 
         @Override
-        public void next() {
-            current++;
+        public synchronized void next() {
+            done++;
         }
 
         @Override
-        public void file(String name) {
-            this.name = name;
-            before = 0;
+        public synchronized Download file(String name) {
+            One one = new One(name);
+            running.add(one);
             shown = 0;
-            status(counter() + name);
+            show();
+            return one;
+        }
+
+        private void show() {
+            String counter = total < 2 ? "downloading " : String.format("[%" + String.valueOf(total).length() + "d/%d] ", done, total);
+            if (running.size() == 1) status(counter + running.get(0));
+            else status(counter + amount(size) + "  " + running.stream().map(one -> one.name).collect(Collectors.joining(", ")));
         }
 
         @Override
-        public void bytes(long read, long length) {
-            if (before == 0) downloaded++;
-            size += read - before;
-            before = read;
-            long now = System.nanoTime();
-            if (shown != 0 && now - shown < 100_000_000) return;
-            shown = now;
-            String done = length > 0 ? String.format("%3d%% of %s", read * 100 / length, amount(length)) : amount(read);
-            status(counter() + done + "  " + name);
-        }
-
-        private String counter() {
-            if (total == 0 || current == 0) return "downloading ";
-            return String.format("[%" + String.valueOf(total).length() + "d/%d] ", current, total);
-        }
-
-        @Override
-        public void close() {
+        public synchronized void close() {
             clear();
             if (downloaded > 0) Main.log("downloaded " + downloaded + (downloaded == 1 ? " file" : " files") + " (" + amount(size) + ")");
+        }
+
+        private final class One implements Download {
+            private final String name;
+            private long read, length;
+
+            One(String name) {
+                this.name = name;
+            }
+
+            @Override
+            public void bytes(long read, long length) {
+                synchronized (Downloads.this) {
+                    if (this.read == 0) downloaded++;
+                    size += read - this.read;
+                    this.read = read;
+                    this.length = length;
+                    long now = System.nanoTime();
+                    if (shown != 0 && now - shown < 100_000_000) return;
+                    shown = now;
+                    show();
+                }
+            }
+
+            @Override
+            public void close() {
+                synchronized (Downloads.this) {
+                    running.remove(this);
+                    if (!running.isEmpty()) show();
+                }
+            }
+
+            @Override
+            public String toString() {
+                if (read == 0) return name;
+                return (length > 0 ? String.format("%3d%% of %s", read * 100 / length, amount(length)) : amount(read)) + "  " + name;
+            }
         }
     }
 

@@ -512,52 +512,62 @@ final class Dialogs {
     }
 
     /**
-     * Two bars: the file being downloaded, and the whole pack. Opens when the first file has to be downloaded, so not
-     * at all when everything is in place. It can't be closed: Prism's own button stops the launch.
+     * A bar for the whole pack, and under it a box with one for each file being downloaded. Opens when the first file has
+     * to be downloaded, so not at all when everything is in place. It can't be closed: Prism's own button stops the launch.
      */
     static final class ProgressWindow implements Progress {
         private final String pack;
-        private final JLabel fileLabel = label(" ");
-        private final JProgressBar fileBar = new JProgressBar(0, 1000), packBar = new JProgressBar(0, 1000);
+        private final JProgressBar packBar = new JProgressBar(0, 1000);
+        private final List<Row> rows = new ArrayList<>();
         private Window window;
         private JFrame frame;
         private boolean failed;
-        private int files, current;
-        private String name;
-        private long shown;
+        private int files, done;
 
         ProgressWindow(String pack) {
             this.pack = pack;
+            rows.add(new Row());
         }
 
         @Override
-        public void total(int files) {
+        public synchronized void total(int files) {
             this.files = files;
         }
 
         @Override
-        public void next() {
-            current++;
-            if (frame != null) show(0, 0);
+        public synchronized void next() {
+            done++;
+            show();
         }
 
         @Override
-        public void file(String name) {
-            this.name = name.replaceFirst("^[a-z]+:", "");
+        public synchronized void atOnce(int downloads) {
+            if (downloads <= rows.size()) return;
+            while (rows.size() < downloads) rows.add(new Row());
+            if (frame == null) return;
+            onEdt(() -> {
+                frame.setContentPane(window());
+                frame.pack();
+                return frame;
+            });
+            show();
+        }
+
+        @Override
+        public synchronized Download file(String name) {
             if (frame == null && !failed) open();
-            if (frame != null) show(0, -1);
+            for (Row row : rows) {
+                if (row.name != null) continue;
+                row.name = name.replaceFirst("^[a-z]+:", "");
+                row.show(0, -1);
+                show();
+                return row;
+            }
+            return Download.NONE;
         }
 
         @Override
-        public void bytes(long read, long length) {
-            long now = System.nanoTime();
-            if (frame == null || read != length && now - shown < 50_000_000) return; // 20 times a second is enough
-            shown = now;
-            show(read, length);
-        }
-
-        @Override
-        public void close() {
+        public synchronized void close() {
             if (frame != null) SwingUtilities.invokeLater(frame::dispose);
         }
 
@@ -583,26 +593,81 @@ final class Dialogs {
         }
 
         Window window() {
-            fileLabel.setPreferredSize(new Dimension(CONTENT_WIDTH, fileLabel.getPreferredSize().height)); // whatever the text
-            return window = new Window(pack, "Installing", column(GAP, packBar, column(NEAR, fileLabel, fileBar)));
+            JPanel list = column(GAP, rows.stream().map(Row::panel).toArray(JComponent[]::new));
+            JEditorPane text = new JEditorPane();
+            text.setEditable(false);
+            list.setBackground(text.getBackground()); // like the boxes with a pack's text
+            list.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Look.line()),
+                    BorderFactory.createEmptyBorder(ROOM, ROOM, ROOM, ROOM)));
+            return window = new Window(pack, "Installing", column(GAP, packBar, list));
         }
 
-        /** The current file: read of length bytes, length -1 if unknown and 0 for a file that is in place. */
-        void show(long read, long length) {
-            double part = length > 0 ? Math.min(1, (double) read / length) : 0;
-            double whole = files == 0 ? 0 : (current - 1 + part) / files;
-            String of = "Installing file " + current + " of " + files;
-            String text = length == 0 ? null
-                    : name + (read == 0 ? "" : " (" + megabytes(read)
-                            + (length < 0 ? "" : " of " + megabytes(length)) + " MB)");
+        /** The whole pack: the files that are there, and the parts of those that are coming. */
+        private void show() {
+            if (window == null) return;
+            double there = done;
+            for (Row row : rows) there += row.part;
+            int whole = files == 0 ? 0 : (int) (1000 * Math.min(1, there / files));
+            String status = files < 2 ? "Installing" : "Installing files: " + done + " of " + files + " done";
+            Window w = window;
             SwingUtilities.invokeLater(() -> {
-                window.status.setText(of);
-                packBar.setValue((int) (1000 * whole));
-                if (text == null) return;
-                fileLabel.setText(text);
-                fileBar.setIndeterminate(length < 0);
-                fileBar.setValue((int) (1000 * part));
+                w.status.setText(status);
+                packBar.setValue(whole);
             });
+        }
+
+        /** A place for a download; empty when name is null. */
+        private final class Row implements Download {
+            private final JLabel label = label(" ");
+            private final JProgressBar bar = new JProgressBar(0, 1000);
+            private String name;
+            private double part;
+            private long shown;
+
+            JComponent panel() {
+                label.setPreferredSize(new Dimension(CONTENT_WIDTH - 2 * ROOM - 2, label.getPreferredSize().height)); // whatever the text
+                bar.setVisible(true);
+                JPanel panel = column(NEAR, label, bar);
+                panel.setOpaque(false);
+                panel.setPreferredSize(panel.getPreferredSize()); // also while the bar is hidden
+                bar.setVisible(name != null);
+                return panel;
+            }
+
+            @Override
+            public void bytes(long read, long length) {
+                synchronized (ProgressWindow.this) {
+                    long now = System.nanoTime();
+                    if (read != length && now - shown < 50_000_000) return; // 20 times a second is enough
+                    shown = now;
+                    show(read, length);
+                    ProgressWindow.this.show();
+                }
+            }
+
+            @Override
+            public void close() {
+                synchronized (ProgressWindow.this) {
+                    name = null;
+                    show(0, 0);
+                    ProgressWindow.this.show();
+                }
+            }
+
+            /** read of length bytes, length -1 if unknown. */
+            private void show(long read, long length) {
+                part = length > 0 ? Math.min(1, (double) read / length) : 0;
+                int value = (int) (1000 * part);
+                boolean used = name != null;
+                String text = name == null ? " " : name + (read == 0 ? "" : " (" + megabytes(read)
+                        + (length < 0 ? "" : " of " + megabytes(length)) + " MB)");
+                SwingUtilities.invokeLater(() -> {
+                    label.setText(text);
+                    bar.setVisible(used);
+                    bar.setIndeterminate(length < 0);
+                    bar.setValue(value);
+                });
+            }
         }
 
         private static String megabytes(long bytes) {

@@ -322,8 +322,9 @@ class ServerFolderTest {
         assertEquals(0, run("server", "install", pack().toString(), "--accept-eula"));
         Files.delete(dir.resolve("plugins/via.jar"));
 
-        assertEquals(FakeServer.EXIT_CODE, run("server", "start"));
+        String out = Output.out(() -> assertEquals(FakeServer.EXIT_CODE, run("server", "start")));
 
+        assertTrue(out.contains("evoker " + Main.VERSION), out);
         assertEquals("nogui", Compat.readString(dir.resolve(FakeServer.MARKER)));
         assertTrue(Files.exists(dir.resolve("plugins/via.jar")), "start updated first");
     }

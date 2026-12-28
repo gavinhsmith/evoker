@@ -566,7 +566,7 @@ class PrismInstanceTest {
         installFabricPack();
         PrismInstance instance = new PrismInstance(instance("My Pack"), new Http());
         Files.delete(instance("My Pack").resolve("minecraft/mods/modrinth-sodium.jar"));
-        List<String> heard = new java.util.ArrayList<>();
+        List<String> heard = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
         Progress progress = new Progress() {
             @Override
             public void total(int files) {
@@ -579,20 +579,31 @@ class PrismInstanceTest {
             }
 
             @Override
-            public void file(String name) {
-                heard.add(name);
+            public void atOnce(int downloads) {
+                heard.add(downloads + " at once");
             }
 
             @Override
-            public void bytes(long read, long length) {
-                heard.add(read + "/" + length);
+            public Download file(String name) {
+                heard.add(name);
+                return new Download() {
+                    @Override
+                    public void bytes(long read, long length) {
+                        heard.add(read + "/" + length);
+                    }
+
+                    @Override
+                    public void close() {
+                        heard.add("closed");
+                    }
+                };
             }
         };
 
         Output.out(() -> instance.apply(instance.installedPack(), setOf(), progress));
 
         // bsl, faithful, sodium, options.txt
-        assertEquals(listOf("total 4", "next", "next", "next", "modrinth:sodium 1.0", "6/6", "next"), heard);
+        assertEquals(listOf("total 4", "next", "next", "1 at once", "modrinth:sodium 1.0", "6/6", "closed", "next", "next"), heard);
     }
 
     @Test
@@ -657,12 +668,16 @@ class PrismInstanceTest {
 
     /** The pack exported as a Prism instance zip with a fake evoker.jar, unpacked where Prism would import it. */
     private Path exportAndImport(String url, String folder) throws IOException {
+        return exportAndImport(url, folder, new java.util.TreeMap<>());
+    }
+
+    private Path exportAndImport(String url, String folder, SortedMap<String, Path> files) throws IOException {
         Path jar = packs.resolve("evoker.jar");
         Compat.writeString(jar, "bundled evoker");
         SortedMap<String, byte[]> entries = PrismInstance.export(Manifest.read(pack()), Lock.read(pack()), Pack.Source.of(url, null),
                 Pack.icon(new Http(), Pack.Source.of(null, pack().toString())), jar);
         Path zip = packs.resolve("exported.zip");
-        Main.writeZip(zip, entries);
+        Main.writeZip(zip, entries, files);
         Path dir = instance(folder);
         try (ZipFile z = new ZipFile(zip.toFile())) {
             for (ZipEntry e : Collections.list(z.entries())) {
@@ -777,6 +792,69 @@ class PrismInstanceTest {
 
         // Launches after that are ordinary updates.
         assertEquals(0, sync(dir, PrismInstanceTest::neverAsked));
+    }
+
+    private SortedMap<String, Path> files() {
+        return PrismInstance.files(new Http(), pack(), Manifest.read(pack()), Lock.read(pack()));
+    }
+
+    @Test
+    void aFullExportDownloadsNothingOnItsFirstLaunch() throws IOException {
+        Files.createDirectories(pack().resolve("client-overrides"));
+        Compat.writeString(pack().resolve("client-overrides/options.txt"), "renderDistance:12");
+        fabricPack();
+        Path dir = exportAndImport(zipPack(), "Imported", files());
+        Path game = dir.resolve("minecraft");
+        assertEquals("sodium", Compat.readString(game.resolve("mods/modrinth-sodium.jar")));
+        assertEquals("iris", Compat.readString(game.resolve("mods/modrinth-iris.jar")), "optional, but maybe wanted");
+        assertEquals("renderDistance:12", Compat.readString(game.resolve("options.txt")));
+        assertFalse(Files.exists(game.resolve("mods/modrinth-lithium.jar")), "server-only");
+        List<String> asked = new java.util.ArrayList<>();
+        int before = api.hits.get();
+
+        String out = Output.out(() -> assertEquals(0, PrismInstance.sync(new Http(), api.base + "/github", dir.toString(),
+                (pack, readme) -> asked.add(pack.name()), PrismInstanceTest::neverAsked)));
+
+        assertEquals(listOf("My Pack"), asked, "still a first launch");
+        assertFalse(out.contains("downloading"), out);
+        assertTrue(api.hits.get() - before <= 2, "the pack, and evoker's own update");
+        assertTrue(Files.exists(game.resolve("mods/modrinth-sodium.jar")));
+        assertFalse(Files.exists(game.resolve("mods/modrinth-iris.jar")), "nobody chose it");
+        assertFalse(Files.exists(game.resolve("mods/modrinth-irislib.jar")));
+        assertEquals(0, sync(dir, PrismInstanceTest::neverAsked));
+    }
+
+    @Test
+    void aFullExportOfAnOlderPackCatchesUpOnItsFirstLaunch() throws IOException {
+        Files.createDirectories(pack().resolve("client-overrides"));
+        Compat.writeString(pack().resolve("client-overrides/options.txt"), "renderDistance:12");
+        fabricPack();
+        SortedMap<String, Path> old = files();
+        content.remove("modrinth:bsl");
+        entry("modrinth:new", "mod", "client", null);
+        Compat.writeString(pack().resolve("client-overrides/options.txt"), "renderDistance:16");
+        writePack("My Pack", "both");
+        Path dir = exportAndImport(zipPack(), "Imported", old);
+
+        String out = Output.out(() -> assertEquals(0, sync(dir, PrismInstanceTest::neverAsked)));
+
+        Path game = dir.resolve("minecraft");
+        assertTrue(out.contains("downloading modrinth:new") && !out.contains("downloading modrinth:sodium"), out);
+        assertTrue(Files.exists(game.resolve("mods/modrinth-new.jar")));
+        assertFalse(Files.exists(game.resolve("shaderpacks/modrinth-bsl.zip")));
+        assertEquals("renderDistance:16", Compat.readString(game.resolve("options.txt")));
+    }
+
+    @Test
+    void aFullExportNeedsEveryFile() {
+        fabricPack();
+        api.bytes("/files/sodium", "changed".getBytes());
+        Output.err(() -> {
+            EvokerException e = org.junit.jupiter.api.Assertions.assertThrows(EvokerException.class, this::files);
+            assertTrue(e.getMessage().contains("missing minecraft/mods/modrinth-sodium.jar"), e.getMessage());
+        });
+        String err = Output.err(() -> assertEquals(1, Main.run(pack(), api.apis(), "export", "mrpack", "--full")));
+        assertTrue(err.contains("--full is for export prism"), err);
     }
 
     @Test

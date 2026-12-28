@@ -9,10 +9,15 @@ import java.nio.file.StandardCopyOption;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 
 /** Puts files into a server folder, and sets the few things evoker writes outside them (eula.txt, resource-pack). */
@@ -20,6 +25,18 @@ final class Installer {
     private final Path dir;
     private final Http http;
     private final Progress progress;
+
+    /** As many as Prism; more hardly helps, and upstreams limit requests. */
+    static final int AT_ONCE = 6;
+
+    /** How much longer an install may take, in all, because upstreams limit requests. */
+    private static final long PATIENCE = TimeUnit.SECONDS.toNanos(30);
+
+    /** Downloads that run ahead of the fetch that asks for them, by URL and hash. */
+    private final Map<String, FutureTask<Http.Fetched>> ahead = new LinkedHashMap<>();
+    /** Hashes of files on disk, so a file isn't read twice. */
+    private final Map<Path, String> hashes = new HashMap<>();
+    private Long limitedSince;
 
     Installer(Path dir, Http http) {
         this(dir, http, Progress.NONE);
@@ -31,6 +48,111 @@ final class Installer {
         this.progress = progress;
     }
 
+    /** Downloads the entry ahead of place, unless a file place would use is there; once start is called. */
+    void expect(String key, Lock.Entry entry, Path folder, String name, Placed placed) {
+        try {
+            for (Path file : new Path[] {folder.resolve(name), folder.resolve(FileNames.plain(key, entry)), placed.previous(key, entry, folder)}) {
+                if (file == null || !Files.exists(file) || !holds(file, entry)) continue;
+                progress.next();
+                return;
+            }
+        } catch (EvokerException e) {
+            progress.next(); // unreadable: place says so
+            return;
+        }
+        expect(label(key, entry), entry.url(), folder, entry.hash());
+    }
+
+    /** Downloads url ahead of the fetch for it, into a temp file in folder; once start is called. */
+    void expect(String label, String url, Path folder, String hash) {
+        FutureTask<Http.Fetched> task = new FutureTask<>(() -> {
+            try {
+                return download(label, url, folder, hash == null ? "SHA-256" : Http.algo(hash));
+            } finally {
+                progress.next();
+            }
+        });
+        if (ahead.putIfAbsent(url + " " + hash, task) != null) progress.next(); // twice in the pack
+    }
+
+    /** Starts what is expected, AT_ONCE at a time. */
+    void start() {
+        if (ahead.isEmpty()) return;
+        int threads = Math.min(AT_ONCE, ahead.size());
+        progress.atOnce(threads);
+        ExecutorService pool = Http.threads(threads);
+        ahead.values().forEach(pool::execute);
+        pool.shutdown(); // once they are done
+    }
+
+    /** Drops downloads that nothing asked for after all. */
+    void finish() {
+        for (FutureTask<Http.Fetched> task : ahead.values()) {
+            if (task.cancel(false)) continue;
+            try {
+                Http.deleteQuietly(result(task).file());
+            } catch (EvokerException e) {
+                // nothing there
+            }
+        }
+        ahead.clear();
+    }
+
+    private static Http.Fetched result(FutureTask<Http.Fetched> task) {
+        try {
+            return task.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new EvokerException("interrupted", e);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof EvokerException) throw (EvokerException) e.getCause();
+            throw new EvokerException("download failed: " + e.getCause(), e.getCause());
+        }
+    }
+
+    private Http.Fetched download(String label, String url, Path folder, String algo) {
+        Main.step("downloading " + label);
+        try (Progress.Download download = progress.file(label)) {
+            while (true) {
+                try {
+                    return http.download(url, folder, algo, null, download);
+                } catch (RateLimitedException e) {
+                    pause(e);
+                }
+            }
+        }
+    }
+
+    /** Waits as long as a busy upstream asks; or throws e, when that would keep the install waiting too long. */
+    private void pause(RateLimitedException e) {
+        long seconds = Math.max(1, e.seconds), waited;
+        synchronized (this) {
+            if (limitedSince == null) {
+                limitedSince = System.nanoTime();
+                if (TimeUnit.SECONDS.toNanos(seconds) <= PATIENCE) Main.warn(e.getMessage() + "; trying again");
+            }
+            waited = System.nanoTime() - limitedSince;
+        }
+        if (waited + TimeUnit.SECONDS.toNanos(seconds) > PATIENCE) throw e;
+        try {
+            TimeUnit.SECONDS.sleep(seconds);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new EvokerException("interrupted", interrupted);
+        }
+    }
+
+    /** Http.hash, remembered until this installer replaces the file. */
+    String hash(Path file, String algo) {
+        String known = hashes.get(file);
+        if (known == null || !known.startsWith(Http.hash(algo, ""))) hashes.put(file, known = Http.hash(file, algo));
+        return known;
+    }
+
+    private static String label(String key, Lock.Entry entry) {
+        return entry.version() == null ? key : key + " " + entry.version();
+    }
+
     /**
      * Makes target hold the file at url, and returns its hash (lock format).
      * <p>
@@ -40,16 +162,16 @@ final class Installer {
      */
     String fetch(String label, String url, Path target, String hash) {
         String algo = hash == null ? "SHA-256" : Http.algo(hash);
-        if (hash != null && Files.exists(target) && hash.equals(Http.hash(target, algo))) return hash;
-        Main.step("downloading " + label);
-        progress.file(label);
-        Http.Fetched fetched = http.download(url, target.getParent(), algo, null, progress);
+        if (hash != null && Files.exists(target) && hash.equals(hash(target, algo))) return hash;
+        FutureTask<Http.Fetched> task = ahead.remove(url + " " + hash);
+        Http.Fetched fetched = task == null ? download(label, url, target.getParent(), algo) : result(task);
         try {
             if (hash != null && !hash.equals(fetched.hash())) {
                 Main.warn(label + ": download does not match " + Lock.FILE + " (upstream file changed?), "
                         + (Files.exists(target) ? "keeping the existing file" : "not installing it"));
                 return hash;
             }
+            hashes.remove(target);
             Files.move(fetched.file(), target, StandardCopyOption.REPLACE_EXISTING);
             return fetched.hash();
         } catch (IOException e) {
@@ -122,8 +244,12 @@ final class Installer {
         }
         Path previous = placed.previous(key, entry, folder);
         try {
-            if (previous != null && !Files.exists(target) && holds(previous, entry)) Files.move(previous, target);
-            else fetch(entry.version() == null ? key : key + " " + entry.version(), entry.url(), target, entry.hash());
+            if (previous != null && !Files.exists(target) && holds(previous, entry)) {
+                hashes.remove(previous);
+                Files.move(previous, target);
+            } else {
+                fetch(label(key, entry), entry.url(), target, entry.hash());
+            }
         } catch (EvokerException | IOException e) {
             Main.warn(e.getMessage() + "; keeping what is installed");
         }
@@ -134,8 +260,8 @@ final class Installer {
         return now;
     }
 
-    private static boolean holds(Path file, Lock.Entry entry) {
-        return entry.hash() != null && entry.hash().equals(Http.hash(file, Http.algo(entry.hash())));
+    private boolean holds(Path file, Lock.Entry entry) {
+        return entry.hash() != null && entry.hash().equals(hash(file, Http.algo(entry.hash())));
     }
 
     /** The world folder, from server.properties (Minecraft's default is "world"). */

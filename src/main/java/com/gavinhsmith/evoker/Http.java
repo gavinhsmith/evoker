@@ -16,6 +16,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.IntConsumer;
 
 /** GET JSON and download files, with the User-Agent the upstream APIs ask for. */
@@ -135,8 +137,7 @@ final class Http {
 
     /** Downloads url into a temp file in dir, hashing it with SHA-256, SHA-1 and algo (if not null). */
     Fetched download(String url, Path dir, String algo) {
-        Progress progress = Terminal.download(url.replaceFirst("[?#].*", "").replaceFirst(".*/", ""));
-        try {
+        try (Progress.Download progress = Terminal.install().file(url.replaceFirst("[?#].*", "").replaceFirst(".*/", ""))) {
             return download(url, dir, algo, null, progress);
         } finally {
             Terminal.clear();
@@ -144,7 +145,7 @@ final class Http {
     }
 
     /** download, but with an etag, null when the server answers that url hasn't changed since (HTTP 304). */
-    Fetched download(String url, Path dir, String algo, String etag, Progress progress) {
+    Fetched download(String url, Path dir, String algo, String etag, Progress.Download progress) {
         HttpURLConnection response = send(url, etag, null);
         if (status(response) == 304) {
             response.disconnect();
@@ -240,7 +241,8 @@ final class Http {
             if (wait == null || status(response) != 429) return response;
             String host = response.getURL().getHost();
             if (waits == MAX_WAITS) {
-                throw new RateLimitedException(host + " is still limiting requests; try again in a few minutes");
+                throw new RateLimitedException(host + " is still limiting requests; try again in a few minutes",
+                        waitSeconds(response, waits));
             }
             int seconds = waitSeconds(response, waits);
             response.disconnect();
@@ -321,7 +323,17 @@ final class Http {
 
     private static void check(String url, HttpURLConnection response) {
         int status = status(response);
+        if (status == 429) throw new RateLimitedException(url + " returned HTTP 429", waitSeconds(response, 0));
         if (status >= 300) throw new EvokerException(url + " returned HTTP " + status);
+    }
+
+    /** Threads that don't keep evoker running. */
+    static ExecutorService threads(int most) {
+        return Executors.newFixedThreadPool(most, task -> {
+            Thread thread = new Thread(task);
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 
     private static MessageDigest digest(String algo) {

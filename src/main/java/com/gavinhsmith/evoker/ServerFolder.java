@@ -157,11 +157,16 @@ final class ServerFolder {
         String resourcePack = null;
         Map<String, String> names = FileNames.of(lock);
         Installer.Placed placed = new Installer.Placed(dir, before.files(), installedLock());
+        serverSide(lock).content().forEach((key, entry) -> {
+            Path folder = installer.folder(entry.type(), levelName);
+            if (folder == null) progress.next();
+            else installer.expect(key, entry, folder, names.get(key), placed);
+        });
+        installer.start();
         for (Map.Entry<String, Lock.Entry> e : lock.content().entrySet()) {
             String key = e.getKey();
             Lock.Entry entry = e.getValue();
             if (!entry.sides().contains("server")) continue;
-            progress.next();
             if (entry.type().equals("resourcepack")) {
                 if (resourcePack == null) {
                     resourcePack = key;
@@ -175,6 +180,7 @@ final class ServerFolder {
             Path folder = installer.folder(entry.type(), levelName);
             if (folder != null) installer.place(key, entry, folder, names.get(key), placed, (from, to) -> { });
         }
+        installer.finish();
         files.addAll(placed.files);
         for (String old : before.files()) {
             if (!files.contains(old)) installer.delete("no longer in the pack", dir.resolve(old));
@@ -193,6 +199,7 @@ final class ServerFolder {
     /** server start: syncs (unless syncOnStart is off; never blocking), then runs the server; its exit code. */
     int start() {
         requireSource();
+        Main.log("evoker " + Main.VERSION); // for the server's log: a running server keeps the evoker it started with
         if (Config.server(dir).bool("syncOnStart")) {
             try {
                 sync(false, "text");

@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.Socket;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -85,6 +87,17 @@ class PackServerTest {
         HttpURLConnection post = send("POST", Manifest.FILE);
         assertEquals(405, post.getResponseCode());
         assertTrue(post.getHeaderField("Allow").contains("GET"));
+    }
+
+    @Test
+    void aSlowClientDoesNotKeepOthersWaiting() throws IOException {
+        try (Socket slow = new Socket(InetAddress.getLoopbackAddress(), server.getAddress().getPort())) {
+            slow.getOutputStream().write("GET /".getBytes());
+            slow.getOutputStream().flush();
+            HttpURLConnection other = send("GET", Manifest.FILE);
+            other.setReadTimeout(10_000);
+            assertEquals(200, other.getResponseCode());
+        }
     }
 
     @Test

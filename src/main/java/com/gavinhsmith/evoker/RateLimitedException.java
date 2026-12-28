@@ -1,8 +1,12 @@
 package com.gavinhsmith.evoker;
 
-/** An upstream still refuses requests (HTTP 429) after waiting: stop, rather than treat it as "no such version". */
+/** An upstream refuses requests (HTTP 429), also after waiting if that was asked for: not the same as "no such version". */
 final class RateLimitedException extends EvokerException {
-    RateLimitedException(String message) {
+    /** When it may answer again. */
+    final int seconds;
+
+    RateLimitedException(String message, int seconds) {
         super(message);
+        this.seconds = seconds;
     }
 }
