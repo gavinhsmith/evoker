@@ -58,7 +58,7 @@ When Modrinth, Hangar or a loader's API answers that there were too many request
 |---|---|
 | `server install <pack> [--accept-eula]` | Installs the pack as a server in the **current folder**: the server jar, every server-side entry, and the [`.evoker` folder](Servers#evoker-folder). Asks you to accept the Minecraft EULA unless `--accept-eula` is given. |
 | `server sync [--dry-run]` | Fetches the pack again from where it was installed from, and applies the changes. `--dry-run` prints what would change, changing nothing. |
-| `server start` | Runs `server sync` (unless `syncOnStart` is off), then runs the server as a child process. The console is passed through; evoker exits with the server's exit code. |
+| `server start` | Prints evoker's version, runs `server sync` (unless `syncOnStart` is off), then runs the server as a child process. The console is passed through; evoker exits with the server's exit code. |
 | `server command` | Prints the command `server start` runs, on one line (quoted for a shell where needed). Offline. |
 
 See [Servers](Servers).
