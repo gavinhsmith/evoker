@@ -138,7 +138,8 @@ class TerminalTest {
         assertFalse(err.contains("\033"), err);
         assertTrue(err.contains("Evil]0;title Pack"), err);
 
-        String json = Output.out(() -> Terminal.json("{\"name\": \"a\u202eb\"}"));
-        assertTrue(json.contains("a\u202eb"), "JSON is for scripts, as it is");
+        // An ESC, which safe would drop (and which every code page can print: not Windows' cp1252 a bidi override)
+        String json = Output.out(() -> Terminal.json("{\"name\": \"a\033b\"}"));
+        assertTrue(json.contains("a\033b"), "JSON is for scripts, as it is");
     }
 }
