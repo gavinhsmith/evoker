@@ -1,6 +1,7 @@
 package com.gavinhsmith.evoker;
 
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Desktop;
 import java.awt.Dimension;
@@ -105,7 +106,7 @@ final class Dialogs {
     /** Lists of optional content and a pack's messages scroll when they are higher than this. */
     private static final int SCROLL_HEIGHT = Look.px(300);
 
-    private static final String EVOKER = "https://github.com/gavinhsmith/evoker";
+    private static final String AUTHOR = "https://github.com/gavinhsmith";
 
     /** This evoker's version, which every window shows. */
     static String version = Main.VERSION;
@@ -187,22 +188,30 @@ final class Dialogs {
     /** How long the window that says everything is up to date waits before it launches. */
     private static final int SECONDS = 3;
 
-    /** "Managed by evoker v0.12.0", evoker being a link. */
+    /** "Managed by evoker v0.12.0", and who made it. */
     private static JPanel footer() {
-        JLabel evoker = label("<html><font color='" + Look.link() + "'><u>evoker</u></font></html>");
-        evoker.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        evoker.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                browse(EVOKER);
-            }
-        });
         JPanel footer = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         footer.add(label("Managed by "));
-        footer.add(evoker);
-        footer.add(label((SelfUpdate.published(version) ? " v" : " ") + version
-                + (SelfUpdate.isBeta(version) ? ", a beta: it may have bugs" : "")));
+        footer.add(link("evoker", AUTHOR + "/evoker"));
+        footer.add(label((SelfUpdate.published(version) ? " v" : " ") + version + "  \u00b7  Made w/ <3 by "));
+        footer.add(link("gavinhsmith", AUTHOR));
+        double fits = (double) CONTENT_WIDTH / footer.getPreferredSize().width; // fonts differ in width
+        for (Component c : footer.getComponents()) {
+            if (fits < 1) c.setFont(c.getFont().deriveFont((float) Math.floor(c.getFont().getSize2D() * fits)));
+        }
         return footer;
+    }
+
+    private static JLabel link(String text, String url) {
+        JLabel link = label("<html><font color='" + Look.link() + "'><u>" + text + "</u></font></html>");
+        link.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        link.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                browse(url);
+            }
+        });
+        return link;
     }
 
     /** Plain text, as a pack's name isn't markup, unless it is <html>. */

@@ -70,14 +70,14 @@ class DialogsTest {
     void everyWindowSaysWhichEvokerThisIs() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             try {
-                Dialogs.version = "0.12.0";
-                Dialogs.Window release = Dialogs.messageWindow("P", "short");
-                assertTrue(texts(release).contains("Managed by ") && texts(release).contains(" v0.12.0\n"), texts(release));
+                int width = Dialogs.messageWindow("P", "short").getPreferredSize().width;
                 Dialogs.version = "0.12.0-beta.14";
-                Dialogs.Window beta = Dialogs.messageWindow("P", "short");
-                assertEquals(release.getPreferredSize().width, beta.getPreferredSize().width);
-                assertTrue(texts(beta).contains(" v0.12.0-beta.14, a beta: it may have bugs"), texts(beta));
-                assertFalse(texts(release).contains("beta"), texts(release));
+                Dialogs.Window window = Dialogs.messageWindow("P", "short");
+                assertEquals(width, window.getPreferredSize().width);
+                assertTrue(texts(window).contains("Managed by "), texts(window));
+                assertTrue(texts(window).contains(" v0.12.0-beta.14 "), texts(window));
+                Dialogs.version = "0.12.0-beta.14000000000000000";
+                assertEquals(width, Dialogs.messageWindow("P", "short").getPreferredSize().width, "smaller text");
             } finally {
                 Dialogs.version = Main.VERSION;
             }
