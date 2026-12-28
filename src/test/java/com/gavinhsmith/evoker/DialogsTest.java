@@ -127,6 +127,8 @@ class DialogsTest {
                 assertEquals(without.width, window.getPreferredSize().width);
                 javax.swing.Icon icon = icon(window);
                 assertEquals(icon.getIconWidth() / 2, icon.getIconHeight(), "not stretched");
+                assertTrue(((java.awt.Container) window.getComponent(0)).getComponent(0).getPreferredSize().height < icon.getIconWidth(),
+                        "less text stays at the top");
                 for (int words : new int[] {1, 3, 500}) {
                     window = Dialogs.welcomeWindow(pack("P", "G", String.join(" ", Collections.nCopies(words, "Cozy"))), null);
                     assertEquals(without.width, window.getPreferredSize().width);

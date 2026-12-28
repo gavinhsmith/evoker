@@ -152,8 +152,6 @@ final class Dialogs {
             if (description != null) {
                 names = column(GAP, names, line(description, icon == null ? CONTENT_WIDTH : CONTENT_WIDTH - iconSize - GAP));
             }
-            int room = icon == null ? 0 : Math.max(0, iconSize - names.getPreferredSize().height); // centers less text
-            names.setBorder(BorderFactory.createEmptyBorder(room / 2, 0, room - room / 2, 0));
             JPanel header = new JPanel(new BorderLayout(GAP, 0));
             header.add(names, BorderLayout.CENTER);
             if (icon != null) {
