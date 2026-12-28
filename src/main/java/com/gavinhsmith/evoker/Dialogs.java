@@ -8,13 +8,17 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
+import java.awt.Image;
 import java.awt.Insets;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -23,9 +27,12 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.Icon;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
@@ -37,6 +44,7 @@ import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JRootPane;
 import javax.swing.JScrollPane;
+import javax.swing.JSeparator;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -106,13 +114,17 @@ final class Dialogs {
     /** Lists of optional content and a pack's messages scroll when they are higher than this. */
     private static final int SCROLL_HEIGHT = Look.px(300);
 
+    /** The folder of the instance Prism runs us for, or null. */
+    static String instance = System.getenv("INST_DIR");
+
     private static final String AUTHOR = "https://github.com/gavinhsmith";
 
     /** This evoker's version, which every window shows. */
     static String version = Main.VERSION;
 
     /**
-     * What is in a window: the pack's name with a status under it, a body (or null), buttons, the first
+     * What is in a window: the pack's icon (if it has one, as high as a name, a status and a line of description)
+     * beside its name with a status under it, a body (or null), buttons, the first
      * being the default one, and which evoker this is.
      */
     static final class Window extends JPanel {
@@ -124,12 +136,29 @@ final class Dialogs {
         private Timer timer;
 
         Window(String pack, String status, JComponent body, String... labels) {
+            this(pack, status, null, body, labels);
+        }
+
+        /** description: what the pack says it is (Markdown), under the status, or null. */
+        Window(String pack, String status, String description, JComponent body, String[] labels) {
             super(new BorderLayout(0, body == null ? GAP / 2 : GAP)); // without a body, there are two gaps between
             setBorder(BorderFactory.createEmptyBorder(GAP, GAP, GAP, GAP));
             this.status = label(status);
             JLabel name = label(pack);
             name.setFont(Look.font(true));
-            JPanel header = column(NEAR, name, this.status);
+            BufferedImage icon = icon();
+            JPanel names = column(NEAR, name, this.status);
+            int iconSize = names.getPreferredSize().height + GAP + label(" ").getPreferredSize().height;
+            if (description != null) {
+                names = column(GAP, names, line(description, icon == null ? CONTENT_WIDTH : CONTENT_WIDTH - iconSize - GAP));
+            }
+            JPanel header = new JPanel(new BorderLayout(GAP, 0));
+            header.add(names, BorderLayout.CENTER);
+            if (icon != null) {
+                JLabel label = new JLabel(fit(icon, iconSize));
+                label.setVerticalAlignment(JLabel.TOP);
+                header.add(label, BorderLayout.WEST);
+            }
             header.setPreferredSize(new Dimension(CONTENT_WIDTH, header.getPreferredSize().height)); // a long name is cut off
             add(header, BorderLayout.NORTH);
             if (body != null) add(body, BorderLayout.CENTER);
@@ -187,6 +216,23 @@ final class Dialogs {
 
     /** How long the window that says everything is up to date waits before it launches. */
     private static final int SECONDS = 3;
+
+    /** The icon Prism shows for the instance, or null if it has none of its own. */
+    private static BufferedImage icon() {
+        Path file = instance == null ? null : PrismInstance.icon(Paths.get(instance));
+        try {
+            return file == null ? null : ImageIO.read(file.toFile());
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** image, as large as fits in a square of size. */
+    private static Icon fit(BufferedImage image, int size) {
+        double scale = (double) size / Math.max(image.getWidth(), image.getHeight());
+        return new ImageIcon(image.getScaledInstance(Math.max(1, (int) (image.getWidth() * scale)),
+                Math.max(1, (int) (image.getHeight() * scale)), Image.SCALE_SMOOTH));
+    }
 
     /** "Managed by evoker v0.12.0", and who made it. */
     private static JPanel footer() {
@@ -320,18 +366,20 @@ final class Dialogs {
     }
 
     /** What evoker is and does, before it installs a pack for the first time; false to quit (or if closed). */
-    static boolean welcome(String pack, String readme) {
-        return onEdt(() -> show(pack, welcomeWindow(pack, readme))) == 0;
+    static boolean welcome(Manifest pack, String readme) {
+        return onEdt(() -> show(pack.name(), welcomeWindow(pack, readme))) == 0;
     }
 
-    /** readme: the pack's own words (Markdown), or null. */
-    static Window welcomeWindow(String pack, String readme) {
-        JLabel now = text("evoker will now download the pack's mods, resource packs, shaders and configs.", CONTENT_WIDTH);
-        JLabel later = text("Before later launches it checks for a new version of the pack, and asks you before updating."
-                + " Your worlds, and files you add yourself, are left alone.", CONTENT_WIDTH);
-        return new Window(pack, "Ready to install", readme == null ? column(GAP, now, later)
-                : column(GAP, now, later, markdown(readme)),
-                "Install", "Quit");
+    /** The pack's description and readme (Markdown, or null) are its own words; the rest is evoker's. */
+    static Window welcomeWindow(Manifest pack, String readme) {
+        List<JComponent> body = new ArrayList<>();
+        if (readme != null) body.add(markdown(readme));
+        else if (pack.description() != null) body.add(new JSeparator()); // what follows is evoker's, not the pack's
+        body.add(text("evoker will now download this pack's mods, resource packs, shaders, and configs.", CONTENT_WIDTH));
+        body.add(text("evoker allows pack maintainers to keep your modpack up to date without messing with your options.",
+                CONTENT_WIDTH));
+        return new Window(pack.name(), pack.author() == null ? "Ready to install" : "by " + pack.author(),
+                pack.description(), column(GAP, body.toArray(new JComponent[0])), new String[] {"Install", "Quit"});
     }
 
     /**
@@ -363,8 +411,25 @@ final class Dialogs {
         return panel;
     }
 
-    /** A pack's text. Links open in the browser. */
+    /** A pack's text in a box. */
     private static JComponent markdown(String text) {
+        JEditorPane pane = pane(Markdown.html(text));
+        pane.setBorder(BorderFactory.createEmptyBorder(ROOM, ROOM, ROOM - Look.px(8), ROOM)); // the last paragraph has 8 under it
+        return scroll(pane);
+    }
+
+    /** A pack's text of one line of Markdown, wrapped to width, without a box. */
+    private static JComponent line(String text, int width) {
+        JEditorPane pane = pane(Markdown.html(text).replaceAll("</?p>", "")); // paragraphs have space under them
+        pane.setBorder(BorderFactory.createEmptyBorder());
+        pane.setOpaque(false);
+        pane.setSize(width, Short.MAX_VALUE); // wraps the text, which tells its height
+        pane.setPreferredSize(new Dimension(width, pane.getPreferredSize().height));
+        return pane;
+    }
+
+    /** Text in a pack's words. Links open in the browser. */
+    private static JEditorPane pane(String html) {
         JEditorPane pane = new JEditorPane();
         pane.setContentType("text/html");
         pane.setEditable(false);
@@ -372,7 +437,6 @@ final class Dialogs {
         pane.setFont(Look.font(false));
         pane.setForeground(UIManager.getColor("Label.foreground"));
         pane.setBackground(UIManager.getColor("Panel.background"));
-        pane.setBorder(BorderFactory.createEmptyBorder(ROOM, ROOM, ROOM - Look.px(8), ROOM)); // the last paragraph has 8 under it
         StyleSheet style = ((HTMLDocument) pane.getDocument()).getStyleSheet();
         style.addRule("body { margin: 0 }");
         style.addRule("a { color: " + Look.link() + " }");
@@ -381,11 +445,12 @@ final class Dialogs {
         style.addRule("p, ul, ol, pre { margin-top: 0; margin-bottom: " + Look.px(8) + " }");
         style.addRule("ul, ol { margin-left: " + Look.px(20) + " }");
         ((DefaultCaret) pane.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE); // stays at the top
-        pane.setText(Markdown.html(text));
+        // Swing ignores a rule for lines, but not this.
+        pane.setText(html.replace("<hr>", "<hr style='margin-bottom: " + Look.px(8) + "'>"));
         pane.addHyperlinkListener(e -> {
             if (e.getEventType() == HyperlinkEvent.EventType.ACTIVATED && e.getURL() != null) browse(e.getURL().toString());
         });
-        return scroll(pane);
+        return pane;
     }
 
     /** The space around what is in a box. */

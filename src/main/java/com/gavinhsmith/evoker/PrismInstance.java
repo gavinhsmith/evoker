@@ -258,10 +258,10 @@ final class PrismInstance {
     /**
      * sync, with askToUpdate deciding what happens when the pack changed (update, play the installed version, or stop
      * the launch) and when it didn't. An instance that has nothing installed yet (on its
-     * first launch) asks askToInstall (pack name, its README.md or null) instead, false stopping the launch, which also stops if the pack
+     * first launch) asks askToInstall (the pack, its README.md or null) instead, false stopping the launch, which also stops if the pack
      * can't be fetched.
      */
-    static int sync(Http http, String github, String ref, BiPredicate<String, String> askToInstall, AskToUpdate askToUpdate) {
+    static int sync(Http http, String github, String ref, BiPredicate<Manifest, String> askToInstall, AskToUpdate askToUpdate) {
         PrismInstance instance = find(http, ref);
         instance.hook();
         if (SelfUpdate.isBeta(Main.VERSION)) {
@@ -287,7 +287,7 @@ final class PrismInstance {
             checked = false;
         }
         boolean fresh = installed == null;
-        if (fresh && !askToInstall.test(pack.manifest().name(), Pack.text(http, instance.source(), Pack.README))) {
+        if (fresh && !askToInstall.test(pack.manifest(), Pack.text(http, instance.source(), Pack.README))) {
             Main.log("launch cancelled; nothing was installed, and the next launch asks again");
             return 1;
         }
@@ -483,6 +483,24 @@ final class PrismInstance {
         return Compat.orElse(readIni(dir.resolve("instance.cfg")).get("name"), dir.getFileName().toString());
     }
 
+    /** The icon of the instance in dir, or null if it is one of Prism's own. */
+    static Path icon(Path dir) {
+        String key = readIni(dir.resolve("instance.cfg")).get("iconKey");
+        if (key == null) return null;
+        List<Path> folders = new ArrayList<>(listOf(dir.toAbsolutePath().resolve("../../icons").normalize()));
+        try {
+            folders.add(folders().icons());
+        } catch (EvokerException e) {
+            // Prism's folder isn't where it usually is; its icons are most likely next to its instances
+        }
+        for (Path folder : folders) {
+            for (String extension : listOf("png", "jpg")) {
+                Path file = folder.resolve(key + "." + extension);
+                if (Files.isRegularFile(file)) return file.toAbsolutePath().normalize();
+            }
+        }
+        return null;
+    }
 
     /** The instance's own evoker.jar (an exported instance), or null when it runs an installed evoker. */
     Path bundledJar() {
@@ -733,7 +751,7 @@ final class PrismInstance {
             }
         }
         if (!skipped.isEmpty()) Main.warn("skipping " + skipped.size() + " files evoker doesn't handle: " + skipped);
-        return new Mrpack(Compat.orElse(cfg.get("name"), dir.getFileName().toString()), "", importGame(dir),
+        return new Mrpack(Compat.orElse(cfg.get("name"), dir.getFileName().toString()), null, null, "", importGame(dir),
                 files, overrideFiles(dir, optionsTxt).size());
     }
 

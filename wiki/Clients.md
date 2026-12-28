@@ -36,7 +36,7 @@ Nothing in the pack is downloaded yet. Launch the instance from Prism for that; 
 
 ## The first launch
 
-A window says what evoker does and shows the pack's [`README.md`](#messages-from-the-pack), with **Install** and **Quit**.
+A window shows the pack's [author](evoker-json#author), its [description](evoker-json#description), its [`README.md`](#messages-from-the-pack) in a box (or a line, without one), and what evoker does, with **Install** and **Quit**.
 
 - **Install** asks about each optional entry, showing its title and description; entries in a [group](Content-Sources#groups) are one question. Then it downloads every entry whose `sides` include `client`, checking each file against its locked hash, and the pack's client [overrides](Overrides), and the game starts.
 - **Quit** (or closing the window) stops the launch with nothing installed; the next launch asks again.
@@ -103,7 +103,7 @@ Prism saves its own copy of `mmc-pack.json` about five seconds after loading it,
 
 **While files download**, a window shows two bars: the whole pack (file 41 of 128) and the file being downloaded, by name and size. It opens only when something has to be downloaded.
 
-**The windows** show the pack's name at the top, and at the bottom which evoker manages it, with a link to its GitHub page. They look like your desktop's own, or like plain Java where Java can't tell (Java 8 on most Linux desktops). Their size follows your desktop's display scale. To set it yourself, start Prism with the environment variable `JAVA_TOOL_OPTIONS=-Devoker.scale=1.5` (from 0.5 to 4; 1 is the size on an ordinary screen).
+**The windows** show the pack's icon (if it has one) and name at the top, and at the bottom which evoker manages it, with a link to its GitHub page. They look like your desktop's own, or like plain Java where Java can't tell (Java 8 on most Linux desktops). Their size follows your desktop's display scale. To set it yourself, start Prism with the environment variable `JAVA_TOOL_OPTIONS=-Devoker.scale=1.5` (from 0.5 to 4; 1 is the size on an ordinary screen).
 
 **Launching is never blocked by updates:** if the pack can't be fetched (offline, the URL is gone) or a file can't be downloaded, evoker warns and the game launches with what's installed, without a window. A file that doesn't match its locked hash is never installed.
 
@@ -117,7 +117,7 @@ evoker client sync "My Pack"
 
 A pack's author can tell players something with two Markdown files next to `evoker.json`:
 
-- **`README.md`** is shown in the [first-launch](#the-first-launch) window, under what evoker says about itself.
+- **`README.md`** is shown in the [first-launch](#the-first-launch) window, under the pack's description.
 - **`UPDATE.md`** is shown in the update window, above the list of changes. Rewrite it when you publish something worth telling. Players see it with the next update that changes something for them, once: a message they already had isn't shown again, so it can stay there. Someone who skipped versions sees only the current one.
 
 Headings, paragraphs, lists, bold, italics, code and `http(s)` links are shown; links open in the browser. Images and HTML are left out. A long text scrolls. `evoker client sync` in a terminal prints the update message.

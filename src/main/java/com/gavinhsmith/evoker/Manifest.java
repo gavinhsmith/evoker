@@ -24,13 +24,15 @@ final class Manifest extends Value {
     static final List<String> TYPES = listOf("mod", "plugin", "datapack", "resourcepack", "shaderpack");
 
     private final String name;
+    private final String author;
+    private final String description;
     private final String side;
     private final Game game;
     private final Jvm jvm;
     private final Map<String, Content> content;
 
-    @ConstructorProperties({"name", "side", "game", "jvm", "content"})
-    Manifest(String name, String side, Game game, Jvm jvm, Map<String, Content> content) {
+    @ConstructorProperties({"name", "author", "description", "side", "game", "jvm", "content"})
+    Manifest(String name, String author, String description, String side, Game game, Jvm jvm, Map<String, Content> content) {
         if (name == null || name.trim().isEmpty()) throw new EvokerException(FILE + " is missing \"name\"");
         side = checkSide(side, "\"side\"");
         if (side == null) throw new EvokerException(FILE + " is missing \"side\" (client, server or both)");
@@ -39,6 +41,8 @@ final class Manifest extends Value {
         if (content != null) content.forEach((k, v) -> normalized.put(key(k), v));
         content = normalized;
         this.name = name;
+        this.author = line(author);
+        this.description = line(description);
         this.side = side;
         this.game = game;
         this.jvm = jvm == null || jvm.client() == null && jvm.server() == null ? null : jvm;
@@ -46,11 +50,26 @@ final class Manifest extends Value {
     }
 
     Manifest(String name, String side, Game game, Map<String, Content> content) {
-        this(name, side, game, null, content);
+        this(name, null, null, side, game, null, content);
+    }
+
+    /** Text on one line, or null if there is none. */
+    private static String line(String text) {
+        return text == null || text.trim().isEmpty() ? null : text.trim().replaceAll("\\s+", " ");
     }
 
     String name() {
         return name;
+    }
+
+    /** Who made the pack, or null. */
+    String author() {
+        return author;
+    }
+
+    /** What the pack is, in a sentence or two, or null. */
+    String description() {
+        return description;
     }
 
     String side() {
@@ -72,7 +91,7 @@ final class Manifest extends Value {
 
     @Override
     Object[] values() {
-        return new Object[] {name, side, game, jvm, content};
+        return new Object[] {name, author, description, side, game, jvm, content};
     }
 
     /** "sodium" means "modrinth:sodium". */
@@ -139,16 +158,20 @@ final class Manifest extends Value {
         }
     }
 
+    Manifest withAbout(String author, String description) {
+        return new Manifest(name, author, description, side, game, jvm, content);
+    }
+
     Manifest withContent(Map<String, Content> content) {
-        return new Manifest(name, side, game, jvm, content);
+        return new Manifest(name, author, description, side, game, jvm, content);
     }
 
     Manifest withJvm(Jvm jvm) {
-        return new Manifest(name, side, game, jvm, content);
+        return new Manifest(name, author, description, side, game, jvm, content);
     }
 
     Manifest withGame(Game game) {
-        return new Manifest(name, side, game, jvm, content);
+        return new Manifest(name, author, description, side, game, jvm, content);
     }
 
     void write(Path dir) {

@@ -22,13 +22,19 @@ import java.util.zip.ZipFile;
  */
 final class Mrpack extends Value {
     private final String name;
+    private final String author;
+    private final String description;
     private final String version;
     private final Manifest.Game game;
     private final List<PackFile> files;
     private final int overrides;
 
-    Mrpack(String name, String version, Manifest.Game game, List<PackFile> files, int overrides) {
+    /** author and description are null where the pack doesn't say. */
+    Mrpack(String name, String author, String description, String version, Manifest.Game game, List<PackFile> files,
+            int overrides) {
         this.name = name;
+        this.author = author;
+        this.description = description;
         this.version = version;
         this.game = game;
         this.files = files;
@@ -37,6 +43,14 @@ final class Mrpack extends Value {
 
     String name() {
         return name;
+    }
+
+    String author() {
+        return author;
+    }
+
+    String description() {
+        return description;
     }
 
     String version() {
@@ -57,7 +71,7 @@ final class Mrpack extends Value {
 
     @Override
     Object[] values() {
-        return new Object[] {name, version, game, files, overrides};
+        return new Object[] {name, author, description, version, game, files, overrides};
     }
 
     /** A file the pack downloads. client / server are its env: required, optional, unsupported, or unknown (packwiz). */
@@ -138,7 +152,8 @@ final class Mrpack extends Value {
                     f.path("downloads").path(0).asText(""), f.path("env").path("client").asText("required"),
                     f.path("env").path("server").asText("required")));
         }
-        return new Mrpack(index.path("name").asText(""), index.path("versionId").asText(""), game, files, overrides);
+        return new Mrpack(index.path("name").asText(""), null, index.path("summary").asText(null), index.path("versionId").asText(""),
+                game, files, overrides);
     }
 
     /** Copies overrides/, client-overrides/ and server-overrides/ into a pack folder, as they are. */
@@ -162,15 +177,17 @@ final class Mrpack extends Value {
         private final String game;
         private final String versionId;
         private final String name;
+        private final String summary;
         private final List<IndexFile> files;
         private final Map<String, String> dependencies;
 
-        Index(int formatVersion, String game, String versionId, String name, List<IndexFile> files,
+        Index(int formatVersion, String game, String versionId, String name, String summary, List<IndexFile> files,
                 Map<String, String> dependencies) {
             this.formatVersion = formatVersion;
             this.game = game;
             this.versionId = versionId;
             this.name = name;
+            this.summary = summary;
             this.files = files;
             this.dependencies = dependencies;
         }
@@ -191,6 +208,10 @@ final class Mrpack extends Value {
             return name;
         }
 
+        String summary() {
+            return summary;
+        }
+
         List<IndexFile> files() {
             return files;
         }
@@ -201,7 +222,7 @@ final class Mrpack extends Value {
 
         @Override
         Object[] values() {
-            return new Object[] {formatVersion, game, versionId, name, files, dependencies};
+            return new Object[] {formatVersion, game, versionId, name, summary, files, dependencies};
         }
     }
 
@@ -315,7 +336,7 @@ final class Mrpack extends Value {
         if (loader != null) dependencies.put(loader, lock.game().build());
 
         TreeMap<String, byte[]> entries = new TreeMap<>();
-        Index index = new Index(1, "minecraft", versionId(pack), manifest.name(), files, dependencies);
+        Index index = new Index(1, "minecraft", versionId(pack), manifest.name(), manifest.description(), files, dependencies);
         entries.put("modrinth.index.json", (Json.string(index) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
         lock.overrideFiles().keySet().forEach(path -> entries.put(path, Main.read(Overrides.inside(pack, path))));
         Main.writeZip(out, entries);

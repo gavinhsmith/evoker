@@ -5,11 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.image.BufferedImage;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class DialogsTest {
     private static Dialogs.Window countdown(int tick, CountDownLatch closed) throws Exception {
@@ -48,6 +53,24 @@ class DialogsTest {
         assertEquals(1, window.pressed());
     }
 
+    private static Manifest pack(String name, String author, String description) {
+        return new Manifest(name, "both", new Manifest.Game("1.21.4", "fabric", null), null).withAbout(author, description);
+    }
+
+    @Test
+    void theFirstLaunchSaysWhoMadeThePackAndWhatItIs() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            String texts = texts(Dialogs.welcomeWindow(pack("P", "Gavin <G>", "Cozy & **small**"), "# Rules"));
+            assertTrue(texts.contains("by Gavin <G>\n"), texts);
+            assertTrue(texts.matches("(?s).*Cozy &amp; <b>small</b>.*Rules.*evoker will now.*"), "the pack's words, then evoker's: " + texts);
+            assertFalse(texts.contains("---"), "the box divides them: " + texts);
+            texts = texts(Dialogs.welcomeWindow(pack("P", null, "Cozy"), null));
+            assertTrue(texts.matches("(?s).*Cozy.*---.*evoker will now.*"), texts);
+            texts = texts(Dialogs.welcomeWindow(pack("P", null, null), null));
+            assertTrue(texts.contains("Ready to install") && !texts.contains("<body") && !texts.contains("---"), "only evoker's words: " + texts);
+        });
+    }
+
     @Test
     void everyWindowIsAsWide() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
@@ -55,7 +78,7 @@ class DialogsTest {
             int width = Dialogs.messageWindow("P", "short").getPreferredSize().width;
             for (Dialogs.Window window : listOf(Dialogs.upToDateWindow("P", "Launch", "Quit"),
                     Dialogs.updateEvokerWindow(longName, "0.10.0", "0.11.0"),
-                    Dialogs.welcomeWindow(longName, "# Hi\n\n" + longName),
+                    Dialogs.welcomeWindow(pack(longName, longName, longName), "# Hi\n\n" + longName),
                     Dialogs.updateWindow("P", "hello", Collections.nCopies(20, "modrinth:a: added 1"), "note",
                             "Update", "Optional resources", "Play current", "Exit"),
                     new Dialogs.ProgressWindow(longName).window(),
@@ -84,10 +107,52 @@ class DialogsTest {
         });
     }
 
+    private static javax.swing.Icon icon(Dialogs.Window window) {
+        return ((javax.swing.JLabel) ((java.awt.Container) window.getComponent(0)).getComponent(1)).getIcon();
+    }
+
+    @Test
+    void thePacksIconIsAsHighInEveryWindow(@TempDir Path prism) throws Exception {
+        Path dir = Files.createDirectories(prism.resolve("instances/P"));
+        Files.createDirectories(prism.resolve("icons"));
+        Compat.writeString(dir.resolve("instance.cfg"), "name=P\niconKey=evoker-P\n");
+        ImageIO.write(new BufferedImage(200, 100, BufferedImage.TYPE_INT_RGB), "png", prism.resolve("icons/evoker-P.png").toFile());
+        SwingUtilities.invokeAndWait(() -> {
+            String instance = Dialogs.instance;
+            try {
+                Dialogs.instance = null;
+                java.awt.Dimension without = Dialogs.messageWindow("P", "short").getPreferredSize();
+                Dialogs.instance = dir.toString();
+                Dialogs.Window window = Dialogs.messageWindow("P", "short");
+                assertEquals(without.width, window.getPreferredSize().width);
+                javax.swing.Icon icon = icon(window);
+                assertEquals(icon.getIconWidth() / 2, icon.getIconHeight(), "not stretched");
+                assertTrue(((java.awt.Container) window.getComponent(0)).getComponent(0).getPreferredSize().height < icon.getIconWidth(),
+                        "less text stays at the top");
+                for (int words : new int[] {1, 3, 500}) {
+                    window = Dialogs.welcomeWindow(pack("P", "G", String.join(" ", Collections.nCopies(words, "Cozy"))), null);
+                    assertEquals(without.width, window.getPreferredSize().width);
+                    assertEquals(icon.getIconWidth(), icon(window).getIconWidth(), "whatever the description");
+                    int text = ((java.awt.Container) window.getComponent(0)).getComponent(0).getPreferredSize().height;
+                    if (words == 500) assertTrue(text > icon.getIconWidth());
+                    else assertEquals(icon.getIconWidth(), text, 2, "the name, author and one line of description");
+                }
+                Files.write(prism.resolve("icons/evoker-P.png"), new byte[] {1, 2, 3});
+                assertEquals(without, Dialogs.messageWindow("P", "short").getPreferredSize(), "not an image");
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            } finally {
+                Dialogs.instance = instance;
+            }
+        });
+    }
+
     private static String texts(java.awt.Container in) {
         StringBuilder texts = new StringBuilder();
         for (java.awt.Component c : in.getComponents()) {
             if (c instanceof javax.swing.JLabel) texts.append(((javax.swing.JLabel) c).getText()).append('\n');
+            if (c instanceof javax.swing.JSeparator) texts.append("---\n");
+            if (c instanceof javax.swing.JEditorPane) texts.append(((javax.swing.JEditorPane) c).getText()).append('\n');
             if (c instanceof java.awt.Container) texts.append(texts((java.awt.Container) c));
         }
         return texts.toString();
