@@ -26,7 +26,7 @@ Both scripts install the latest release; set `EVOKER_VERSION` (e.g. `v0.1.0`) fo
 
 ### Betas
 
-The newest work on evoker is published as a beta, replaced with every change. It may have bugs; try it on a copy of your pack or server.
+The newest work on evoker is published as a beta with every change. It may have bugs; try it on a copy of your pack or server. Each beta, from `0.14.0-beta.3` on, is also kept as a prerelease of its own on the [releases page](https://github.com/gavinhsmith/evoker/releases) (`v0.14.0-beta.3`), with its `evoker.jar`.
 
 - Switch to it with `evoker self-update --beta`. From then on `evoker self-update` installs newer betas. `evoker self-update --release` goes back to the newest release.
 - `evoker self-update --beta --version 0.12.0-beta.3` installs a specific beta (from `0.12.0-beta.3` on; earlier ones weren't kept).

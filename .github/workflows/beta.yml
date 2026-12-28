@@ -1,6 +1,7 @@
 name: Beta
 
-# Every push to beta that passes CI replaces the "beta-build" prerelease, which evoker self-update --beta installs.
+# Every push to beta that passes CI is published twice: as its own prerelease (v<version>, e.g. v0.14.0-beta.3), which
+# stays, and as the "beta-build" prerelease, which it replaces and which evoker self-update --beta reads.
 on:
   push:
     branches: [beta]
@@ -56,7 +57,21 @@ jobs:
 
           [What changed since the last release](https://github.com/$GITHUB_REPOSITORY/compare/release...$GITHUB_SHA)
           EOF
-          # Each beta also stays under its own name, for evoker self-update --beta --version.
+          # Its own prerelease, kept: never "latest", so evoker self-update (releases) and the install scripts skip it.
+          cat > own-notes.md <<EOF
+          A beta of evoker, built from the [beta branch](https://github.com/$GITHUB_REPOSITORY/tree/beta) at commit $GITHUB_SHA. It may have bugs.
+
+          - Install it with \`evoker self-update --beta --version $VERSION\` (evoker 0.12.0 or newer), or get the newest beta with \`evoker self-update --beta\`.
+
+          [What changed since the last release](https://github.com/$GITHUB_REPOSITORY/compare/release...$GITHUB_SHA)
+          EOF
+          if gh release view "v$VERSION" >/dev/null 2>&1; then # a rerun
+            gh release upload "v$VERSION" target/evoker.jar --clobber
+          else
+            gh release create "v$VERSION" target/evoker.jar --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "evoker $VERSION" --notes-file own-notes.md
+          fi
+          # Each beta also stays in beta-build under its own name, for evoker self-update --beta --version, which reads it there.
           cp target/evoker.jar "evoker-$VERSION.jar"
           # The tag stays where it was first made: only the jars, the name (self-update reads the version from it) and the notes change.
           if gh release view beta-build >/dev/null 2>&1; then

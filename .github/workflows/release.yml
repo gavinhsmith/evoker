@@ -2,7 +2,8 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    # Betas are tagged v<version>-beta.<n> by beta.yml, as prereleases of their own.
+    tags: ['v*', '!v*-beta.*']
 
 permissions:
   contents: write
@@ -12,12 +13,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the tags, for the notes below
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 8
           cache: maven
       - run: ./mvnw -B verify -Drevision="${GITHUB_REF_NAME#v}"
-      - run: gh release create "$GITHUB_REF_NAME" target/evoker.jar --generate-notes
+      - name: Publish
+        # Notes from the release before, not the newest beta tag.
+        run: |
+          previous="$(git tag --list 'v*' --sort=-v:refname | grep -v -- '-beta\.' | grep -vxF "$GITHUB_REF_NAME" | head -n 1 || true)"
+          gh release create "$GITHUB_REF_NAME" target/evoker.jar --generate-notes ${previous:+--notes-start-tag "$previous"}
         env:
           GH_TOKEN: ${{ github.token }}
