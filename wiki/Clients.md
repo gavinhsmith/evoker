@@ -36,7 +36,7 @@ Nothing in the pack is downloaded yet. Launch the instance from Prism for that; 
 
 ## The first launch
 
-A window shows the pack's [author](evoker-json#author), its [description](evoker-json#description) and [`README.md`](#messages-from-the-pack) in a box, and what evoker does, with **Install** and **Quit**.
+A window shows the pack's [author](evoker-json#author), its [description](evoker-json#description), its [`README.md`](#messages-from-the-pack) in a box, and what evoker does, with **Install** and **Quit**.
 
 - **Install** asks about each optional entry, showing its title and description; entries in a [group](Content-Sources#groups) are one question. Then it downloads every entry whose `sides` include `client`, checking each file against its locked hash, and the pack's client [overrides](Overrides), and the game starts.
 - **Quit** (or closing the window) stops the launch with nothing installed; the next launch asks again.
@@ -117,7 +117,7 @@ evoker client sync "My Pack"
 
 A pack's author can tell players something with two Markdown files next to `evoker.json`:
 
-- **`README.md`** is shown in the [first-launch](#the-first-launch) window, in the box with the pack's description.
+- **`README.md`** is shown in the [first-launch](#the-first-launch) window, under the pack's description.
 - **`UPDATE.md`** is shown in the update window, above the list of changes. Rewrite it when you publish something worth telling. Players see it with the next update that changes something for them, once: a message they already had isn't shown again, so it can stay there. Someone who skipped versions sees only the current one.
 
 Headings, paragraphs, lists, bold, italics, code and `http(s)` links are shown; links open in the browser. Images and HTML are left out. A long text scrolls. `evoker client sync` in a terminal prints the update message.

@@ -17,14 +17,12 @@ import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -329,8 +327,8 @@ final class Dialogs {
     /** The pack's description and readme (Markdown, or null) are its own words; the rest is evoker's. */
     static Window welcomeWindow(Manifest pack, String readme) {
         List<JComponent> body = new ArrayList<>();
-        String words = Stream.of(pack.description(), readme).filter(Objects::nonNull).collect(Collectors.joining("\n\n---\n\n"));
-        if (!words.isEmpty()) body.add(markdown(words)); // in a box, apart from what evoker says
+        if (pack.description() != null) body.add(line(pack.description()));
+        if (readme != null) body.add(markdown(readme));
         body.add(text("evoker will now download this pack's mods, resource packs, shaders, and configs.", CONTENT_WIDTH));
         body.add(text("evoker allows pack maintainers to keep your modpack up to date without messing with your options.",
                 CONTENT_WIDTH));
@@ -367,8 +365,25 @@ final class Dialogs {
         return panel;
     }
 
-    /** A pack's text. Links open in the browser. */
+    /** A pack's text in a box. */
     private static JComponent markdown(String text) {
+        JEditorPane pane = pane(Markdown.html(text));
+        pane.setBorder(BorderFactory.createEmptyBorder(ROOM, ROOM, ROOM - Look.px(8), ROOM)); // the last paragraph has 8 under it
+        return scroll(pane);
+    }
+
+    /** A pack's text of one line of Markdown, wrapped, without a box. */
+    private static JComponent line(String text) {
+        JEditorPane pane = pane(Markdown.html(text).replaceAll("</?p>", "")); // paragraphs have space under them
+        pane.setBorder(BorderFactory.createEmptyBorder());
+        pane.setOpaque(false);
+        pane.setSize(CONTENT_WIDTH, Short.MAX_VALUE); // wraps the text, which tells its height
+        pane.setPreferredSize(new Dimension(CONTENT_WIDTH, pane.getPreferredSize().height));
+        return pane;
+    }
+
+    /** Text in a pack's words. Links open in the browser. */
+    private static JEditorPane pane(String html) {
         JEditorPane pane = new JEditorPane();
         pane.setContentType("text/html");
         pane.setEditable(false);
@@ -376,7 +391,6 @@ final class Dialogs {
         pane.setFont(Look.font(false));
         pane.setForeground(UIManager.getColor("Label.foreground"));
         pane.setBackground(UIManager.getColor("Panel.background"));
-        pane.setBorder(BorderFactory.createEmptyBorder(ROOM, ROOM, ROOM - Look.px(8), ROOM)); // the last paragraph has 8 under it
         StyleSheet style = ((HTMLDocument) pane.getDocument()).getStyleSheet();
         style.addRule("body { margin: 0 }");
         style.addRule("a { color: " + Look.link() + " }");
@@ -386,11 +400,11 @@ final class Dialogs {
         style.addRule("ul, ol { margin-left: " + Look.px(20) + " }");
         ((DefaultCaret) pane.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE); // stays at the top
         // Swing ignores a rule for lines, but not this.
-        pane.setText(Markdown.html(text).replace("<hr>", "<hr style='margin-bottom: " + Look.px(8) + "'>"));
+        pane.setText(html.replace("<hr>", "<hr style='margin-bottom: " + Look.px(8) + "'>"));
         pane.addHyperlinkListener(e -> {
             if (e.getEventType() == HyperlinkEvent.EventType.ACTIVATED && e.getURL() != null) browse(e.getURL().toString());
         });
-        return scroll(pane);
+        return pane;
     }
 
     /** The space around what is in a box. */
