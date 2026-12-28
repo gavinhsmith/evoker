@@ -326,9 +326,9 @@ final class Dialogs {
 
     /** readme: the pack's own words (Markdown), or null. */
     static Window welcomeWindow(String pack, String readme) {
-        JLabel now = text("evoker will now download the pack's mods, resource packs, shaders and configs.", CONTENT_WIDTH);
-        JLabel later = text("Before later launches it checks for a new version of the pack, and asks you before updating."
-                + " Your worlds, and files you add yourself, are left alone.", CONTENT_WIDTH);
+        JLabel now = text("evoker will now download this pack's mods, resource packs, shaders, and configs.", CONTENT_WIDTH);
+        JLabel later = text("evoker allows pack maintainers to keep your modpack up to date without messing with your options.",
+                CONTENT_WIDTH);
         return new Window(pack, "Ready to install", readme == null ? column(GAP, now, later)
                 : column(GAP, now, later, markdown(readme)),
                 "Install", "Quit");
