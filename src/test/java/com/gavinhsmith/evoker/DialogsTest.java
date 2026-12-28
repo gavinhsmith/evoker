@@ -82,6 +82,7 @@ class DialogsTest {
                     Dialogs.updateWindow("P", "hello", Collections.nCopies(20, "modrinth:a: added 1"), "note",
                             "Update", "Optional resources", "Play current", "Exit"),
                     new Dialogs.ProgressWindow(longName).window(),
+                    downloading(),
                     Dialogs.chooseWindow("P", listOf(new Dialogs.Choice("a", longName, longName, true)),
                             listOf(Dialogs.checkBox(longName, true))))) {
                 assertEquals(width, window.getPreferredSize().width);
@@ -145,6 +146,14 @@ class DialogsTest {
                 Dialogs.instance = instance;
             }
         });
+    }
+
+    /** The window for six downloads at once. */
+    private static Dialogs.Window downloading() {
+        Dialogs.ProgressWindow progress = new Dialogs.ProgressWindow("P");
+        progress.total(40);
+        progress.atOnce(6);
+        return progress.window();
     }
 
     private static String texts(java.awt.Container in) {

@@ -566,7 +566,7 @@ class PrismInstanceTest {
         installFabricPack();
         PrismInstance instance = new PrismInstance(instance("My Pack"), new Http());
         Files.delete(instance("My Pack").resolve("minecraft/mods/modrinth-sodium.jar"));
-        List<String> heard = new java.util.ArrayList<>();
+        List<String> heard = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
         Progress progress = new Progress() {
             @Override
             public void total(int files) {
@@ -579,20 +579,31 @@ class PrismInstanceTest {
             }
 
             @Override
-            public void file(String name) {
-                heard.add(name);
+            public void atOnce(int downloads) {
+                heard.add(downloads + " at once");
             }
 
             @Override
-            public void bytes(long read, long length) {
-                heard.add(read + "/" + length);
+            public Download file(String name) {
+                heard.add(name);
+                return new Download() {
+                    @Override
+                    public void bytes(long read, long length) {
+                        heard.add(read + "/" + length);
+                    }
+
+                    @Override
+                    public void close() {
+                        heard.add("closed");
+                    }
+                };
             }
         };
 
         Output.out(() -> instance.apply(instance.installedPack(), setOf(), progress));
 
         // bsl, faithful, sodium, options.txt
-        assertEquals(listOf("total 4", "next", "next", "next", "modrinth:sodium 1.0", "6/6", "next"), heard);
+        assertEquals(listOf("total 4", "next", "next", "1 at once", "modrinth:sodium 1.0", "6/6", "closed", "next", "next"), heard);
     }
 
     @Test

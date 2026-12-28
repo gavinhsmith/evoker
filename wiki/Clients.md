@@ -101,7 +101,7 @@ Before every launch, Prism runs `evoker client sync`:
 
 Prism saves its own copy of `mmc-pack.json` about five seconds after loading it, which would undo the change. So when the versions change, evoker keeps the launch waiting about seven seconds and redoes the change if Prism saved over it. Every update also compares the instance's versions with the pack, not only what changed upstream, so anything that slips through is corrected on the next launch.
 
-**While files download**, a window shows two bars: the whole pack (file 41 of 128) and the file being downloaded, by name and size. It opens only when something has to be downloaded.
+**While files download**, a window shows a bar for the whole pack (41 of 128 files done) and, in a box, one for each file being downloaded, by name and size. Up to 6 files download at once. It opens only when something has to be downloaded.
 
 **The windows** show the pack's icon (if it has one) and name at the top, and at the bottom which evoker manages it, with a link to its GitHub page. They look like your desktop's own, or like plain Java where Java can't tell (Java 8 on most Linux desktops). Their size follows your desktop's display scale. To set it yourself, start Prism with the environment variable `JAVA_TOOL_OPTIONS=-Devoker.scale=1.5` (from 0.5 to 4; 1 is the size on an ordinary screen).
 

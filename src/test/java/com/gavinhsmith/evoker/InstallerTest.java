@@ -1,18 +1,26 @@
 package com.gavinhsmith.evoker;
 
+import static com.gavinhsmith.evoker.Compat.listOf;
 import static com.gavinhsmith.evoker.Compat.mapOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -124,5 +132,93 @@ class InstallerTest {
             p.load(in);
         }
         return p;
+    }
+
+    private static Lock.Entry mod(String url, String content) {
+        return new Lock.Entry("mod", listOf("client"), null, null, null, "id", "v", "1", url, hash("SHA-512", content), null, null);
+    }
+
+    /** Installs mods a, b, ... with these contents from url/a.jar, url/b.jar, ... */
+    private void install(Installer installer, String url, String... contents) {
+        Installer.Placed placed = new Installer.Placed(dir, listOf(), Lock.empty());
+        for (boolean ahead : new boolean[] {true, false}) {
+            for (int i = 0; i < contents.length; i++) {
+                String name = (char) ('a' + i) + ".jar";
+                Lock.Entry entry = mod(url + "/" + name, contents[i]);
+                if (ahead) installer.expect("modrinth:" + name, entry, dir.resolve("mods"), name, placed);
+                else installer.place("modrinth:" + name, entry, dir.resolve("mods"), name, placed, (from, to) -> { });
+            }
+            if (ahead) installer.start();
+        }
+        installer.finish();
+    }
+
+    private String files() throws IOException {
+        try (Stream<Path> files = Files.list(dir.resolve("mods"))) {
+            return files.map(f -> f.getFileName().toString()).sorted().collect(Collectors.joining(" "));
+        }
+    }
+
+    @Test
+    void sixFilesDownloadAtOnce() throws Exception {
+        CountDownLatch six = new CountDownLatch(6);
+        AtomicInteger now = new AtomicInteger(), most = new AtomicInteger();
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.setExecutor(Http.threads(20));
+        server.createContext("/", exchange -> {
+            most.accumulateAndGet(now.incrementAndGet(), Math::max);
+            six.countDown();
+            try {
+                if (!six.await(20, TimeUnit.SECONDS)) return; // no answer
+            } catch (InterruptedException e) {
+                return;
+            }
+            now.decrementAndGet();
+            byte[] body = exchange.getRequestURI().getPath().substring(1, 2).getBytes();
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        try {
+            install(installer(), "http://127.0.0.1:" + server.getAddress().getPort(), "a", "b", "c", "d", "e", "f", "g", "h");
+        } finally {
+            server.stop(0);
+        }
+        assertEquals("a.jar b.jar c.jar d.jar e.jar f.jar g.jar h.jar", files());
+        assertEquals("g", Compat.readString(dir.resolve("mods/g.jar")));
+        assertEquals(6, most.get());
+    }
+
+    @Test
+    void onlyWhatIsMissingDownloadsAndAFailureLeavesTheOthers() throws IOException {
+        Files.createDirectories(dir.resolve("mods"));
+        Compat.writeString(dir.resolve("mods/a.jar"), "a");
+        api.bytes("/c.jar", "changed".getBytes());
+        api.bytes("/d.jar", "d".getBytes());
+
+        String err = Output.err(() -> install(installer(), api.base, "a", "b", "c", "d"));
+
+        assertTrue(err.contains("/b.jar returned HTTP 404"), err);
+        assertTrue(err.contains("modrinth:c.jar 1: download does not match"), err);
+        assertEquals("a.jar d.jar", files(), "and no temp files");
+        assertEquals(3, api.hits.get());
+    }
+
+    @Test
+    void aBusyUpstreamIsAskedAgainButNotForLong() throws IOException {
+        api.bytes("/a.jar", "a".getBytes());
+        api.limitedHeaders.put("Retry-After", "1");
+        api.limited.set(1);
+        String err = Output.err(() -> install(installer(), api.base, "a"));
+        assertTrue(err.contains("HTTP 429; trying again"), err);
+        assertEquals("a.jar", files());
+
+        Files.delete(dir.resolve("mods/a.jar"));
+        api.limitedHeaders.put("Retry-After", "60");
+        api.limited.set(1);
+        err = Output.err(() -> install(installer(), api.base, "a"));
+        assertTrue(err.contains("HTTP 429; keeping what is installed"), err);
+        assertEquals("", files());
     }
 }
