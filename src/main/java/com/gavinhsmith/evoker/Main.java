@@ -47,6 +47,8 @@ public final class Main {
             + "                         it even if some of its dependencies can't be resolved\n"
             + "  add url:<name> <url> --type <type> [--side <side>] [--optional] [--group <name>]\n"
             + "                         add a file from a URL\n"
+            + "  add curseforge:<name> [--type <type>]\n"
+            + "                         find the CurseForge file for the pack, to download yourself (adds nothing)\n"
             + "  jvm [client|server] [memory <size> | args <flag>...]\n"
             + "                         suggest memory and Java flags for running the pack\n"
             + "  remove <name>          remove content and whatever only it needed\n"
@@ -106,6 +108,7 @@ public final class Main {
     private final Http http = new Http();
     private final Server server;
     private final Modrinth modrinth;
+    private final CurseForge curseforge;
     private final Resolver resolver;
 
     Main(Path dir, Apis apis) {
@@ -113,6 +116,7 @@ public final class Main {
         Http lookups = Http.patient();
         this.server = new Server(lookups, apis);
         this.modrinth = new Modrinth(lookups, apis.modrinth());
+        this.curseforge = new CurseForge(lookups, apis.cfwidget());
         this.resolver = new Resolver(mapOf(
                 "modrinth", modrinth,
                 "hangar", new Hangar(lookups, apis.hangar()),
@@ -372,6 +376,11 @@ public final class Main {
             url(ref.substring(4), positional, flags);
             return;
         }
+        if (ref.startsWith("curseforge:")) {
+            if (positional.size() > 1) throw new EvokerException("look up CurseForge projects one at a time: evoker add " + ref);
+            curseforge(ref.substring("curseforge:".length()), flags.get("--type"));
+            return;
+        }
         if (ref.startsWith("https://") || ref.startsWith("http://")) {
             throw new EvokerException("for a file from a URL, use: evoker add url:<name> <url> --type <type>");
         }
@@ -379,6 +388,9 @@ public final class Main {
         for (String r : positional) {
             if (r.startsWith("url:") || r.startsWith("https://") || r.startsWith("http://")) {
                 throw new EvokerException("add files from a URL one at a time: evoker add url:<name> <url> --type <type>");
+            }
+            if (r.startsWith("curseforge:")) {
+                throw new EvokerException("look up CurseForge projects one at a time: evoker add " + r);
             }
             int at = r.indexOf('@');
             String version = at > 0 ? r.substring(at + 1) : "latest";
@@ -390,6 +402,39 @@ public final class Main {
             if (entries.put(key, entry) != null) throw new EvokerException(key + " is there twice");
         }
         change(content -> content.putAll(entries), entries::containsKey, entries.keySet());
+    }
+
+    /**
+     * add curseforge:<name>: says which file to download, and how to add it. Always fails, as it adds nothing: a script
+     * shouldn't go on as if it had.
+     */
+    private void curseforge(String ref, String type) {
+        if (type != null) Manifest.checkType(type);
+        Manifest.Game game = Manifest.read(dir).game();
+        CurseForge.Found found = curseforge.find(ref, type, game);
+        log(found.title() + " on CurseForge, newest for " + game.loader() + " " + game.version() + ": " + found.file() + " ("
+                + found.release() + ", " + found.date() + ")");
+        log("  " + found.page());
+        String title = modrinthTitle(found, game);
+        if (title != null) {
+            log("Modrinth has a project with the same name, " + title + ". If it's the same one, add that instead:");
+            log("  evoker add modrinth:" + found.slug());
+        }
+        String side = Manifest.defaultSides(found.type()) != null ? ""
+                : " --side " + (found.sides() == null ? "<client|server|both>" : found.sides().size() == 2 ? "both" : found.sides().get(0));
+        log((title == null ? "To add it" : "Otherwise") + ", download it there, put it online if its license allows that, and run:");
+        log("  evoker add url:" + found.slug() + " <url> --type " + found.type() + side);
+        throw new EvokerException("nothing was added: evoker can't download from CurseForge");
+    }
+
+    /** The title of the Modrinth project with the same slug and type, if it has a version for the pack; or null. */
+    private String modrinthTitle(CurseForge.Found found, Manifest.Game game) {
+        try {
+            Manifest.Content latest = new Manifest.Content("latest", null, false, found.type(), null, null, null, null);
+            return Compat.orElse(modrinth.resolve(found.slug(), latest, null, game).entry().title(), found.slug());
+        } catch (EvokerException e) {
+            return null; // not there, or not for this game; the CurseForge file is still the answer
+        }
     }
 
     /** add url:<name> <url> --type <type> [--side] [--optional] [--group] */

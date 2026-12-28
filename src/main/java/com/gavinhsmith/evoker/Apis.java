@@ -12,6 +12,7 @@ final class Apis extends Value {
             "https://hub.spigotmc.org",
             "https://api.modrinth.com",
             "https://hangar.papermc.io",
+            "https://api.cfwidget.com",
             "https://api.github.com");
 
     private final String mojang;
@@ -23,10 +24,11 @@ final class Apis extends Value {
     private final String spigot;
     private final String modrinth;
     private final String hangar;
+    private final String cfwidget;
     private final String github;
 
     Apis(String mojang, String paper, String purpur, String fabric, String quilt, String neoforge, String spigot,
-            String modrinth, String hangar, String github) {
+            String modrinth, String hangar, String cfwidget, String github) {
         this.mojang = mojang;
         this.paper = paper;
         this.purpur = purpur;
@@ -36,6 +38,7 @@ final class Apis extends Value {
         this.spigot = spigot;
         this.modrinth = modrinth;
         this.hangar = hangar;
+        this.cfwidget = cfwidget;
         this.github = github;
     }
 
@@ -75,12 +78,17 @@ final class Apis extends Value {
         return hangar;
     }
 
+    String cfwidget() {
+        return cfwidget;
+    }
+
     String github() {
         return github;
     }
 
     @Override
     Object[] values() {
-        return new Object[] {mojang, paper, purpur, fabric, quilt, neoforge, spigot, modrinth, hangar, github};
+        return new Object[] {mojang, paper, purpur, fabric, quilt, neoforge, spigot, modrinth, hangar, cfwidget,
+                github};
     }
 }
