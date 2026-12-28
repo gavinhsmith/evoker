@@ -32,7 +32,14 @@ final class Overrides {
             if (!Files.isDirectory(root)) continue;
             try (Stream<Path> walk = Files.walk(root)) {
                 for (Path file : walk.filter(Files::isRegularFile).collect(Collectors.toList())) {
-                    files.put(pack.relativize(file).toString().replace('\\', '/'), Http.hash(file, "SHA-256"));
+                    String path = pack.relativize(file).toString().replace('\\', '/');
+                    String target = path.substring(folder.length() + 1);
+                    boolean server = !folder.equals("client-overrides") && refused(target, "server");
+                    boolean client = !folder.equals("server-overrides") && refused(target, "client");
+                    if (server || client) {
+                        Main.warn(path + " isn't installed" + (client ? "" : " on servers") + ": a pack can't change " + target);
+                    }
+                    files.put(path, Http.hash(file, "SHA-256"));
                 }
             } catch (IOException e) {
                 throw new EvokerException("cannot read " + root + ": " + e.getMessage(), e);
@@ -41,14 +48,35 @@ final class Overrides {
         return files;
     }
 
-    /** What lands on a side: target path (inside the server or game folder) → pack path. The side's own folder wins. */
+    /**
+     * What lands on a side: target path (inside the server or game folder) → pack path. The side's own folder wins.
+     * Targets a pack may not change (see refused) are left out.
+     */
     static Map<String, String> forSide(Map<String, String> overrides, String side) {
         TreeMap<String, String> targets = new TreeMap<>();
         for (String folder : listOf("overrides", side + "-overrides")) {
             overrides.keySet().stream().filter(p -> p.startsWith(folder + "/"))
                     .forEach(p -> targets.put(p.substring(folder.length() + 1), p));
         }
+        targets.keySet().removeIf(target -> refused(target, side));
         return targets;
+    }
+
+    /**
+     * Whether target is a file a pack may not change on side: evoker's own state and settings (.evoker/, where a
+     * server's config names the java it runs), and a server's eula.txt, which only its owner accepts. Compared as
+     * Windows would: case and trailing dots and spaces don't count.
+     */
+    static boolean refused(String target, String side) {
+        StringBuilder path = new StringBuilder();
+        for (String part : target.replace('\\', '/').split("/")) {
+            if (part.trim().equals("..")) return true; // may climb back in; inside() refuses what climbs out
+            part = part.replaceAll("[. ]+$", "").toLowerCase(java.util.Locale.ROOT);
+            if (part.isEmpty()) continue;
+            path.append('/').append(part);
+        }
+        String p = path.toString();
+        return p.equals("/.evoker") || p.startsWith("/.evoker/") || side.equals("server") && p.equals("/eula.txt");
     }
 
     /**
@@ -61,6 +89,10 @@ final class Overrides {
         Installer installer = new Installer(root, http, progress);
         TreeMap<String, String> installed = new TreeMap<>();
         Map<String, String> targets = forSide(overrides, side);
+        for (String folder : listOf("overrides", side + "-overrides")) {
+            overrides.keySet().stream().filter(p -> p.startsWith(folder + "/") && refused(p.substring(folder.length() + 1), side))
+                    .forEach(p -> Main.warn("not installing the pack's " + p + ": a pack can't change " + p.substring(folder.length() + 1)));
+        }
         String url = targets.isEmpty() ? null : url(source, http);
         targets.forEach((target, packPath) -> {
             String hash = overrides.get(packPath), old = before.get(target);
