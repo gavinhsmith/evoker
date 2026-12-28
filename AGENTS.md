@@ -16,7 +16,6 @@ evoker is a Java 8 CLI package manager for Minecraft. A pack is `evoker.json` (a
 - Output: `target/evoker.jar` (shaded, runnable with `java -jar`).
 - `JAVA_HOME` must point at a JDK folder (8 or newer), not its `bin`. `sdk env` picks the one in `.sdkmanrc`, Temurin 8.
 - The code has to compile and run on Java 8: no records, `var`, text blocks or newer library calls. A newer JDK checks that too (`maven.compiler.release`).
-- In Git Bash on Windows, if `./mvnw` fails downloading Maven, an old `wget` is on PATH; use `mvnw.cmd` or remove it from PATH.
 
 ## Code layout
 
