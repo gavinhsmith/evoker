@@ -36,7 +36,13 @@ jobs:
             echo "::error::$next is released already: raise <revision> in pom.xml to the next version"
             exit 1
           fi
-          echo "VERSION=$next-beta.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          # Each version's betas count from 1: one more than the published one, if that is of the same version.
+          last="$(gh release view beta-build --json name --jq .name || true)"
+          case "$last" in
+            "evoker $next-beta."*) number=$((${last##*.} + 1)) ;;
+            *) number=1 ;;
+          esac
+          echo "VERSION=$next-beta.$number" >> "$GITHUB_ENV"
       - run: ./mvnw -B verify -Drevision="$VERSION"
       - name: Publish
         env:
