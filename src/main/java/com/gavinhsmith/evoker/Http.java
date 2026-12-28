@@ -40,7 +40,15 @@ final class Http {
     }
 
     Http(IntConsumer wait) {
+        this(wait, Limits.READ_MILLIS);
+    }
+
+    /** How long to wait for a response's next bytes; tests make it short. */
+    private final int readMillis;
+
+    Http(IntConsumer wait, int readMillis) {
         this.wait = wait;
+        this.readMillis = readMillis;
     }
 
     /** For looking up content, which takes many requests: waits as long as the upstream asks, a few times. */
@@ -237,7 +245,7 @@ final class Http {
     /** request, waiting and trying again while the upstream answers that there were too many (HTTP 429). */
     private HttpURLConnection send(String url, String etag, byte[] json) {
         for (int waits = 0; ; waits++) {
-            HttpURLConnection response = request(url, etag, json);
+            HttpURLConnection response = request(url, etag, json, readMillis);
             if (wait == null || status(response) != 429) return response;
             String host = response.getURL().getHost();
             if (waits == MAX_WAITS) {
@@ -263,12 +271,14 @@ final class Http {
      * Sends a GET (with If-None-Match when etag isn't null), or a POST of json when that isn't null. Follows redirects
      * between http and https, which HttpURLConnection doesn't, but never from https down to http.
      */
-    private static HttpURLConnection request(String url, String etag, byte[] json) {
+    private static HttpURLConnection request(String url, String etag, byte[] json, int readMillis) {
         try {
             URL at = new URL(URI.create(url).toASCIIString());
             for (int redirects = 0; ; redirects++) {
                 HttpURLConnection connection = (HttpURLConnection) at.openConnection();
                 connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(Limits.CONNECT_MILLIS);
+                connection.setReadTimeout(readMillis);
                 connection.setRequestProperty("User-Agent", USER_AGENT);
                 connection.setRequestProperty("Accept", "*/*");
                 if (etag != null) connection.setRequestProperty("If-None-Match", etag);

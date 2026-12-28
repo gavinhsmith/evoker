@@ -33,7 +33,7 @@ evoker server sync
 
 Fetches the pack again from where it was installed from and applies the difference: new and changed files are downloaded, removed entries' files are deleted. evoker only ever deletes files it installed; jars you put in `mods/` or `plugins/` yourself are left alone.
 
-If the pack can't be fetched (offline, the URL is gone), evoker warns and keeps what is installed.
+If the pack can't be fetched (offline, the URL is gone, or the server doesn't connect within 15 seconds or stops sending for 60), evoker warns and keeps what is installed.
 
 ## Start
 
