@@ -28,7 +28,7 @@ Usually the source says what a project is. When a Modrinth project is published 
 
 Installed files keep the name their author gave them, e.g. `sodium-fabric-0.6.13+mc1.21.4.jar`, as some mods look for others by file name. It is the last part of the entry's URL in `evoker.lock`.
 
-- An entry is called `<source>-<projectId>.jar` (or `.zip`) instead when its URL has no usable name, such as a `url:` entry ending in `/download`, or when two entries of the pack have the same one.
+- An entry is called `<source>-<projectId>.jar` (or `.zip`) instead when its URL has no usable name, such as a `url:` entry ending in `/download`, or when two entries of the pack have the same one. Characters a file name can't have (`/ \ : < > " | ? *`) become `-` in it, so a `url:My/Mod` entry is `url-My-Mod.jar`.
 - A different file with that name that evoker didn't install is left alone, with a warning; the entry gets the other name.
 - evoker 0.10.0 and older called every file `<source>-<projectId>`. Newer ones rename those the next time the pack is installed or synced, without downloading them again. If a config in your pack mentions such a name (a resource pack in `options.txt`, say), change it to the new one.
 

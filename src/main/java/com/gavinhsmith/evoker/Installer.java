@@ -51,7 +51,8 @@ final class Installer {
     /** Downloads the entry ahead of place, unless a file place would use is there; once start is called. */
     void expect(String key, Lock.Entry entry, Path folder, String name, Placed placed) {
         try {
-            for (Path file : new Path[] {folder.resolve(name), folder.resolve(FileNames.plain(key, entry)), placed.previous(key, entry, folder)}) {
+            for (Path file : new Path[] {Overrides.inside(folder, name), Overrides.inside(folder, FileNames.plain(key, entry)),
+                    placed.previous(key, entry, folder)}) {
                 if (file == null || !Files.exists(file) || !holds(file, entry)) continue;
                 progress.next();
                 return;
@@ -224,7 +225,7 @@ final class Installer {
         private Path previous(String key, Lock.Entry entry, Path folder) {
             for (String name : new String[] {oldNames.get(key), FileNames.plain(key, entry)}) {
                 if (name == null) continue;
-                Path path = folder.resolve(name);
+                Path path = Overrides.inside(folder, name);
                 if (ours(path) && !files.contains(relative(path)) && Files.exists(path)) return path;
             }
             return null;
@@ -237,7 +238,7 @@ final class Installer {
      * name that isn't evoker's is left alone, and the entry gets its plain name.
      */
     Path place(String key, Lock.Entry entry, Path folder, String name, Placed placed, BiConsumer<String, String> renamed) {
-        Path target = folder.resolve(name), plain = folder.resolve(FileNames.plain(key, entry));
+        Path target = Overrides.inside(folder, name), plain = Overrides.inside(folder, FileNames.plain(key, entry));
         if (!target.equals(plain) && !placed.ours(target) && Files.exists(target) && !holds(target, entry)) {
             Main.warn(target + " is there already and isn't evoker's; installing " + key + " as " + plain.getFileName());
             target = plain;

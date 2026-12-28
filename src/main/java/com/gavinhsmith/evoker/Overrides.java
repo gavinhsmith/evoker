@@ -134,10 +134,10 @@ final class Overrides {
         }
     }
 
-    /** root/path, refusing paths that would leave root. */
+    /** root/path, refusing paths that would leave root (they come from packs, zips and upstreams). */
     static Path inside(Path root, String path) {
         Path base = root.toAbsolutePath().normalize(), file = base.resolve(path).normalize();
-        if (!file.startsWith(base) || file.equals(base)) throw new EvokerException("override path escapes its folder: " + path);
+        if (!file.startsWith(base) || file.equals(base)) throw new EvokerException("path escapes its folder: " + path);
         return file;
     }
 
