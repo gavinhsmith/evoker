@@ -5,11 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.image.BufferedImage;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class DialogsTest {
     private static Dialogs.Window countdown(int tick, CountDownLatch closed) throws Exception {
@@ -98,6 +103,42 @@ class DialogsTest {
                 assertEquals(width, Dialogs.messageWindow("P", "short").getPreferredSize().width, "smaller text");
             } finally {
                 Dialogs.version = Main.VERSION;
+            }
+        });
+    }
+
+    @Test
+    void thePacksIconIsAsHighAsItsNameAndStatus(@TempDir Path prism) throws Exception {
+        Path dir = Files.createDirectories(prism.resolve("instances/P"));
+        Files.createDirectories(prism.resolve("icons"));
+        Compat.writeString(dir.resolve("instance.cfg"), "name=P\niconKey=evoker-P\n");
+        ImageIO.write(new BufferedImage(200, 100, BufferedImage.TYPE_INT_RGB), "png", prism.resolve("icons/evoker-P.png").toFile());
+        SwingUtilities.invokeAndWait(() -> {
+            String instance = Dialogs.instance;
+            try {
+                Dialogs.instance = null;
+                java.awt.Dimension without = Dialogs.messageWindow("P", "short").getPreferredSize();
+                Dialogs.instance = dir.toString();
+                Dialogs.Window window = Dialogs.messageWindow("P", "short");
+                assertEquals(without, window.getPreferredSize());
+                java.awt.Container header = (java.awt.Container) window.getComponent(0);
+                javax.swing.Icon icon = ((javax.swing.JLabel) header.getComponent(1)).getIcon();
+                assertEquals(header.getComponent(0).getPreferredSize().height, icon.getIconWidth());
+                assertEquals(icon.getIconWidth() / 2, icon.getIconHeight(), "not stretched");
+                for (int words : new int[] {3, 20, 500}) {
+                    window = Dialogs.welcomeWindow(pack("P", "G", String.join(" ", Collections.nCopies(words, "Cozy"))), null);
+                    assertEquals(without.width, window.getPreferredSize().width);
+                    header = (java.awt.Container) window.getComponent(0);
+                    icon = ((javax.swing.JLabel) header.getComponent(1)).getIcon();
+                    assertEquals(Math.min(Look.px(96), header.getComponent(0).getPreferredSize().height), icon.getIconWidth(),
+                            "as high as the name, author and description");
+                }
+                Files.write(prism.resolve("icons/evoker-P.png"), new byte[] {1, 2, 3});
+                assertEquals(without, Dialogs.messageWindow("P", "short").getPreferredSize(), "not an image");
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            } finally {
+                Dialogs.instance = instance;
             }
         });
     }

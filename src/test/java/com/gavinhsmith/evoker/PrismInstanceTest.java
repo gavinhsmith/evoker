@@ -125,6 +125,7 @@ class PrismInstanceTest {
         assertTrue(cfg.contains("name=\"My Pack\""), cfg);
         assertTrue(cfg.contains("iconKey=\"evoker-My Pack\""), cfg);
         assertTrue(Files.exists(prism.resolve("icons/evoker-My Pack.png")));
+        assertEquals(prism.resolve("icons/evoker-My Pack.png").toAbsolutePath().normalize(), PrismInstance.icon(dir));
         JsonNode components = Json.MAPPER.readTree(dir.resolve("mmc-pack.json").toFile()).path("components");
         assertEquals("net.minecraft", components.get(0).path("uid").asText(""));
         assertEquals("1.21.4", components.get(0).path("version").asText(""));
