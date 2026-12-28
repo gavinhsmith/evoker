@@ -40,6 +40,7 @@ final class PackServer {
                 exchange.close();
             }
         });
+        server.setExecutor(Http.threads(16)); // or it answers one request at a time
         server.start();
         return server;
     }
