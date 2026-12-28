@@ -162,6 +162,46 @@ class SelfUpdateTest {
         assertTrue(refused(true, "0.12.0-beta.2").contains("no evoker-0.12.0-beta.2.jar"));
     }
 
+    /** A release in GitHub's list: its tag, whether it is a prerelease or a draft, and an evoker.jar holding content. */
+    private String listed(String tag, boolean prerelease, boolean draft, String content) {
+        api.bytes("/dl/" + tag + ".jar", content.getBytes());
+        return "{\"tag_name\": \"" + tag + "\", \"name\": \"" + tag + "\", \"prerelease\": " + prerelease + ", \"draft\": " + draft
+                + ", \"assets\": [{\"name\": \"evoker.jar\", \"digest\": \"sha256:" + FakeServer.hash("SHA-256", content.getBytes())
+                + "\", \"browser_download_url\": \"" + api.base + "/dl/" + tag + ".jar\"}]}";
+    }
+
+    @Test
+    void theNewestBetaIsTheHighestInTheReleaseList() throws IOException {
+        // By date, as GitHub lists them: beta-build was made long ago, and a beta of an older version came out last.
+        String list = "[" + String.join(",",
+                listed("v0.13.1-beta.1", true, false, "0.13.1-beta.1"),
+                listed("v0.14.0-beta.4", true, false, "0.14.0-beta.4"),
+                listed("v0.14.0-beta.10", true, false, "0.14.0-beta.10"),
+                listed("v0.14.0-beta.11", true, true, "a draft"),
+                listed("v0.15.0", false, false, "a release"),
+                listed("beta-build", true, false, "beta-build")) + "]";
+        api.bytes("/github" + SelfUpdate.LIST, list.getBytes());
+
+        assertTrue(updated("0.14.0-beta.4", null).contains("-> 0.14.0-beta.10"));
+        assertEquals("0.14.0-beta.10", Compat.readString(jar));
+        assertTrue(updated("0.14.0-beta.10", null).contains("is up to date (newest beta: 0.14.0-beta.10)"));
+    }
+
+    @Test
+    void aBetaIsFoundUnderItsOwnTagThenInBetaBuild() throws IOException {
+        api.bytes("/github" + SelfUpdate.TAG + "0.14.0-beta.4", listed("v0.14.0-beta.4", true, false, "own release").getBytes());
+        assertTrue(wanted("0.14.0-beta.9", true, "0.14.0-beta.4").contains("-> 0.14.0-beta.4"));
+        assertEquals("own release", Compat.readString(jar));
+
+        // Earlier betas are only in beta-build.
+        api.bytes("/dl/evoker-0.12.0-beta.3.jar", "in beta-build".getBytes());
+        api.bytes("/github" + SelfUpdate.BETA, ("{\"name\": \"evoker 0.14.0-beta.2\", \"assets\": [{\"name\": \"evoker-0.12.0-beta.3.jar\","
+                + " \"digest\": \"sha256:" + FakeServer.hash("SHA-256", "in beta-build".getBytes()) + "\", \"browser_download_url\": \""
+                + api.base + "/dl/evoker-0.12.0-beta.3.jar\"}]}").getBytes());
+        assertTrue(wanted("0.14.0-beta.9", true, "0.12.0-beta.3").contains("-> 0.12.0-beta.3"));
+        assertEquals("in beta-build", Compat.readString(jar));
+    }
+
     @Test
     void anEvokerThisJavaCannotRunIsNotInstalled() throws IOException {
         java.io.ByteArrayOutputStream zip = new java.io.ByteArrayOutputStream();

@@ -353,6 +353,7 @@ class ImportTest {
 
     @Test
     void importsAPrismInstanceByName(@TempDir Path prism, @TempDir Path user) throws IOException {
+        String before = System.getProperty("evoker.configDir");
         System.setProperty("evoker.configDir", user.toString());
         try {
             Config.user().set("instanceDir", prism.toString());
@@ -364,7 +365,8 @@ class ImportTest {
 
             checkPrismPack(err);
         } finally {
-            System.clearProperty("evoker.configDir");
+            if (before == null) System.clearProperty("evoker.configDir");
+            else System.setProperty("evoker.configDir", before);
         }
     }
 

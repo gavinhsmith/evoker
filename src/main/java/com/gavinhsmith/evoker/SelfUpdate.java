@@ -91,27 +91,14 @@ final class SelfUpdate {
             Main.log("this is evoker " + version + " already");
             return false;
         }
-        JsonNode release = http.jsonOrNull(github + (beta ? BETA : wanted != null ? TAG + wanted : RELEASE));
-        if (release == null) {
-            throw new EvokerException("there is no evoker " + (wanted == null ? beta ? "beta" : "release" : wanted) + "; see " + RELEASES);
-        }
-        String latest = beta ? release.path("name").asText("").replaceFirst("^evoker ", "")
-                : release.path("tag_name").asText("").replaceFirst("^v", "");
-        String kind = beta ? "beta" : "release";
-        if (!published(latest) || isBeta(latest) != beta) {
-            throw new EvokerException("unexpected newest " + kind + " " + latest + "; see " + DOWNLOAD);
-        }
-        String name = "evoker.jar";
-        if (wanted != null && !wanted.equals(latest)) {
-            if (!beta) throw new EvokerException("GitHub answered with evoker " + latest + " instead of " + wanted);
-            name = "evoker-" + wanted + ".jar";
-            latest = wanted;
-        } else if (wanted == null && beta == isBeta(version) && compare(latest, version) <= 0) {
+        Found found = find(http, github, beta, wanted);
+        String latest = found.version, name = found.asset, kind = beta ? "beta" : "release";
+        if (wanted == null && beta == isBeta(version) && compare(latest, version) <= 0) {
             Main.log("evoker " + version + " is up to date (newest " + kind + ": " + latest + ")");
             return false;
         }
         JsonNode asset = null;
-        for (JsonNode a : release.path("assets")) if (a.path("name").asText("").equals(name)) asset = a;
+        for (JsonNode a : found.release.path("assets")) if (a.path("name").asText("").equals(name)) asset = a;
         if (asset == null) {
             throw new EvokerException("there is no " + name + " to download for evoker " + latest + "; see " + RELEASES);
         }
@@ -149,6 +136,60 @@ final class SelfUpdate {
                 : "evoker " + latest + " is downloaded, and replaces " + version + " once nothing runs from " + jar
                 + ": right after this command, or if an evoker server is running, when that stops");
         return true;
+    }
+
+    /** Every release, prereleases (betas) too, newest first by date: the newest beta is among them. */
+    static final String LIST = "/repos/gavinhsmith/evoker/releases?per_page=30";
+
+    /** The GitHub release to update from, the evoker version it holds, and the name of its jar. */
+    private static final class Found {
+        final JsonNode release;
+        final String version, asset;
+
+        Found(JsonNode release, String version, String asset) {
+            this.release = release;
+            this.version = version;
+            this.asset = asset;
+        }
+    }
+
+    /**
+     * Where the evoker to install is: wanted's own release (v0.14.0, v0.14.0-beta.3), or else the newest beta or
+     * release. Each beta is a prerelease of its own from 0.14.0-beta.3 on; earlier ones are only in beta-build, the
+     * prerelease that every beta replaces, as evoker-<version>.jar, so that is where they are looked for.
+     */
+    private static Found find(Http http, String github, boolean beta, String wanted) {
+        if (wanted != null) {
+            JsonNode release = http.jsonOrNull(github + TAG + wanted);
+            if (release != null) {
+                String tag = release.path("tag_name").asText("").replaceFirst("^v", "");
+                if (!tag.equals(wanted)) throw new EvokerException("GitHub answered with evoker " + tag + " instead of " + wanted);
+                return new Found(release, wanted, "evoker.jar");
+            }
+            JsonNode build = beta ? http.jsonOrNull(github + BETA) : null;
+            if (build == null) throw new EvokerException("there is no evoker " + wanted + "; see " + RELEASES);
+            boolean newest = build.path("name").asText("").equals("evoker " + wanted);
+            return new Found(build, wanted, newest ? "evoker.jar" : "evoker-" + wanted + ".jar");
+        }
+        if (beta) {
+            Found newest = null;
+            JsonNode list = http.jsonOrNull(github + LIST);
+            for (JsonNode release : list == null ? Json.MAPPER.createArrayNode() : list) {
+                String tag = release.path("tag_name").asText("");
+                String version = tag.replaceFirst("^v", "");
+                if (release.path("draft").asBoolean(false) || !tag.startsWith("v") || !isBeta(version)) continue;
+                if (newest == null || compare(version, newest.version) > 0) newest = new Found(release, version, "evoker.jar");
+            }
+            if (newest != null) return newest;
+        }
+        JsonNode release = http.jsonOrNull(github + (beta ? BETA : RELEASE));
+        if (release == null) throw new EvokerException("there is no evoker " + (beta ? "beta" : "release") + "; see " + RELEASES);
+        String latest = beta ? release.path("name").asText("").replaceFirst("^evoker ", "")
+                : release.path("tag_name").asText("").replaceFirst("^v", "");
+        if (!published(latest) || isBeta(latest) != beta) {
+            throw new EvokerException("unexpected newest " + (beta ? "beta" : "release") + " " + latest + "; see " + DOWNLOAD);
+        }
+        return new Found(release, latest, "evoker.jar");
     }
 
     /** The class file version of the evoker in jar (Java 8's is 52), or 0 if that can't be told. */
