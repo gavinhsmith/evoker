@@ -36,7 +36,7 @@ Nothing in the pack is downloaded yet. Launch the instance from Prism for that; 
 
 ## The first launch
 
-A window says what evoker does and shows the pack's [`README.md`](#messages-from-the-pack), with **Install** and **Quit**.
+A window shows the pack's [author and description](evoker-json#author), says what evoker does, and shows the pack's [`README.md`](#messages-from-the-pack), with **Install** and **Quit**.
 
 - **Install** asks about each optional entry, showing its title and description; entries in a [group](Content-Sources#groups) are one question. Then it downloads every entry whose `sides` include `client`, checking each file against its locked hash, and the pack's client [overrides](Overrides), and the game starts.
 - **Quit** (or closing the window) stops the launch with nothing installed; the next launch asks again.

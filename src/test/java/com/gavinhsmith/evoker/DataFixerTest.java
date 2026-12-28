@@ -3,6 +3,7 @@ package com.gavinhsmith.evoker;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -152,5 +153,22 @@ class DataFixerTest {
         assertEquals(DataFixer.FORMAT, Json.MAPPER.readTree(dir.resolve(Manifest.FILE).toFile()).path("format").asInt(),
                 "a newer format, so evoker 0.7.0 refuses the pack instead of dropping force");
         assertTrue(Manifest.read(dir).content().get("modrinth:lambdynamiclights").forced());
+    }
+
+    @Test
+    void aFormat3PackReadsAndAnAuthorSurvivesARewrite() throws IOException {
+        Compat.writeString(dir.resolve(Manifest.FILE), "{ \"format\": 3, \"name\": \"Old\", \"side\": \"both\", \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\" } }\n");
+        Manifest[] old = {null};
+        String err = Output.err(() -> old[0] = Manifest.read(dir));
+        assertTrue(err.contains("evoker 0.10.0's format"), err);
+        assertNull(old[0].author());
+        assertNull(old[0].description());
+
+        assertNull(old[0].withAbout("Gavin", " ").description(), "blank");
+        old[0].withAbout("Gavin", "A pack").withContent(old[0].content()).withGame(old[0].game()).withJvm(null).write(dir);
+        assertEquals("Gavin", Manifest.read(dir).author());
+        assertEquals("A pack", Manifest.read(dir).description());
+        assertEquals(4, Json.MAPPER.readTree(dir.resolve(Manifest.FILE).toFile()).path("format").asInt(),
+                "a newer format, so evoker 0.11.1 refuses the pack instead of dropping them");
     }
 }

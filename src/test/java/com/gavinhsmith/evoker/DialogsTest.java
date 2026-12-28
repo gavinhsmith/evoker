@@ -48,6 +48,21 @@ class DialogsTest {
         assertEquals(1, window.pressed());
     }
 
+    private static Manifest pack(String name, String author, String description) {
+        return new Manifest(name, "both", new Manifest.Game("1.21.4", "fabric", null), null).withAbout(author, description);
+    }
+
+    @Test
+    void theFirstLaunchSaysWhoMadeThePackAndWhatItIs() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            String texts = texts(Dialogs.welcomeWindow(pack("P", "Gavin <G>", "Cozy & <b>small"), null));
+            assertTrue(texts.contains("by Gavin <G>\n"), texts);
+            assertTrue(texts.contains("Cozy &amp; &lt;b&gt;small"), texts);
+            texts = texts(Dialogs.welcomeWindow(pack("P", null, null), null));
+            assertTrue(texts.contains("Ready to install"), texts);
+        });
+    }
+
     @Test
     void everyWindowIsAsWide() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
@@ -55,7 +70,7 @@ class DialogsTest {
             int width = Dialogs.messageWindow("P", "short").getPreferredSize().width;
             for (Dialogs.Window window : listOf(Dialogs.upToDateWindow("P", "Launch", "Quit"),
                     Dialogs.updateEvokerWindow(longName, "0.10.0", "0.11.0"),
-                    Dialogs.welcomeWindow(longName, "# Hi\n\n" + longName),
+                    Dialogs.welcomeWindow(pack(longName, longName, longName), "# Hi\n\n" + longName),
                     Dialogs.updateWindow("P", "hello", Collections.nCopies(20, "modrinth:a: added 1"), "note",
                             "Update", "Optional resources", "Play current", "Exit"),
                     new Dialogs.ProgressWindow(longName).window(),

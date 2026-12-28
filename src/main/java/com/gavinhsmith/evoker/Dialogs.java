@@ -320,18 +320,20 @@ final class Dialogs {
     }
 
     /** What evoker is and does, before it installs a pack for the first time; false to quit (or if closed). */
-    static boolean welcome(String pack, String readme) {
-        return onEdt(() -> show(pack, welcomeWindow(pack, readme))) == 0;
+    static boolean welcome(Manifest pack, String readme) {
+        return onEdt(() -> show(pack.name(), welcomeWindow(pack, readme))) == 0;
     }
 
     /** readme: the pack's own words (Markdown), or null. */
-    static Window welcomeWindow(String pack, String readme) {
-        JLabel now = text("evoker will now download this pack's mods, resource packs, shaders, and configs.", CONTENT_WIDTH);
-        JLabel later = text("evoker allows pack maintainers to keep your modpack up to date without messing with your options.",
-                CONTENT_WIDTH);
-        return new Window(pack, "Ready to install", readme == null ? column(GAP, now, later)
-                : column(GAP, now, later, markdown(readme)),
-                "Install", "Quit");
+    static Window welcomeWindow(Manifest pack, String readme) {
+        List<JComponent> body = new ArrayList<>();
+        if (pack.description() != null) body.add(text(Markdown.escape(pack.description()), CONTENT_WIDTH));
+        body.add(text("evoker will now download this pack's mods, resource packs, shaders, and configs.", CONTENT_WIDTH));
+        body.add(text("evoker allows pack maintainers to keep your modpack up to date without messing with your options.",
+                CONTENT_WIDTH));
+        if (readme != null) body.add(markdown(readme));
+        return new Window(pack.name(), pack.author() == null ? "Ready to install" : "by " + pack.author(),
+                column(GAP, body.toArray(new JComponent[0])), "Install", "Quit");
     }
 
     /**

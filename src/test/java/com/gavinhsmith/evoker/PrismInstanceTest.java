@@ -158,8 +158,8 @@ class PrismInstanceTest {
         assertTrue(err.contains("already installed"), err);
 
         String[] asked = {null};
-        assertEquals(1, PrismInstance.sync(new Http(), api.apis().github(), dir.toString(), (name, readme) -> {
-            asked[0] = name;
+        assertEquals(1, PrismInstance.sync(new Http(), api.apis().github(), dir.toString(), (manifest, readme) -> {
+            asked[0] = manifest.name();
             return false;
         }, (name, message, changes, optional) -> PrismInstance.Answer.UPDATE));
         assertEquals("My Pack", asked[0]);
@@ -693,13 +693,13 @@ class PrismInstanceTest {
         List<String> asked = new java.util.ArrayList<>();
 
         String out = Output.out(() -> assertEquals(1, PrismInstance.sync(new Http(), api.base + "/github", dir.toString(),
-                (pack, readme) -> !asked.add(pack), PrismInstanceTest::neverAsked), "quit: the launch stops"));
+                (pack, readme) -> !asked.add(pack.name()), PrismInstanceTest::neverAsked), "quit: the launch stops"));
 
         assertTrue(out.contains("nothing was installed"), out);
         assertFalse(Files.exists(dir.resolve("minecraft/mods")));
         for (int launch = 0; launch < 2; launch++) {
             Output.out(() -> assertEquals(0, PrismInstance.sync(new Http(), api.base + "/github", dir.toString(),
-                    (pack, readme) -> asked.add(pack), PrismInstanceTest::neverAsked)));
+                    (pack, readme) -> asked.add(pack.name()), PrismInstanceTest::neverAsked)));
         }
         assertEquals(listOf("My Pack", "My Pack"), asked, "again after quitting, not once it is installed");
         assertTrue(Files.exists(dir.resolve("minecraft/mods/modrinth-sodium.jar")));

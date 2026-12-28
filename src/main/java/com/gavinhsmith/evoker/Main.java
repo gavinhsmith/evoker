@@ -39,7 +39,8 @@ public final class Main {
     private static final String USAGE = "usage: evoker <command>\n"
             + "\n"
             + "pack commands (in the pack folder; they never install anything):\n"
-            + "  create <name> <loader> [game_version] [--side client|server|both] [--git]\n"
+            + "  create <name> <loader> [game_version] [--side client|server|both] [--author <name>]\n"
+            + "      [--description <text>] [--git]\n"
             + "                         start a pack (loader: vanilla, fabric, quilt, neoforge, paper, purpur, spigot)\n"
             + "  add <source:name>[@version]... [--type <type>] [--side <side>] [--optional] [--group <name>] [--force]\n"
             + "      [--exclude <dependency>,...]\n"
@@ -152,7 +153,7 @@ public final class Main {
             }
             switch (args[0]) {
                 case "create":
-                    main.create(rest, flags.get("--side"), flags.containsKey("--git"));
+                    main.create(rest, flags);
                     break;
                 case "add":
                     main.add(rest, flags);
@@ -267,7 +268,8 @@ public final class Main {
         }
     }
 
-    private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--group", "--exclude", "--version");
+    private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--group", "--exclude", "--version", "--author",
+            "--description");
     private static final Set<String> SWITCHES = setOf("--git", "--optional", "--pinned", "--keep-pinned",
             "--accept-eula", "--user", "--dry-run", "--options-txt", "--force", "--beta", "--release");
 
@@ -330,9 +332,11 @@ public final class Main {
         Terminal.err((Terminal.live ? "" : "evoker: ") + Terminal.yellow("warning:") + " " + message);
     }
 
-    /** create <name> <loader> [game_version] [--side client|server|both] [--git] */
-    void create(List<String> positional, String side, boolean git) {
-        String usage = "create <name> <loader> [game_version] [--side client|server|both] [--git]";
+    /** create <name> <loader> [game_version] [--side client|server|both] [--author] [--description] [--git] */
+    void create(List<String> positional, Map<String, String> flags) {
+        String usage = "create <name> <loader> [game_version] [--side client|server|both] [--author <name>]"
+                + " [--description <text>] [--git]";
+        String side = flags.get("--side");
         String name = arg(positional, 0, usage);
         String loader = arg(positional, 1, usage).toLowerCase();
         if (positional.size() > 3) throw new EvokerException("usage: evoker " + usage);
@@ -343,13 +347,14 @@ public final class Main {
         if (side == null) side = PLUGIN_LOADERS.contains(loader) ? "server" : "both";
         if (version == null) version = server.latestRelease();
 
-        Manifest manifest = new Manifest(name, side, new Manifest.Game(version, loader, null), null);
+        Manifest manifest = new Manifest(name, side, new Manifest.Game(version, loader, null), null)
+                .withAbout(flags.get("--author"), flags.get("--description"));
         Lock lock = lock(manifest, Lock.empty(), key -> false, false);
         manifest.write(dir);
         lock.write(dir);
         log("created " + name + " (" + side + "): " + loader + " " + version
                 + (lock.game().build() == null ? "" : " build " + lock.game().build()));
-        if (git) initGit();
+        if (flags.containsKey("--git")) initGit();
     }
 
     private void initGit() {
@@ -1004,7 +1009,7 @@ public final class Main {
         Lock lock = lock(new Manifest(name, "both", pack.game(), content), Lock.empty(), key -> false, false, content.keySet());
         content.replaceAll((key, c) -> resolver.incomplete().contains(key) ? c
                 : new Manifest.Content(c.version(), c.side(), c.optional(), c.type(), c.url()));
-        Manifest manifest = new Manifest(name, "both", pack.game(), content);
+        Manifest manifest = new Manifest(name, "both", pack.game(), content).withAbout(pack.author(), pack.description());
         copyOverrides.run(); // only now, so that a failed import leaves nothing behind
         lock = new Lock(lock.game(), lock.server(), lock.content(), Overrides.scan(dir));
         manifest.write(dir);
@@ -1463,6 +1468,8 @@ public final class Main {
         }
         StringBuilder out = new StringBuilder(Terminal.bold(manifest.name()) + " (" + manifest.side() + "): " + g.loader() + " " + g.version()
                 + (game.build() == null ? "" : " build " + game.build()) + (game.pinned() ? " (pinned)" : "") + "\n");
+        if (manifest.author() != null) out.append("by ").append(manifest.author()).append("\n");
+        if (manifest.description() != null) out.append(manifest.description()).append("\n");
         int keyWidth = rows.stream().mapToInt(r -> r.key().length()).max().orElse(0);
         int versionWidth = rows.stream().mapToInt(r -> Compat.orElse(r.version(), "-").length()).max().orElse(0);
         Map<String, List<Listed>> groups = new LinkedHashMap<>();

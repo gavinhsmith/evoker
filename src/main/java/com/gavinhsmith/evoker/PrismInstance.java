@@ -258,10 +258,10 @@ final class PrismInstance {
     /**
      * sync, with askToUpdate deciding what happens when the pack changed (update, play the installed version, or stop
      * the launch) and when it didn't. An instance that has nothing installed yet (on its
-     * first launch) asks askToInstall (pack name, its README.md or null) instead, false stopping the launch, which also stops if the pack
+     * first launch) asks askToInstall (the pack, its README.md or null) instead, false stopping the launch, which also stops if the pack
      * can't be fetched.
      */
-    static int sync(Http http, String github, String ref, BiPredicate<String, String> askToInstall, AskToUpdate askToUpdate) {
+    static int sync(Http http, String github, String ref, BiPredicate<Manifest, String> askToInstall, AskToUpdate askToUpdate) {
         PrismInstance instance = find(http, ref);
         instance.hook();
         if (SelfUpdate.isBeta(Main.VERSION)) {
@@ -287,7 +287,7 @@ final class PrismInstance {
             checked = false;
         }
         boolean fresh = installed == null;
-        if (fresh && !askToInstall.test(pack.manifest().name(), Pack.text(http, instance.source(), Pack.README))) {
+        if (fresh && !askToInstall.test(pack.manifest(), Pack.text(http, instance.source(), Pack.README))) {
             Main.log("launch cancelled; nothing was installed, and the next launch asks again");
             return 1;
         }
@@ -733,7 +733,7 @@ final class PrismInstance {
             }
         }
         if (!skipped.isEmpty()) Main.warn("skipping " + skipped.size() + " files evoker doesn't handle: " + skipped);
-        return new Mrpack(Compat.orElse(cfg.get("name"), dir.getFileName().toString()), "", importGame(dir),
+        return new Mrpack(Compat.orElse(cfg.get("name"), dir.getFileName().toString()), null, null, "", importGame(dir),
                 files, overrideFiles(dir, optionsTxt).size());
     }
 

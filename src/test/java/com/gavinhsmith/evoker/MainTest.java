@@ -62,6 +62,8 @@ class MainTest {
     private void listPack() throws IOException {
         Compat.writeString(dir.resolve(Manifest.FILE), "{\n"
                 + "  \"name\": \"My Pack\",\n"
+                + "  \"author\": \"Gavin\",\n"
+                + "  \"description\": \"A cozy pack\",\n"
                 + "  \"side\": \"both\",\n"
                 + "  \"game\": { \"version\": \"1.21.4\", \"loader\": \"fabric\" },\n"
                 + "  \"content\": {\n"
@@ -103,6 +105,8 @@ class MainTest {
         String out = Output.out(() -> assertEquals(0, run("list")));
 
         assertEquals("My Pack (both): fabric 1.21.4 build 0.19.5\n"
+                + "by Gavin\n"
+                + "A cozy pack\n"
                 + "\n"
                 + "mods (4)\n"
                 + "  modrinth:distant-horizons  2.3.0    client  latest, optional\n"

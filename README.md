@@ -100,7 +100,7 @@ evoker export prism https://raw.githubusercontent.com/you/my-pack/main/
 
 | Pack (in the pack folder) | |
 |---|---|
-| `evoker create <name> <loader> [version] [--side client\|server\|both]` | Start a pack |
+| `evoker create <name> <loader> [version] [--side client\|server\|both] [--author <name>] [--description <text>]` | Start a pack |
 | `evoker add <source:name>[@version]... [--optional] [--group <name>] [--force]` | Add content (one or more) with its dependencies (`--force`: even if some can't be resolved) |
 | `evoker add url:<name> <url> --type <type>` | Add a file from a URL |
 | `evoker add curseforge:<name>` | Find the right CurseForge file, to download yourself |

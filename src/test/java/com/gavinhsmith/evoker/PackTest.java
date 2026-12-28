@@ -130,7 +130,7 @@ class PackTest {
                 .bytes("/files/beta-1.jar", beta)
                 .bytes("/dl/shader.zip", "shader".getBytes())
                 .bytes("/dl/dp.zip", "dp".getBytes());
-        assertEquals(0, run("create", "My Pack", "fabric", "1.21.4"));
+        assertEquals(0, run("create", "My Pack", "fabric", "1.21.4", "--author", "Gavin \"G\"", "--description", "Two\n lines"));
         assertEquals(0, run("add", "beta"));
         assertEquals(0, run("add", "url:shiny", api.base + "/dl/shader.zip", "--type", "shaderpack", "--optional"));
         assertEquals(0, run("add", "url:dp", api.base + "/dl/dp.zip", "--type", "datapack"));
@@ -152,6 +152,7 @@ class PackTest {
                 entries(mrpack));
         Mrpack read = Mrpack.read(mrpack);
         assertEquals("My Pack", read.name());
+        assertEquals("Two lines", read.description());
         assertEquals(new Manifest.Game("1.21.4", "fabric", "0.19.5"), read.game());
         assertEquals(listOf(
                 new Mrpack.PackFile("mods/beta-1.jar", FakeServer.hash("SHA-512", beta), api.base + "/files/beta-1.jar",
@@ -175,6 +176,8 @@ class PackTest {
         assertTrue(err.contains("leaving out [client-overrides/options.txt]"), err);
         Packwiz packwiz = Packwiz.of(null, "pw", dir);
         Mrpack read = packwiz.read();
+        assertEquals("Gavin \"G\"", read.author());
+        assertEquals("Two lines", read.description());
         assertEquals(new Manifest.Game("1.21.4", "fabric", "0.19.5"), read.game());
         assertEquals(listOf(
                 new Mrpack.PackFile("mods/beta-1.jar", FakeServer.hash("SHA-512", beta), api.base + "/files/beta-1.jar",
