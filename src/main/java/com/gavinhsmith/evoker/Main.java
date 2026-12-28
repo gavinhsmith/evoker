@@ -63,7 +63,8 @@ public final class Main {
             + "                         move to a game version (default: newest) and everything to its newest version\n"
             + "  zip [file.zip]         zip the pack to install from disk or publish as a zip URL\n"
             + "  migrate                update the pack's files from an older evoker's format to this one's\n"
-            + "  serve [--port <port>]  host the pack over plain HTTP (default port 8080) until Ctrl+C\n"
+            + "  serve [--port <port>] [--url <url>]  host the pack over plain HTTP (default port 8080) until Ctrl+C;\n"
+            + "                         --url: its public address (e.g. https:// behind a proxy), for /prism.zip\n"
             + "  export mrpack [file.mrpack] | export packwiz [folder]\n"
             + "                         write the pack as a Modrinth modpack or a packwiz pack\n"
             + "  export prism <pack-url> [file.zip] [--full]\n"
@@ -192,7 +193,7 @@ public final class Main {
                     main.migrate();
                     break;
                 case "serve":
-                    main.serve(flags.getOrDefault("--port", "8080"));
+                    main.serve(flags.getOrDefault("--port", "8080"), flags.get("--url"));
                     break;
                 case "export":
                     main.export(rest, flags.containsKey("--full"));
@@ -271,7 +272,7 @@ public final class Main {
         }
     }
 
-    private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--group", "--exclude", "--version", "--author",
+    private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--url", "--group", "--exclude", "--version", "--author",
             "--description");
     private static final Set<String> SWITCHES = setOf("--git", "--optional", "--pinned", "--keep-pinned",
             "--accept-eula", "--user", "--dry-run", "--options-txt", "--force", "--beta", "--release", "--full");
@@ -691,6 +692,11 @@ public final class Main {
         Manifest manifest = Manifest.read(dir);
         Lock lock = lockForExport();
         Pack.Source source = Pack.Source.of(url, null);
+        if (Http.unencrypted(url)) {
+            warn("players' instances fetch the pack from " + url + ", which isn't encrypted (http://): someone on their"
+                    + " network could change it, and run code on their computers through it. Publish it at an https://"
+                    + " address (for evoker serve: behind an HTTPS reverse proxy, with --url)");
+        }
         Path out = output(file != null ? file : manifest.name().replaceAll("[\\\\/:*?\"<>|]", "-") + (full ? "-prism-full.zip" : "-prism.zip"),
                 manifest, ".zip");
         TreeMap<String, byte[]> entries = new TreeMap<>(PrismInstance.export(manifest, lock, source,
@@ -729,8 +735,19 @@ public final class Main {
                 + DataFixer.SINCE.get(DataFixer.FORMAT) + " or newer to read the pack once you publish it");
     }
 
-    /** serve [--port]: hosts this pack folder as a pack URL until the process is stopped. */
-    void serve(String port) {
+    /**
+     * serve [--port] [--url]: hosts this pack folder as a pack URL until the process is stopped. url is the address
+     * players reach it at, for prism.zip; null for the one each request came to, over http.
+     */
+    void serve(String port, String url) {
+        if (url != null && !url.startsWith("https://") && !url.startsWith("http://")) {
+            throw new EvokerException("--url is the address players reach the pack at, like https://pack.example.com/, not " + url);
+        }
+        if (url != null && url.endsWith(".zip")) throw new EvokerException("--url is the pack folder's address; serve doesn't serve a zip");
+        if (url != null && Http.unencrypted(url)) {
+            warn(url + " isn't encrypted (http://): instances from /prism.zip fetch the pack over it, where someone on"
+                    + " the players' network could change it. Put the server behind an HTTPS reverse proxy");
+        }
         int number;
         try {
             number = Integer.parseInt(port);
@@ -741,15 +758,16 @@ public final class Main {
         Manifest manifest = Manifest.read(dir);
         lockForExport();
         Path jar = jar();
-        PackServer.start(dir, Files.isRegularFile(jar) && jar.toString().endsWith(".jar") ? jar : null, number);
+        PackServer.start(dir, Files.isRegularFile(jar) && jar.toString().endsWith(".jar") ? jar : null, number,
+                url == null ? null : Pack.Source.of(url, null).url());
         String host;
         try {
             host = java.net.InetAddress.getLocalHost().getHostName();
         } catch (java.net.UnknownHostException e) {
             host = "<this computer's address>";
         }
-        log("serving " + manifest.name() + " at http://localhost:" + number + "/ (from other computers: http://" + host
-                + ":" + number + "/); Ctrl+C to stop");
+        log("serving " + manifest.name() + " at http://localhost:" + number + "/ (from other computers: "
+                + (url != null ? Pack.Source.of(url, null).url() : "http://" + host + ":" + number + "/") + "); Ctrl+C to stop");
         try {
             new java.util.concurrent.CountDownLatch(1).await(); // until Ctrl+C ends the process
         } catch (InterruptedException e) {
@@ -854,6 +872,10 @@ public final class Main {
             throw new EvokerException(pack + " is a modpack, not an evoker pack; make it one with: evoker import " + pack);
         }
         Pack.Source source = Pack.Source.of(url ? pack : null, url ? null : dir.resolve(pack).toString());
+        if (url && Http.unencrypted(pack)) {
+            warn(pack + " isn't encrypted (http://, not https://): someone on the network between here and there could"
+                    + " change the pack, and run code on this computer through it. Ask its author for an https:// address");
+        }
         if (server) {
             new ServerFolder(dir, http).install(source, flags.containsKey("--accept-eula"));
         } else {

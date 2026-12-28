@@ -55,7 +55,7 @@ evoker export prism https://raw.githubusercontent.com/me/pack/main/
 
 The URL is where the instance fetches the pack from (any [pack URL](Commands#pack-urls), a zip URL too), so publish the pack there. evoker warns if there's no pack at it yet. Share `My Pack-prism.zip`. Players open Prism, choose **Add Instance → Import**, and pick the zip or paste its URL. Then they launch it.
 
-[`evoker serve`](Getting-Started#hosting-it-yourself) serves the same zip at `http://<this computer>:8080/prism.zip`, which points at the server it came from: players paste that URL into Prism's import.
+[`evoker serve`](Getting-Started#hosting-it-yourself) serves the same zip at `http://<this computer>:8080/prism.zip`, which points at the server it came from (or at `serve --url`): players paste that URL into Prism's import. Prefer an `https://` URL for players outside your own network: evoker warns when exporting with a public `http://` one, as anyone on a player's network could change the pack.
 
 The zip holds the instance without its content:
 

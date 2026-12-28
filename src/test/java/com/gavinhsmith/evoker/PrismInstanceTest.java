@@ -906,6 +906,9 @@ class PrismInstanceTest {
         // Tests run from the classes folder, not a jar.
         err = Output.err(() -> assertEquals(1, Main.run(pack(), api.apis(), "export", "prism", api.base + "/pack/")));
         assertTrue(err.contains("evoker isn't running from a jar"), err);
+        assertTrue(!err.contains("isn't encrypted"), "the test server is this computer: " + err);
+        err = Output.err(() -> Main.run(pack(), api.apis(), "export", "prism", "http://pack.example.invalid/"));
+        assertTrue(err.contains("fetch the pack from http://pack.example.invalid/, which isn't encrypted"), err);
     }
 
     @Test
