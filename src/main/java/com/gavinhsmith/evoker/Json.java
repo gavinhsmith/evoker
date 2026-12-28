@@ -45,8 +45,14 @@ final class Json {
         }
     }
 
-    /** What went wrong reading a file; for broken JSON (or TOML), without Jackson's source location. */
+    /**
+     * What went wrong reading a file; for broken JSON (or TOML), without Jackson's source location, and for a value
+     * evoker refused (a constructor's EvokerException), evoker's own message.
+     */
     static String message(IOException e) {
+        for (Throwable cause = e.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof EvokerException) return cause.getMessage();
+        }
         return e instanceof JacksonException ? ((JacksonException) e).getOriginalMessage() : e.getMessage();
     }
 

@@ -167,7 +167,9 @@ public final class Main {
                     break;
                 case "list":
                     if (!rest.isEmpty()) throw new EvokerException("usage: evoker list [--type <type>] [--output=text|json]");
-                    Terminal.out(main.list(flags.get("--type"), output));
+                    String listed = main.list(flags.get("--type"), output);
+                    if (output.equals("json")) Terminal.json(listed);
+                    else Terminal.out(listed);
                     break;
                 case "update":
                     if (rest.size() > 1) throw new EvokerException("usage: evoker update [name] [--dry-run]");
@@ -217,7 +219,7 @@ public final class Main {
                             folder.sync(dryRun, output);
                             break;
                         case "command":
-                            System.out.println(folder.command().stream()
+                            Terminal.out(folder.command().stream()
                                     .map(a -> shellQuote(a, System.getProperty("os.name").startsWith("Windows"))).collect(Collectors.joining(" ")));
                             break;
                         default:
@@ -1313,7 +1315,7 @@ public final class Main {
             json.put("format", 2);
             json.put("game", game);
             json.put("content", changes);
-            Terminal.out(Json.string(json));
+            Terminal.json(Json.string(json));
             return;
         }
         if (game != null) {
