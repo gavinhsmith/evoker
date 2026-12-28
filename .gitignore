@@ -33,3 +33,6 @@ target/
 .idea/
 *.iml
 .vscode/
+
+# Windows marks files copied in from a download
+*:Zone.Identifier
