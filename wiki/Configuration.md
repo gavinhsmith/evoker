@@ -37,3 +37,4 @@ A pack can [suggest memory and Java flags](evoker-json#jvm); `evoker server comm
 | Key | Default | Meaning |
 |---|---|---|
 | `instanceDir` | empty: Prism's usual folder (see [Clients](Clients#setup)) | Where Prism Launcher keeps its instances. |
+| `channel` | empty: `beta` for a beta, `release` otherwise | What [`self-update`](Commands#everywhere) installs: `release`, the newest release; `beta`, the newest [beta](Getting-Started#betas) or release, whichever is newer. `self-update --beta` and `--release` set it. An instance you [export](Clients#sharing-an-instance-export-prism) follows the channel you're on. |

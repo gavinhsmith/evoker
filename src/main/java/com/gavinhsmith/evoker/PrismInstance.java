@@ -44,22 +44,35 @@ final class PrismInstance {
     static final String BUNDLED_COMMAND = "\"$INST_JAVA\" -jar \"$INST_DIR/" + STATE + "/" + JAR
             + "\" client sync \"$INST_DIR\"";
 
-    /** When an exported instance's evoker.jar last looked for a newer evoker (an ISO-8601 instant). */
+    /**
+     * When an exported instance's evoker.jar last looked for a newer evoker (an ISO-8601 instant, or null), and the
+     * channel it follows: "beta" or "release", set when it is exported, or null to go by what it is (see SelfUpdate).
+     */
     static final class SelfUpdateCheck extends Value {
         private final String checked;
+        private final String channel;
 
-        @ConstructorProperties({"checked"})
-        SelfUpdateCheck(String checked) {
+        @ConstructorProperties({"checked", "channel"})
+        SelfUpdateCheck(String checked, String channel) {
             this.checked = checked;
+            this.channel = channel;
+        }
+
+        SelfUpdateCheck(String checked) {
+            this(checked, null);
         }
 
         String checked() {
             return checked;
         }
 
+        String channel() {
+            return channel;
+        }
+
         @Override
         Object[] values() {
-            return new Object[] {checked};
+            return new Object[] {checked, channel};
         }
     }
 
@@ -517,6 +530,9 @@ final class PrismInstance {
         Path jar = bundledJar();
         if (jar == null || !sameFile(jar, running)) return false;
         SelfUpdateCheck last = read(SELF_UPDATE, SelfUpdateCheck.class);
+        String channel = last == null || last.channel() == null ? "" : last.channel();
+        boolean beta = SelfUpdate.betaChannel(channel, version);
+        String keep = beta ? "beta" : channel.isEmpty() ? null : channel; // a beta stays on betas past a release
         if (!force && last != null && last.checked() != null) {
             try {
                 if (java.time.Instant.parse(last.checked()).isAfter(java.time.Instant.now().minus(java.time.Duration.ofDays(1)))) {
@@ -527,11 +543,11 @@ final class PrismInstance {
             }
         }
         // Recorded first, so a failing check also waits a day.
-        DataFixer.write(state.resolve(SELF_UPDATE), new SelfUpdateCheck(java.time.Instant.now().toString()));
+        DataFixer.write(state.resolve(SELF_UPDATE), new SelfUpdateCheck(java.time.Instant.now().toString(), keep));
         try {
             boolean[] declined = {false};
             String[] newest = {null};
-            boolean updated = SelfUpdate.run(http, github, jar, version, SelfUpdate.isBeta(version), null, latest -> {
+            boolean updated = SelfUpdate.run(http, github, jar, version, beta, null, latest -> {
                 Main.log("evoker needs an update: " + version + " -> " + latest);
                 newest[0] = latest;
                 declined[0] = !player.updateEvoker(name(), version, latest);
@@ -541,7 +557,7 @@ final class PrismInstance {
             if (updated) stop("evoker was updated to " + newest[0] + ". Press Launch again.");
             if (declined[0]) {
                 Main.log("launch cancelled; the evoker update is offered again on the next launch");
-                Http.deleteQuietly(state.resolve(SELF_UPDATE));
+                DataFixer.write(state.resolve(SELF_UPDATE), new SelfUpdateCheck(null, keep));
             }
             return updated || declined[0];
         } catch (EvokerException e) {
@@ -583,6 +599,10 @@ final class PrismInstance {
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         entries.put(STATE + "/" + JAR, Main.read(jar));
         entries.put(STATE + "/source.json", (Json.string(DataFixer.stamped(source)) + "\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        // The channel the instance's evoker follows: the exporter's.
+        SelfUpdateCheck channel = new SelfUpdateCheck(null, SelfUpdate.userChannel(Main.VERSION));
+        entries.put(STATE + "/" + SELF_UPDATE, (Json.string(DataFixer.stamped(channel)) + "\n")
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         return entries;
     }

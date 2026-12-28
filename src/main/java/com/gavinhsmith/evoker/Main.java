@@ -714,8 +714,11 @@ public final class Main {
         if (!SelfUpdate.published(VERSION)) {
             warn("this is a development build of evoker (" + VERSION + "); instances exported from it can't update evoker");
         }
-        if (SelfUpdate.isBeta(VERSION)) {
-            warn("this is a beta of evoker (" + VERSION + "); players of this instance get it too, and its newer betas");
+        boolean betas = SelfUpdate.userChannel(VERSION).equals("beta");
+        if (SelfUpdate.isBeta(VERSION) || betas) {
+            warn((SelfUpdate.isBeta(VERSION) ? "this is a beta of evoker (" + VERSION + "), and players of this instance get it too; " : "")
+                    + "the instance's evoker follows " + (betas ? "the beta channel: each newer beta, and releases"
+                    + " (to export one that follows releases: evoker config channel release --user)" : "releases"));
         }
         log("exported " + manifest.name() + " to " + out + (full ? " (" + Terminal.amount(out.toFile().length()) + ")" : "")
                 + "; players import it in Prism Launcher (Add Instance > Import),"
