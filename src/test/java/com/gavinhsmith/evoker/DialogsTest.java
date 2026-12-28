@@ -210,4 +210,16 @@ class DialogsTest {
         assertTrue(texts(window).contains("modrinth:&lt;b&gt;x&lt;/b&gt;"),
                 "a change is escaped, inside evoker's own markup: " + texts(window));
     }
+
+    @Test
+    void windowsHaveEvokersIcon() {
+        java.util.List<java.awt.Image> icons = Dialogs.icons();
+        assertEquals(7, icons.size(), "16 to 256 pixels, from src/main/resources/com/gavinhsmith/evoker/icon-*.png");
+        int[] sizes = {16, 24, 32, 48, 64, 128, 256};
+        for (int i = 0; i < sizes.length; i++) {
+            java.awt.image.BufferedImage icon = (java.awt.image.BufferedImage) icons.get(i);
+            assertEquals(sizes[i], icon.getWidth());
+            assertEquals(sizes[i], icon.getHeight());
+        }
+    }
 }
