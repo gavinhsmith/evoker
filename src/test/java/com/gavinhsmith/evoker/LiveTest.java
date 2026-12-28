@@ -43,6 +43,14 @@ class LiveTest {
     }
 
     @Test
+    void curseforgeFile() {
+        CurseForge.Found found = new CurseForge(new Http(), Apis.DEFAULT.cfwidget()).find("sodium", null,
+                new Manifest.Game("1.21.4", "fabric", null));
+        assertEquals("mod", found.type());
+        assertTrue(found.page().startsWith("https://www.curseforge.com/minecraft/mc-mods/sodium/files/"), found.page());
+    }
+
+    @Test
     void modrinthPluginAndResourcePack() {
         Manifest.Game paper = new Manifest.Game("1.21.4", "paper", null);
         assertEquals("plugin", modrinth.resolve("luckperms", Manifest.Content.of("latest"), null, paper).entry().type());

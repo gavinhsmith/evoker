@@ -103,6 +103,7 @@ evoker export prism https://raw.githubusercontent.com/you/my-pack/main/
 | `evoker create <name> <loader> [version] [--side client\|server\|both]` | Start a pack |
 | `evoker add <source:name>[@version]... [--optional] [--group <name>] [--force]` | Add content (one or more) with its dependencies (`--force`: even if some can't be resolved) |
 | `evoker add url:<name> <url> --type <type>` | Add a file from a URL |
+| `evoker add curseforge:<name>` | Find the right CurseForge file, to download yourself |
 | `evoker remove <name>` | Remove it and whatever only it needed |
 | `evoker list [--type <type>] [--output=json]` | Show versions, pins, sides and dependencies |
 | `evoker update [name] [--dry-run]` | Move `latest` entries to their newest versions |

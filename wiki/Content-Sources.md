@@ -157,6 +157,23 @@ evoker add url:my-shader https://example.com/MyShader.zip --type shaderpack --op
 - Installs that download a file no longer matching the lock (the file at that URL changed) keep what is installed and warn. The pack author's `update` re-downloads URL entries and accepts new files, so "latest" style links work.
 - Plain `http://` works, with a warning.
 
+## CurseForge
+
+evoker doesn't download from CurseForge, but it can find the file you need:
+
+```sh
+evoker add curseforge:sodium                    # the last part of the project's address
+evoker add curseforge:394468                    # or its project id
+evoker add curseforge:my-pack --type resourcepack
+```
+
+It prints the newest file for the pack's game version and loader (a release, if there is one) with the link to its page. If Modrinth has a project with the same name for your pack, it says so: when it's the same project, add that one. Otherwise download the file, put it online if its license allows that, and add it with the `evoker add url:` command it prints.
+
+- Nothing is added to the pack, and the command exits with `1`.
+- The same name can be a mod and, say, a resource pack: `--type` picks which one. Without it, mods come first (plugins, in a plugin server's pack).
+- The dependencies aren't known. Look for them on the project's page.
+- The lookup goes through [CFWidget](https://cfwidget.com), which isn't part of CurseForge or evoker. It can lag a little behind CurseForge.
+
 ## Modpacks (.mrpack)
 
 `evoker import` writes a new pack from a [Modrinth modpack](https://modrinth.com/modpacks):
