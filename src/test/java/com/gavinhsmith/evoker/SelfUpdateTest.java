@@ -40,7 +40,7 @@ class SelfUpdateTest {
     }
 
     private void run(String version, boolean dryRun) {
-        SelfUpdate.run(new Http(), api.base + "/github", jar, version, null, dryRun);
+        SelfUpdate.run(new Http(), api.base + "/github", jar, version, null, null, dryRun);
     }
 
     @Test
@@ -89,7 +89,7 @@ class SelfUpdateTest {
         EvokerException e = assertThrows(EvokerException.class, () -> run("0.0.0-SNAPSHOT", false));
         assertTrue(e.getMessage().contains("development build"), e.getMessage());
         assertTrue(e.getMessage().contains(SelfUpdate.DOWNLOAD), e.getMessage());
-        e = assertThrows(EvokerException.class, () -> SelfUpdate.run(new Http(), api.base + "/github", dir, "0.6.0", null, false));
+        e = assertThrows(EvokerException.class, () -> SelfUpdate.run(new Http(), api.base + "/github", dir, "0.6.0", null, null, false));
         assertTrue(e.getMessage().contains("isn't running from a jar"), e.getMessage());
     }
 
@@ -110,7 +110,64 @@ class SelfUpdateTest {
 
     private String updated(String version, Boolean beta) throws IOException {
         Compat.writeString(jar, "old evoker");
-        return Output.out(() -> SelfUpdate.run(new Http(), api.base + "/github", jar, version, beta, false));
+        return Output.out(() -> SelfUpdate.run(new Http(), api.base + "/github", jar, version, beta, null, false));
+    }
+
+    private String wanted(String version, Boolean beta, String wanted) {
+        return Output.out(() -> SelfUpdate.run(new Http(), api.base + "/github", jar, version, beta, wanted, false));
+    }
+
+    private String refused(Boolean beta, String wanted) {
+        return assertThrows(EvokerException.class, () -> wanted("0.12.0", beta, wanted)).getMessage();
+    }
+
+    @Test
+    void versionPicksARelease() throws IOException {
+        api.json("/github" + SelfUpdate.TAG + "0.10.0", "github-release.json", "tag", "v0.10.0",
+                "digest", "sha256:" + FakeServer.hash("SHA-256", newJar));
+
+        assertTrue(wanted("0.12.0", null, "0.10.0").contains("updated evoker 0.12.0 -> 0.10.0"));
+        assertEquals("new evoker", Compat.readString(jar));
+        assertTrue(wanted("0.12.0-beta.3", null, "v0.10.0").contains("-> 0.10.0"), "a beta, without --release");
+        assertTrue(wanted("0.10.0", false, "0.10.0").contains("already"));
+
+        assertTrue(refused(null, "0.10.1").contains("there is no evoker 0.10.1"));
+        assertTrue(refused(null, "newest").contains("not a version"));
+        assertTrue(refused(true, "0.10.0").contains("not a beta"));
+        assertTrue(refused(null, "0.12.0-beta.3").contains("add --beta"));
+    }
+
+    @Test
+    void versionPicksABeta() throws IOException {
+        String jars = "";
+        for (String name : new String[] {"evoker.jar", "evoker-0.12.0-beta.3.jar", "evoker-0.12.0-beta.4.jar"}) {
+            byte[] content = name.getBytes();
+            api.bytes("/dl/" + name, content);
+            jars += (jars.isEmpty() ? "" : ",") + "{\"name\": \"" + name + "\", \"digest\": \"sha256:" + FakeServer.hash("SHA-256", content)
+                    + "\", \"browser_download_url\": \"" + api.base + "/dl/" + name + "\"}";
+        }
+        api.bytes("/github" + SelfUpdate.BETA, ("{\"name\": \"evoker 0.12.0-beta.4\", \"assets\": [" + jars + "]}").getBytes());
+
+        assertTrue(wanted("0.12.0-beta.4", true, "0.12.0-beta.3").contains("-> 0.12.0-beta.3"));
+        assertEquals("evoker-0.12.0-beta.3.jar", Compat.readString(jar));
+        assertTrue(wanted("0.11.1", true, "0.12.0-beta.4").contains("-> 0.12.0-beta.4"));
+        assertEquals("evoker.jar", Compat.readString(jar));
+        assertTrue(refused(true, "0.12.0-beta.2").contains("no evoker-0.12.0-beta.2.jar"));
+    }
+
+    @Test
+    void anEvokerThisJavaCannotRunIsNotInstalled() throws IOException {
+        java.io.ByteArrayOutputStream zip = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(zip)) {
+            out.putNextEntry(new java.util.zip.ZipEntry("com/gavinhsmith/evoker/Main.class"));
+            out.write(new byte[] {(byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE, 0, 0, 0, (byte) 200});
+        }
+        api.bytes("/dl/evoker.jar", zip.toByteArray());
+        api.json("/github" + SelfUpdate.TAG + "0.8.0", "github-release.json", "tag", "v0.8.0",
+                "digest", "sha256:" + FakeServer.hash("SHA-256", zip.toByteArray()));
+
+        assertTrue(refused(null, "0.8.0").contains("needs Java 156"));
+        assertEquals("old evoker", Compat.readString(jar));
     }
 
     @Test

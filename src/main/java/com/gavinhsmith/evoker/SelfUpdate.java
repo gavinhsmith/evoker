@@ -1,6 +1,7 @@
 package com.gavinhsmith.evoker;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.io.DataInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
@@ -8,8 +9,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.function.Function;
+import java.util.jar.JarFile;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
 
 /**
  * evoker self-update: replaces the running evoker.jar with the newest GitHub release's, checked against the sha256
@@ -19,8 +22,15 @@ import java.util.regex.Pattern;
 final class SelfUpdate {
     static final String RELEASE = "/repos/gavinhsmith/evoker/releases/latest";
     static final String DOWNLOAD = "https://github.com/gavinhsmith/evoker/releases/latest";
+    static final String RELEASES = "https://github.com/gavinhsmith/evoker/releases";
 
-    /** The one prerelease that every push to the beta branch replaces; its name ends in its version. */
+    /** A release, by its version. */
+    static final String TAG = "/repos/gavinhsmith/evoker/releases/tags/v";
+
+    /**
+     * The one prerelease that every push to the beta branch updates; its name ends in its version. Its evoker.jar is the
+     * newest beta, and evoker-<version>.jar each one.
+     */
     static final String BETA = "/repos/gavinhsmith/evoker/releases/tags/beta-build";
 
     private static final Pattern VERSION = Pattern.compile("(\\d+(?:\\.\\d+)*)(?:-beta\\.(\\d+))?");
@@ -38,10 +48,19 @@ final class SelfUpdate {
 
     /**
      * evoker self-update: updates jar (this evoker, at version) to the newest beta or the newest release, or if beta is
-     * null, the newest of what it is; dryRun only says what it would do.
+     * null, the newest of what it is; or to wanted, if that isn't null: a release, or with beta a beta. dryRun only says
+     * what it would do.
      */
-    static void run(Http http, String github, Path jar, String version, Boolean beta, boolean dryRun) {
-        run(http, github, jar, version, beta == null ? isBeta(version) : beta, latest -> {
+    static void run(Http http, String github, Path jar, String version, Boolean beta, String wanted, boolean dryRun) {
+        if (wanted != null) {
+            wanted = wanted.replaceFirst("^v", "");
+            if (!published(wanted)) throw new EvokerException(wanted + " is not a version of evoker, like 0.11.1");
+            boolean wantsBeta = Boolean.TRUE.equals(beta);
+            if (isBeta(wanted) && !wantsBeta) throw new EvokerException(wanted + " is a beta; add --beta to install it");
+            if (!isBeta(wanted) && wantsBeta) throw new EvokerException(wanted + " is not a beta; leave out --beta to install it");
+            beta = wantsBeta;
+        }
+        run(http, github, jar, version, beta == null ? isBeta(version) : beta, wanted, latest -> {
             if (compare(latest, version) < 0) {
                 Main.warn("evoker " + latest + " is older than this one (" + version + "), and may refuse packs, servers"
                         + " and instances that this one wrote");
@@ -54,11 +73,11 @@ final class SelfUpdate {
 
     /**
      * Updates jar (this evoker, at version) to github's newest beta or release, if that is newer or this is the other
-     * kind (a beta stays one until it is told to go back): start hears its version,
+     * kind (a beta stays one until it is told to go back), or to the wanted one: start hears its version,
      * and returns what shows the download, or null to leave it. True when a newer evoker.jar was installed (on
      * Windows: once this process exits).
      */
-    static boolean run(Http http, String github, Path jar, String version, boolean beta,
+    static boolean run(Http http, String github, Path jar, String version, boolean beta, String wanted,
                        Function<String, Progress> start) {
         if (!published(version)) {
             throw new EvokerException("this is a development build of evoker (" + version + "); download a release from "
@@ -67,20 +86,34 @@ final class SelfUpdate {
         if (!Files.isRegularFile(jar) || !jar.getFileName().toString().endsWith(".jar")) {
             throw new EvokerException("evoker isn't running from a jar (" + jar + "); download a release from " + DOWNLOAD);
         }
-        JsonNode release = http.json(github + (beta ? BETA : RELEASE));
+        if (version.equals(wanted)) {
+            Main.log("this is evoker " + version + " already");
+            return false;
+        }
+        JsonNode release = http.jsonOrNull(github + (beta ? BETA : wanted != null ? TAG + wanted : RELEASE));
+        if (release == null) {
+            throw new EvokerException("there is no evoker " + (wanted == null ? beta ? "beta" : "release" : wanted) + "; see " + RELEASES);
+        }
         String latest = beta ? release.path("name").asText("").replaceFirst("^evoker ", "")
                 : release.path("tag_name").asText("").replaceFirst("^v", "");
         String kind = beta ? "beta" : "release";
         if (!published(latest) || isBeta(latest) != beta) {
             throw new EvokerException("unexpected newest " + kind + " " + latest + "; see " + DOWNLOAD);
         }
-        if (beta == isBeta(version) && compare(latest, version) <= 0) {
+        String name = "evoker.jar";
+        if (wanted != null && !wanted.equals(latest)) {
+            if (!beta) throw new EvokerException("GitHub answered with evoker " + latest + " instead of " + wanted);
+            name = "evoker-" + wanted + ".jar";
+            latest = wanted;
+        } else if (wanted == null && beta == isBeta(version) && compare(latest, version) <= 0) {
             Main.log("evoker " + version + " is up to date (newest " + kind + ": " + latest + ")");
             return false;
         }
         JsonNode asset = null;
-        for (JsonNode a : release.path("assets")) if (a.path("name").asText("").equals("evoker.jar")) asset = a;
-        if (asset == null) throw new EvokerException("the evoker " + latest + " release has no evoker.jar; download it from " + DOWNLOAD);
+        for (JsonNode a : release.path("assets")) if (a.path("name").asText("").equals(name)) asset = a;
+        if (asset == null) {
+            throw new EvokerException("there is no " + name + " to download for evoker " + latest + "; see " + RELEASES);
+        }
         Http.Fetched f;
         try (Progress progress = start.apply(latest)) {
             if (progress == null) return false;
@@ -99,6 +132,11 @@ final class SelfUpdate {
             } else if (!digest.equalsIgnoreCase(f.hash())) {
                 throw new EvokerException("the downloaded evoker.jar doesn't match the sha256 GitHub published for it; not installing it");
             }
+            int java = java(f.file());
+            if (java > Double.parseDouble(System.getProperty("java.class.version"))) {
+                throw new EvokerException("evoker " + latest + " needs Java " + (java - 44) + " or newer, and this is Java "
+                        + System.getProperty("java.version") + "; not installing it");
+            }
             done = replace(jar, f.file());
         } catch (IOException e) {
             throw new EvokerException("cannot replace " + jar + " (" + e.getMessage() + "); re-run the install script, or download "
@@ -110,6 +148,21 @@ final class SelfUpdate {
                 : "evoker " + latest + " replaces " + version + " as soon as this command exits (Windows can't replace a running"
                 + " evoker.jar; stop any evoker servers running from it)");
         return true;
+    }
+
+    /** The class file version of the evoker in jar (Java 8's is 52), or 0 if that can't be told. */
+    private static int java(Path jar) {
+        try (JarFile file = new JarFile(jar.toFile())) {
+            ZipEntry main = file.getEntry(Main.class.getName().replace('.', '/') + ".class");
+            if (main == null) return 0;
+            try (DataInputStream in = new DataInputStream(file.getInputStream(main))) {
+                in.readInt(); // 0xCAFEBABE
+                in.readUnsignedShort(); // the minor version
+                return in.readUnsignedShort();
+            }
+        } catch (IOException e) {
+            return 0;
+        }
     }
 
     /**
