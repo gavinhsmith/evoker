@@ -1213,9 +1213,13 @@ final class PrismInstance {
         return folder.isEmpty() || folder.matches("\\.+") ? "pack" : folder;
     }
 
-    /** A value for Prism's INI files (QSettings): quoted, so commas and other special characters stay literal. */
+    /**
+     * A value for Prism's INI files (QSettings): quoted, so commas and other special characters stay literal, and on
+     * one line, so a value (a pack's name) can't add keys of its own, like a WrapperCommand that Prism would run.
+     */
     static String quote(String value) {
-        return '"' + value.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+        return '"' + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")
+                .replace("\t", "\\t").replaceAll("\\p{Cntrl}", "") + '"';
     }
 
     /** key=value pairs of a QSettings INI file, any section; quoted values unquoted. Missing file: empty. */
