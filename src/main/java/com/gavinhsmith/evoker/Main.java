@@ -85,8 +85,9 @@ public final class Main {
             + "\n"
             + "  config [setting] [value] [--user]\n"
             + "                         show or change evoker's own settings (this server's, or with --user yours)\n"
-            + "  self-update [--beta | --release] [--dry-run]\n"
-            + "                         update evoker itself; --beta switches to the newest beta, --release back\n"
+            + "  self-update [--beta | --release] [--version <version>] [--dry-run]\n"
+            + "                         update evoker itself; --beta switches to the newest beta, --release back;\n"
+            + "                         --version installs that release, or with --beta that beta\n"
             + "  version, -v            print the evoker version\n"
             + "  help, -h               print this list\n";
 
@@ -241,7 +242,8 @@ public final class Main {
                 case "self-update":
                     boolean beta = flags.containsKey("--beta"), release = flags.containsKey("--release");
                     if (beta && release) throw new EvokerException("--beta and --release contradict each other");
-                    SelfUpdate.run(main.http, apis.github(), jar(), VERSION, beta ? Boolean.TRUE : release ? Boolean.FALSE : null, dryRun);
+                    SelfUpdate.run(main.http, apis.github(), jar(), VERSION, beta ? Boolean.TRUE : release ? Boolean.FALSE : null,
+                            flags.get("--version"), dryRun);
                     break;
                 case "version":
                 case "-v":
@@ -265,7 +267,7 @@ public final class Main {
         }
     }
 
-    private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--group", "--exclude");
+    private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--group", "--exclude", "--version");
     private static final Set<String> SWITCHES = setOf("--git", "--optional", "--pinned", "--keep-pinned",
             "--accept-eula", "--user", "--dry-run", "--options-txt", "--force", "--beta", "--release");
 
