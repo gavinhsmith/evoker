@@ -80,6 +80,21 @@ Outside Prism, or with no display, it updates without asking. A failed check or 
 
 An installed evoker can manage an exported instance too (`evoker client sync "My Pack"`, `evoker client options "My Pack"`). The pre-launch command keeps pointing at the instance's own evoker.
 
+### With the pack's files (--full)
+
+For players with a slow or unreliable connection, `--full` puts everything the pack installs in the zip too: mods, resource packs, shaders and configs, optional ones included.
+
+```sh
+evoker export prism https://raw.githubusercontent.com/me/pack/main/ --full
+```
+
+The zip (`My Pack-prism-full.zip`) can be large, but it is one file, which players can download elsewhere, resume, or get on a USB stick. They import it like the other one. The first launch still asks about optional entries and deletes the ones they don't want, and only downloads what changed in the pack since you exported it. After that, it updates like any other instance.
+
+- Prism still downloads Minecraft, the loader and Java itself, and the first launch needs a connection for the pack's `evoker.json` and `evoker.lock` (or its zip).
+- An optional entry chosen later is downloaded then.
+- The export fails if a file can't be downloaded or no longer matches its locked hash.
+- You are sharing the mods themselves, not links to them. Check that their licenses allow that before you publish the zip.
+
 ## Updates on launch
 
 Before every launch, Prism runs `evoker client sync`:

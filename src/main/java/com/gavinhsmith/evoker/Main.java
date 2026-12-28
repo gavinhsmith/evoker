@@ -6,6 +6,7 @@ import static com.gavinhsmith.evoker.Compat.mapOf;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.Console;
 import java.io.IOException;
@@ -29,6 +30,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -64,8 +66,9 @@ public final class Main {
             + "  serve [--port <port>]  host the pack over plain HTTP (default port 8080) until Ctrl+C\n"
             + "  export mrpack [file.mrpack] | export packwiz [folder]\n"
             + "                         write the pack as a Modrinth modpack or a packwiz pack\n"
-            + "  export prism <pack-url> [file.zip]\n"
-            + "                         write a Prism Launcher instance that updates from pack-url, with evoker inside\n"
+            + "  export prism <pack-url> [file.zip] [--full]\n"
+            + "                         write a Prism Launcher instance that updates from pack-url, with evoker inside;\n"
+            + "                         --full puts the pack's files in it too, for players with a slow connection\n"
             + "  import <pack> [--options-txt]\n"
             + "                         start a pack from a modpack: .mrpack (file, URL, Modrinth slug), packwiz (pack.toml\n"
             + "                         or its folder) or a Prism instance (its folder, a zip of it, or prism:<name>)\n"
@@ -192,7 +195,7 @@ public final class Main {
                     main.serve(flags.getOrDefault("--port", "8080"));
                     break;
                 case "export":
-                    main.export(rest);
+                    main.export(rest, flags.containsKey("--full"));
                     break;
                 case "import":
                     main.importPack(arg(rest, 0, "import <file.mrpack | url | modrinth-slug | pack.toml"
@@ -271,7 +274,7 @@ public final class Main {
     private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--group", "--exclude", "--version", "--author",
             "--description");
     private static final Set<String> SWITCHES = setOf("--git", "--optional", "--pinned", "--keep-pinned",
-            "--accept-eula", "--user", "--dry-run", "--options-txt", "--force", "--beta", "--release");
+            "--accept-eula", "--user", "--dry-run", "--options-txt", "--force", "--beta", "--release", "--full");
 
     /** Splits args into positional (added to positional) and flags: --flag value, --flag=value, or a bare switch. */
     static Map<String, String> flags(List<String> args, List<String> positional) {
@@ -646,20 +649,21 @@ public final class Main {
     }
 
     /**
-     * export mrpack [file.mrpack] | export packwiz [folder] | export prism <pack-url> [file.zip]: the pack in another
+     * export mrpack [file.mrpack] | export packwiz [folder] | export prism <pack-url> [file.zip] [--full]: the pack in another
      * launcher's format.
      */
-    void export(List<String> args) {
-        String usage = "export mrpack [file.mrpack] | export packwiz [folder] | export prism <pack-url> [file.zip]";
+    void export(List<String> args, boolean full) {
+        String usage = "export mrpack [file.mrpack] | export packwiz [folder] | export prism <pack-url> [file.zip] [--full]";
         String format = arg(args, 0, usage);
         if (format.equals("prism")) {
-            if (args.size() > 3) throw new EvokerException("usage: evoker export prism <pack-url> [file.zip]");
-            exportPrism(arg(args, 1, "export prism <pack-url> [file.zip]"), args.size() > 2 ? args.get(2) : null);
+            if (args.size() > 3) throw new EvokerException("usage: evoker export prism <pack-url> [file.zip] [--full]");
+            exportPrism(arg(args, 1, "export prism <pack-url> [file.zip] [--full]"), args.size() > 2 ? args.get(2) : null, full);
             return;
         }
         if (!format.equals("mrpack") && !format.equals("packwiz") || args.size() > 2) {
             throw new EvokerException("usage: evoker " + usage);
         }
+        if (full) throw new EvokerException("--full is for export prism");
         String file = args.size() > 1 ? args.get(1) : null;
         Manifest manifest = Manifest.read(dir);
         if (PLUGIN_LOADERS.contains(manifest.game().loader())) {
@@ -675,10 +679,11 @@ public final class Main {
     }
 
     /**
-     * export prism <pack-url> [file.zip]: a Prism instance players import, with this evoker.jar inside; it installs
-     * and updates the pack from url on every launch.
+     * export prism <pack-url> [file.zip] [--full]: a Prism instance players import, with this evoker.jar inside; it
+     * installs and updates the pack from url on every launch. full: with the pack's files, so the first launch only
+     * downloads what changed since.
      */
-    void exportPrism(String url, String file) {
+    void exportPrism(String url, String file, boolean full) {
         if (!url.startsWith("https://") && !url.startsWith("http://")) {
             throw new EvokerException("export prism needs the pack's URL, where players' instances fetch it from (not " + url
                     + "); publish the pack first, or try it with evoker serve");
@@ -686,9 +691,11 @@ public final class Main {
         Manifest manifest = Manifest.read(dir);
         Lock lock = lockForExport();
         Pack.Source source = Pack.Source.of(url, null);
-        Path out = output(file != null ? file : manifest.name().replaceAll("[\\\\/:*?\"<>|]", "-") + "-prism.zip",
+        Path out = output(file != null ? file : manifest.name().replaceAll("[\\\\/:*?\"<>|]", "-") + (full ? "-prism-full.zip" : "-prism.zip"),
                 manifest, ".zip");
-        writeZip(out, PrismInstance.export(manifest, lock, source, Pack.icon(http, Pack.Source.of(null, dir.toString())), jar()));
+        TreeMap<String, byte[]> entries = new TreeMap<>(PrismInstance.export(manifest, lock, source,
+                Pack.icon(http, Pack.Source.of(null, dir.toString())), jar()));
+        writeZip(out, entries, full ? PrismInstance.files(http, dir, manifest, lock) : new TreeMap<>());
         if (!source.isZip()) {
             try {
                 if (http.jsonOrNull(source.url() + Manifest.FILE) == null) {
@@ -704,7 +711,8 @@ public final class Main {
         if (SelfUpdate.isBeta(VERSION)) {
             warn("this is a beta of evoker (" + VERSION + "); players of this instance get it too, and its newer betas");
         }
-        log("exported " + manifest.name() + " to " + out + "; players import it in Prism Launcher (Add Instance > Import),"
+        log("exported " + manifest.name() + " to " + out + (full ? " (" + Terminal.amount(out.toFile().length()) + ")" : "")
+                + "; players import it in Prism Launcher (Add Instance > Import),"
                 + " and every launch installs the pack's newest version from " + source);
     }
 
@@ -782,10 +790,23 @@ public final class Main {
 
     /** A zip of entries (name → bytes) in name order, with fixed times: the same entries make the same bytes. */
     static void writeZip(Path zip, java.util.SortedMap<String, byte[]> entries) {
+        writeZip(zip, entries, new TreeMap<>());
+    }
+
+    /** writeZip, with files (name → file) after the entries, which don't have to fit in memory. */
+    static void writeZip(Path zip, java.util.SortedMap<String, byte[]> entries, java.util.SortedMap<String, Path> files) {
         try {
             Files.createDirectories(zip.getParent());
-            Files.write(zip, zip(entries));
+            try (ZipOutputStream out = new ZipOutputStream(new BufferedOutputStream(Files.newOutputStream(zip)))) {
+                zip(out, entries);
+                out.setLevel(Deflater.NO_COMPRESSION); // mods and resource packs are zips already
+                for (Map.Entry<String, Path> e : files.entrySet()) {
+                    out.putNextEntry(zipEntry(e.getKey()));
+                    Files.copy(e.getValue(), out);
+                }
+            }
         } catch (IOException e) {
+            Http.deleteQuietly(zip); // half a zip
             throw new EvokerException("cannot write " + zip + ": " + e.getMessage(), e);
         }
     }
@@ -794,16 +815,24 @@ public final class Main {
     static byte[] zip(java.util.SortedMap<String, byte[]> entries) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipOutputStream out = new ZipOutputStream(bytes)) {
-            for (Map.Entry<String, byte[]> e : entries.entrySet()) {
-                ZipEntry entry = new ZipEntry(e.getKey());
-                entry.setTime(new GregorianCalendar(2000, Calendar.JANUARY, 1).getTimeInMillis()); // zips hold local time
-                out.putNextEntry(entry);
-                out.write(e.getValue());
-            }
+            zip(out, entries);
         } catch (IOException e) {
             throw new IllegalStateException(e); // in memory
         }
         return bytes.toByteArray();
+    }
+
+    private static void zip(ZipOutputStream out, java.util.SortedMap<String, byte[]> entries) throws IOException {
+        for (Map.Entry<String, byte[]> e : entries.entrySet()) {
+            out.putNextEntry(zipEntry(e.getKey()));
+            out.write(e.getValue());
+        }
+    }
+
+    private static ZipEntry zipEntry(String name) {
+        ZipEntry entry = new ZipEntry(name);
+        entry.setTime(new GregorianCalendar(2000, Calendar.JANUARY, 1).getTimeInMillis()); // zips hold local time
+        return entry;
     }
 
     /**
