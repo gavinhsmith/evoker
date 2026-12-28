@@ -50,6 +50,9 @@ final class DataFixer {
 
     static final int FORMAT = FIXERS.size();
 
+    /** The JSON Schema of this format's evoker.json, which evoker.json names so that editors can help write it. */
+    static final String SCHEMA = "https://raw.githubusercontent.com/gavinhsmith/evoker/release/schema/evoker-" + FORMAT + ".json";
+
     /** The evoker version that introduced each format: SINCE.get(n) for format n. Add one with every fixer. */
     static final List<String> SINCE = listOf("0.6.0", "0.7.0", "0.8.0", "0.10.0", "0.12.0");
 
@@ -65,7 +68,7 @@ final class DataFixer {
 
     private DataFixer() {}
 
-    /** json (a file called name) in the current format, "format" first; refuses a file from a newer evoker. */
+    /** json (a file called name) in the current format, stamped with it; refuses a file from a newer evoker. */
     static ObjectNode fix(String name, JsonNode json) {
         return fix(name, json, name);
     }
@@ -81,7 +84,7 @@ final class DataFixer {
         }
         ObjectNode fixed = object.deepCopy();
         for (int n = format; n < FORMAT; n++) FIXERS.get(n).accept(name, fixed);
-        return stamp(fixed);
+        return stamp(name, fixed);
     }
 
     /**
@@ -103,12 +106,12 @@ final class DataFixer {
 
     /** Writes value (a record or JSON object) as file, stamped with the current format. */
     static void write(Path file, Object value) {
-        Json.write(file, stamped(value));
+        Json.write(file, stamp(file.getFileName().toString(), Json.MAPPER.valueToTree(value)));
     }
 
-    /** value (a record or JSON object) as JSON, stamped with the current format. */
+    /** value (evoker's own state, not a pack's evoker.json) as JSON, stamped with the current format. */
     static ObjectNode stamped(Object value) {
-        return stamp(Json.MAPPER.valueToTree(value));
+        return stamp("", Json.MAPPER.valueToTree(value));
     }
 
     /** Rewrites, in the current format, every evoker file in folder that is in an older one; returns their names. */
@@ -131,10 +134,13 @@ final class DataFixer {
         return upgraded;
     }
 
-    private static ObjectNode stamp(ObjectNode json) {
-        ObjectNode stamped = Json.MAPPER.createObjectNode().put("format", FORMAT);
+    /** json (a file called name) with the current format first, after evoker.json's schema. */
+    private static ObjectNode stamp(String name, ObjectNode json) {
+        ObjectNode stamped = Json.MAPPER.createObjectNode();
+        if (name.equals(Manifest.FILE)) stamped.put("$schema", SCHEMA);
+        stamped.put("format", FORMAT);
         json.properties().forEach(e -> {
-            if (!e.getKey().equals("format")) stamped.set(e.getKey(), e.getValue());
+            if (!e.getKey().equals("format") && !e.getKey().equals("$schema")) stamped.set(e.getKey(), e.getValue());
         });
         return stamped;
     }
