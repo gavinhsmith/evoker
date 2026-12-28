@@ -190,6 +190,8 @@ evoker import https://…/MyPack.mrpack # a URL
    - Other files become `url:<file name>` entries.
 3. **Overrides** (`overrides/`, `client-overrides/`, `server-overrides/`: configs, mostly) are copied into the pack folder as they are. See [Overrides](Overrides).
 
+A modpack or Prism instance zip with more than 100,000 files, or that unpacks to more than 8 GiB, is refused (a zipped evoker pack: more than 1 GiB), as is a JSON file in it over 64 MiB.
+
 A required dependency that isn't in the modpack and can't be resolved doesn't stop the import: it is left out with a warning, and the entry that needs it gets `"force": true` (see [`force`](evoker-json)). Some mods for several loaders list one that only another loader needs, like Zoomify with Kotlin for Forge.
 
 Runs in an empty folder (it refuses if `evoker.json` exists). The import is one-time: afterwards the modpack isn't tracked.

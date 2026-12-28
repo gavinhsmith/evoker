@@ -5,7 +5,6 @@ import static com.gavinhsmith.evoker.Compat.listOf;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.beans.ConstructorProperties;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -113,14 +112,13 @@ final class Pack extends Value {
          */
         private static Path unzip(Path zip, Source source) {
             Path root = tempDir();
-            try (ZipFile z = new ZipFile(zip.toFile())) {
+            try (ZipFile z = Limits.zip(zip)) {
+                Limits.Unpacked unpacked = new Limits.Unpacked(Limits.PACK);
                 for (ZipEntry e : Collections.list(z.entries())) {
                     if (e.isDirectory()) continue;
                     Path target = Overrides.inside(root, e.getName());
                     Files.createDirectories(target.getParent());
-                    try (InputStream in = z.getInputStream(e)) {
-                        Files.copy(in, target);
-                    }
+                    unpacked.copy(z, e, target);
                 }
                 if (Files.exists(root.resolve(Manifest.FILE))) return root;
                 try (Stream<Path> top = Files.list(root)) {

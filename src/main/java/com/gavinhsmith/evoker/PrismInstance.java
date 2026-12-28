@@ -10,7 +10,6 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.beans.ConstructorProperties;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -642,7 +641,7 @@ final class PrismInstance {
      * instance.cfg, or a .mrpack. The instance is the folder of the zip's shallowest instance.cfg, as Prism finds it.
      */
     static Path unzip(Path zip) {
-        try (ZipFile z = new ZipFile(zip.toFile())) {
+        try (ZipFile z = Limits.zip(zip)) {
             String root = null;
             for (ZipEntry e : Collections.list(z.entries())) {
                 String name = e.getName();
@@ -654,15 +653,14 @@ final class PrismInstance {
             }
             if (root == null) return null;
             Path dir = Pack.Source.tempDir();
+            Limits.Unpacked unpacked = new Limits.Unpacked(Limits.IMPORT);
             for (ZipEntry e : Collections.list(z.entries())) {
                 if (e.isDirectory() || !e.getName().startsWith(root)) continue;
                 String path = e.getName().substring(root.length());
                 if (!imported(path)) continue;
                 Path target = Overrides.inside(dir, path);
                 Files.createDirectories(target.getParent());
-                try (InputStream in = z.getInputStream(e)) {
-                    Files.copy(in, target);
-                }
+                unpacked.copy(z, e, target);
             }
             return dir;
         } catch (IOException e) {

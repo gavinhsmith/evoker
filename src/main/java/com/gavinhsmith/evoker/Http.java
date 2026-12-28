@@ -308,7 +308,7 @@ final class Http {
 
     /** The whole body of a response. */
     private static byte[] body(String url, HttpURLConnection response) {
-        try (InputStream in = response.getInputStream()) {
+        try (InputStream in = Limits.of(response.getInputStream(), Limits.DOCUMENT)) {
             byte[] body = Compat.readAllBytes(in);
             checkComplete(response, body.length);
             return body;
