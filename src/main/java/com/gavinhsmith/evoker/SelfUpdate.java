@@ -192,7 +192,7 @@ final class SelfUpdate {
     /**
      * Where the evoker to install is: wanted's own release (v0.14.0, v0.14.0-beta.3), or else the newest beta or
      * release. Each beta is a prerelease of its own from 0.14.0-beta.3 on; earlier ones are only in beta-build, the
-     * prerelease that every beta replaces, as evoker-<version>.jar, so that is where they are looked for.
+     * prerelease betas replaced up to 0.14.0-beta.5, as evoker-<version>.jar, so that is where they are looked for.
      */
     private static Found find(Http http, String github, boolean beta, String wanted) {
         if (wanted != null) {
@@ -210,21 +210,12 @@ final class SelfUpdate {
         if (beta) {
             // The beta channel: the newest of the betas and the releases in the list.
             Found newest = null;
-            boolean betas = false;
             JsonNode list = http.jsonOrNull(github + LIST);
             for (JsonNode release : list == null ? Json.MAPPER.createArrayNode() : list) {
                 String tag = release.path("tag_name").asText("");
                 String version = tag.replaceFirst("^v", "");
                 if (release.path("draft").asBoolean(false) || !tag.startsWith("v") || !published(version)) continue;
-                betas |= isBeta(version);
                 if (newest == null || compare(version, newest.version) > 0) newest = new Found(release, version, "evoker.jar");
-            }
-            if (!betas) { // no beta of its own yet (before 0.14.0-beta.3): the newest is in beta-build
-                JsonNode build = http.jsonOrNull(github + BETA);
-                String version = build == null ? "" : build.path("name").asText("").replaceFirst("^evoker ", "");
-                if (isBeta(version) && (newest == null || compare(version, newest.version) > 0)) {
-                    newest = new Found(build, version, "evoker.jar");
-                }
             }
             if (newest == null) throw new EvokerException("there is no evoker beta; see " + RELEASES);
             return newest;
