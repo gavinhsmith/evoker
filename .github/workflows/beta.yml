@@ -20,6 +20,8 @@ jobs:
   publish:
     needs: test
     runs-on: ubuntu-latest
+    # Holds EVOKER_BETA_KEY, the private key betas are signed with; only the beta branch may use it (wiki/Signing.md).
+    environment: beta-signing
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -45,6 +47,15 @@ jobs:
           esac
           echo "VERSION=$next-beta.$number" >> "$GITHUB_ENV"
       - run: ./mvnw -B verify -Drevision="$VERSION"
+      - name: Sign
+        env:
+          EVOKER_BETA_KEY: ${{ secrets.EVOKER_BETA_KEY }}
+        run: |
+          if [ -z "$EVOKER_BETA_KEY" ]; then echo "::error::no EVOKER_BETA_KEY secret in the beta-signing environment"; exit 1; fi
+          key="$RUNNER_TEMP/beta.pem"
+          (umask 077; printf '%s\n' "$EVOKER_BETA_KEY" > "$key")
+          .github/signing/sign.sh "$key" beta "$VERSION" target/evoker.jar
+          rm -f "$key"
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,17 +77,18 @@ jobs:
           [What changed since the last release](https://github.com/$GITHUB_REPOSITORY/compare/release...$GITHUB_SHA)
           EOF
           if gh release view "v$VERSION" >/dev/null 2>&1; then # a rerun
-            gh release upload "v$VERSION" target/evoker.jar --clobber
+            gh release upload "v$VERSION" target/evoker.jar target/evoker.jar.sig --clobber
           else
-            gh release create "v$VERSION" target/evoker.jar --target "$GITHUB_SHA" --prerelease --latest=false \
+            gh release create "v$VERSION" target/evoker.jar target/evoker.jar.sig --target "$GITHUB_SHA" --prerelease --latest=false \
               --title "evoker $VERSION" --notes-file own-notes.md
           fi
           # Each beta also stays in beta-build under its own name, for evoker self-update --beta --version, which reads it there.
           cp target/evoker.jar "evoker-$VERSION.jar"
+          cp target/evoker.jar.sig "evoker-$VERSION.jar.sig"
           # The tag stays where it was first made: only the jars, the name (self-update reads the version from it) and the notes change.
           if gh release view beta-build >/dev/null 2>&1; then
-            gh release upload beta-build "evoker-$VERSION.jar" target/evoker.jar --clobber
+            gh release upload beta-build "evoker-$VERSION.jar" "evoker-$VERSION.jar.sig" target/evoker.jar target/evoker.jar.sig --clobber
             gh release edit beta-build --title "evoker $VERSION" --notes-file notes.md --prerelease
           else
-            gh release create beta-build "evoker-$VERSION.jar" target/evoker.jar --title "evoker $VERSION" --notes-file notes.md --prerelease
+            gh release create beta-build "evoker-$VERSION.jar" "evoker-$VERSION.jar.sig" target/evoker.jar target/evoker.jar.sig --title "evoker $VERSION" --notes-file notes.md --prerelease
           fi

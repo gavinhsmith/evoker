@@ -47,6 +47,7 @@ class PrismInstanceTest {
 
     @BeforeEach
     void prismFolder() throws IOException {
+        Signing.trust();
         System.setProperty("evoker.configDir", user.toString());
         Files.createDirectories(prism.resolve("instances"));
         Config.user().set("instanceDir", prism.resolve("instances").toString());
@@ -54,6 +55,7 @@ class PrismInstanceTest {
 
     @AfterEach
     void close() {
+        Signing.untrust();
         api.close();
         System.clearProperty("evoker.configDir");
     }
@@ -1108,7 +1110,8 @@ class PrismInstanceTest {
             list.append(list.length() > 1 ? "," : "").append("{\"tag_name\": \"").append(tag).append("\", \"prerelease\": ")
                     .append(tag.contains("-beta.")).append(", \"assets\": [{\"name\": \"evoker.jar\", \"digest\": \"sha256:")
                     .append(FakeServer.hash("SHA-256", tag.getBytes())).append("\", \"browser_download_url\": \"")
-                    .append(api.base).append("/dl/").append(tag).append(".jar\"}]}");
+                    .append(api.base).append("/dl/").append(tag).append(".jar\"}")
+                    .append(Signing.asset(api, "/dl/" + tag + ".jar", tag.substring(1), tag.getBytes())).append("]}");
         }
         api.bytes("/github" + SelfUpdate.LIST, list.append(']').toString().getBytes());
     }
@@ -1163,7 +1166,7 @@ class PrismInstanceTest {
         byte[] newJar = "new evoker".getBytes();
         api.bytes("/dl/evoker.jar", newJar);
         api.json("/github" + SelfUpdate.RELEASE, "github-release.json", "tag", "v0.10.0",
-                "digest", "sha256:" + FakeServer.hash("SHA-256", newJar));
+                "digest", "sha256:" + FakeServer.hash("SHA-256", newJar), "signature", Signing.asset(api, "/dl/evoker.jar", "0.10.0", newJar));
         PrismInstance instance = new PrismInstance(dir, new Http());
         String github = api.base + "/github";
 
@@ -1190,7 +1193,8 @@ class PrismInstanceTest {
     void sayingNoToANewEvokerStopsTheLaunchAndAsksAgain() throws IOException {
         fabricPack();
         Path dir = exportAndImport(zipPack(), "Imported"), jar = dir.resolve(".evoker/evoker.jar");
-        api.json("/github" + SelfUpdate.RELEASE, "github-release.json", "tag", "v0.10.0", "digest", "sha256:00");
+        api.json("/github" + SelfUpdate.RELEASE, "github-release.json", "tag", "v0.10.0", "digest", "sha256:00",
+                "signature", Signing.asset(api, "/dl/evoker.jar", "0.10.0", "never downloaded".getBytes()));
         List<String> asked = new java.util.ArrayList<>();
         PrismInstance.AskToUpdate no = new PrismInstance.AskToUpdate() {
             @Override
