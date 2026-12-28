@@ -71,7 +71,6 @@ Tests live in `src/test/java/com/gavinhsmith/evoker/`. `FakeApi` serves fixtures
 ## Git
 
 - Commit messages: `[tag] summary`.
-- Never mention Claude, Claude Code, or any AI tool in commits or PRs (no `Co-Authored-By` or "Generated with" lines).
 - Branch from `beta`, one branch per piece of work, and merge it back with `--no-ff` once the maintainer agrees. `release` only takes PRs: from `beta`, or for an urgent fix from a branch off `release` (merge `release` back into `beta` afterwards).
 - A push to `beta` publishes a beta build that people run. Ask before every push; never push without a yes to that push, and never to `release`.
 - After a release, raise `<revision>` in `pom.xml` on `beta` to the next version.
