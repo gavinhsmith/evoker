@@ -329,7 +329,7 @@ final class Dialogs {
     /** The pack's description and readme (Markdown, or null) are its own words; the rest is evoker's. */
     static Window welcomeWindow(Manifest pack, String readme) {
         List<JComponent> body = new ArrayList<>();
-        String words = Stream.of(pack.description(), readme).filter(Objects::nonNull).collect(Collectors.joining("\n\n"));
+        String words = Stream.of(pack.description(), readme).filter(Objects::nonNull).collect(Collectors.joining("\n\n---\n\n"));
         if (!words.isEmpty()) body.add(markdown(words)); // in a box, apart from what evoker says
         body.add(text("evoker will now download this pack's mods, resource packs, shaders, and configs.", CONTENT_WIDTH));
         body.add(text("evoker allows pack maintainers to keep your modpack up to date without messing with your options.",
@@ -385,7 +385,8 @@ final class Dialogs {
         style.addRule("p, ul, ol, pre { margin-top: 0; margin-bottom: " + Look.px(8) + " }");
         style.addRule("ul, ol { margin-left: " + Look.px(20) + " }");
         ((DefaultCaret) pane.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE); // stays at the top
-        pane.setText(Markdown.html(text));
+        // Swing ignores a rule for lines, but not this.
+        pane.setText(Markdown.html(text).replace("<hr>", "<hr style='margin-bottom: " + Look.px(8) + "'>"));
         pane.addHyperlinkListener(e -> {
             if (e.getEventType() == HyperlinkEvent.EventType.ACTIVATED && e.getURL() != null) browse(e.getURL().toString());
         });

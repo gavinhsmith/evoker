@@ -57,7 +57,7 @@ class DialogsTest {
         SwingUtilities.invokeAndWait(() -> {
             String texts = texts(Dialogs.welcomeWindow(pack("P", "Gavin <G>", "Cozy & **small**"), "# Rules"));
             assertTrue(texts.contains("by Gavin <G>\n"), texts);
-            assertTrue(texts.matches("(?s).*Cozy &amp; <b>small</b>.*Rules.*evoker will now.*"), "the pack's words, then evoker's: " + texts);
+            assertTrue(texts.matches("(?s).*Cozy &amp; <b>small</b>.*<hr.*Rules.*evoker will now.*"), "the pack's words, then evoker's: " + texts);
             texts = texts(Dialogs.welcomeWindow(pack("P", null, null), null));
             assertTrue(texts.contains("Ready to install") && !texts.contains("<body"), "no box: " + texts);
         });
