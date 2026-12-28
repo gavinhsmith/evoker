@@ -146,7 +146,7 @@ java -jar target/evoker.jar    # run the build
 
 On Windows use `mvnw.cmd`. `JAVA_HOME` must point at the JDK folder (not its `bin`).
 
-- Work happens on `beta`: branch from it and open a PR into it; CI must pass on Linux and Windows. Every push to `beta` replaces the [beta build](https://github.com/gavinhsmith/evoker/releases/tag/beta-build).
+- Work happens on `beta`: branch from it and open a PR into it; CI must pass on Linux and Windows. Every push to `beta` publishes a signed beta, as a prerelease of its own.
 - `release` is the newest release, and only takes PRs: from `beta`, or for an urgent fix from a branch off `release`, which is then merged back into `beta`.
 - Releases are signed: CI signs betas, and the maintainer signs each release by hand ([Signing](https://github.com/gavinhsmith/evoker/wiki/Signing)).
 - Commit messages: `[tag] summary`, e.g. `[modrinth] resolve required dependencies`.

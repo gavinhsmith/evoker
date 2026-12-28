@@ -31,14 +31,14 @@ The newest work on evoker is published as a beta with every change. It may have 
 - Switch to it with `evoker self-update --beta`. That puts you on the **beta channel** (the [`channel`](Configuration#user-settings) setting): from then on `evoker self-update` installs the newest beta or release, whichever is newer, so a release reaches you too, and you stay on betas after it. `evoker self-update --release` goes back to releases.
 - A beta you installed before evoker had channels is put on the beta channel the next time it updates, so it stays on betas past the release.
 - `evoker self-update --beta --version 0.12.0-beta.3` installs a specific beta (from `0.12.0-beta.3` on; earlier ones weren't kept).
-- Evoker 0.11.1 and older don't know `--beta`: run the install script with `EVOKER_VERSION` set to `beta-build`:
+- To install a beta with the install script, or to switch to one from evoker 0.11.1 and older (which don't know `--beta`), set `EVOKER_VERSION` to a beta's tag from the releases page. Being a beta, it then updates to newer ones:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.sh | EVOKER_VERSION=beta-build bash
+curl -fsSL https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.sh | EVOKER_VERSION=v0.14.0-beta.5 bash
 ```
 
 ```powershell
-$env:EVOKER_VERSION = 'beta-build'; irm https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.ps1 | iex
+$env:EVOKER_VERSION = 'v0.14.0-beta.5'; irm https://raw.githubusercontent.com/gavinhsmith/evoker/release/install.ps1 | iex
 ```
 
 - A beta may use a newer [file format](Formats) than the newest release, which then refuses packs, servers and instances the beta wrote until a release catches up. A pack you publish with a beta may need your players and servers to have one too.
