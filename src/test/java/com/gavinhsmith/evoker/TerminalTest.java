@@ -119,4 +119,26 @@ class TerminalTest {
         String err = Output.err(() -> assertEquals(1, Main.run(dir, Apis.DEFAULT, "lsit")));
         assertEquals("error: unknown command: lsit (evoker help lists them)", err.trim());
     }
+
+    @Test
+    void onlyEvokersOwnColorsReachTheTerminal() {
+        Terminal.colors = true;
+        String ours = Terminal.red("error:") + " " + Terminal.dim("x") + Terminal.bold("y");
+        assertEquals(ours, Terminal.safe(ours));
+
+        String name = "Pack\033]0;owned\007\033]52;c;Y3VybA==\007\033[2J\033[1A\r\bmore\u009b31m\u202egnp.jar";
+        String shown = Terminal.safe(name);
+        assertEquals("Pack]0;owned]52;c;Y3VybA==[2J[1Amore31mgnp.jar", shown, "the escapes are gone; their text is harmless");
+        assertEquals("a\n\tb \u00e9 \u65e5", Terminal.safe("a\n\tb \u00e9 \u65e5"), "line breaks, tabs and letters stay");
+    }
+
+    @Test
+    void messagesWithAPacksTextAreSafe() {
+        String err = Output.err(() -> Main.warn("modrinth:x needs Evil\033]0;title\007 Pack"));
+        assertFalse(err.contains("\033"), err);
+        assertTrue(err.contains("Evil]0;title Pack"), err);
+
+        String json = Output.out(() -> Terminal.json("{\"name\": \"a\u202eb\"}"));
+        assertTrue(json.contains("a\u202eb"), "JSON is for scripts, as it is");
+    }
 }
