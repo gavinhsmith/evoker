@@ -55,4 +55,22 @@ class LockTest {
         EvokerException e = assertThrows(EvokerException.class, () -> Lock.read(dir));
         assertTrue(e.getMessage().contains("evoker create"), e.getMessage());
     }
+
+    @Test
+    void aGameVersionOrBuildIsntAPath() throws IOException {
+        for (String ok : new String[] {"21.1.77", "0.19.5", "232", "21.5.0-beta", "1.0+build.3", "25w14a"}) {
+            assertEquals(ok, new Lock.Game("1.21.4", "neoforge", ok).build());
+        }
+        assertNull(new Lock.Game("1.21.4", "vanilla", null).build(), "vanilla has none");
+        for (String bad : new String[] {"../../../../tmp/x", "21.1.77/../../x", "..", "-rf", "a b", "a\\b", "", "a@b"}) {
+            assertTrue(assertThrows(EvokerException.class, () -> new Lock.Game("1.21.4", "neoforge", bad)).getMessage()
+                    .contains("isn't a neoforge build"), bad);
+        }
+        assertThrows(EvokerException.class, () -> new Lock.Game("../1.21", "fabric", "0.19.5"));
+
+        Compat.writeString(dir.resolve(Lock.FILE), "{ \"format\": " + DataFixer.FORMAT
+                + ", \"game\": { \"version\": \"1.21.4\", \"loader\": \"neoforge\", \"build\": \"../../x\" }, \"content\": {} }");
+        EvokerException e = assertThrows(EvokerException.class, () -> Lock.read(dir));
+        assertTrue(e.getMessage().matches("invalid .*evoker\\.lock: \"\\.\\./\\.\\./x\" isn't a neoforge build"), e.getMessage());
+    }
 }
