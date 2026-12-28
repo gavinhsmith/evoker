@@ -276,9 +276,28 @@ final class Dialogs {
         return label;
     }
 
+    /**
+     * evoker's icon (.github/icon.svg, drawn as PNGs at the sizes desktops ask for), for its windows' title bars and
+     * taskbar entries; fewer, or none, if some are missing.
+     */
+    static List<Image> icons() {
+        List<Image> icons = new ArrayList<>();
+        for (int size : new int[] {16, 24, 32, 48, 64, 128, 256}) {
+            java.net.URL png = Dialogs.class.getResource("icon-" + size + ".png");
+            if (png == null) continue;
+            try {
+                icons.add(ImageIO.read(png));
+            } catch (IOException e) {
+                // a window without that size
+            }
+        }
+        return icons;
+    }
+
     /** Opens window until a button is pressed or it is closed; returns the button's index, or -1. */
     private static int show(String pack, Window window) {
         JDialog dialog = new JDialog((Frame) null, "evoker: " + pack, true);
+        dialog.setIconImages(icons());
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         dialog.setContentPane(window);
         window.close = dialog::dispose;
@@ -583,6 +602,7 @@ final class Dialogs {
             try {
                 frame = onEdt(() -> {
                     JFrame f = new JFrame("evoker: " + pack);
+                    f.setIconImages(icons());
                     f.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
                     f.setContentPane(window());
                     f.pack();
