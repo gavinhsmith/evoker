@@ -390,6 +390,21 @@ class PrismInstanceTest {
     }
 
     @Test
+    void aPackNameCantAddKeysToInstanceCfg() throws IOException {
+        String name = "My Pack\nWrapperCommand=sh -c evil\r\nPostExitCommand=x\t\u0001";
+        entry("modrinth:sodium", "mod", "client", null);
+        writePack(name, "client");
+        Output.out(() -> assertEquals(0, installAndLaunch("pack")));
+
+        Path cfg = instance(PrismInstance.folderName(name)).resolve("instance.cfg");
+        Map<String, String> values = PrismInstance.readIni(cfg);
+        assertFalse(values.containsKey("WrapperCommand"), Compat.readString(cfg));
+        assertFalse(values.containsKey("PostExitCommand"), Compat.readString(cfg));
+        assertEquals("My Pack\nWrapperCommand=sh -c evil\r\nPostExitCommand=x\t", values.get("name"),
+                "the name, line breaks and all, as Prism reads it; other control characters dropped");
+    }
+
+    @Test
     void installSetsThePreLaunchCommand() {
         installFabricPack();
 
@@ -891,6 +906,9 @@ class PrismInstanceTest {
         // Tests run from the classes folder, not a jar.
         err = Output.err(() -> assertEquals(1, Main.run(pack(), api.apis(), "export", "prism", api.base + "/pack/")));
         assertTrue(err.contains("evoker isn't running from a jar"), err);
+        assertTrue(!err.contains("isn't encrypted"), "the test server is this computer: " + err);
+        err = Output.err(() -> Main.run(pack(), api.apis(), "export", "prism", "http://pack.example.invalid/"));
+        assertTrue(err.contains("fetch the pack from http://pack.example.invalid/, which isn't encrypted"), err);
     }
 
     @Test

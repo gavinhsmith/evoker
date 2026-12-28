@@ -44,6 +44,7 @@ evoker is a Java 8 CLI package manager for Minecraft. A pack is `evoker.json` (a
 - `install.sh` / `install.ps1` (repo root): one-command installers; CI runs both against the built jar
 - `Value`: base of the immutable data classes (records, for Java 8); ones read from JSON name their constructor's properties with `@ConstructorProperties`
 - `Compat`: what newer standard libraries have and Java 8's lacks (`listOf`, `mapOf`, `readString`, ...)
+- `Limits`: how much evoker takes from outside: connect and read timeouts, the most a response or a zip's JSON file may be, and a zip's files and unpacked bytes (counted, not taken from the zip). Unzip through `Limits.zip` and `Limits.Unpacked`
 - `Http`: JSON GETs and hashed downloads, following redirects; `Http.patient()`, for looking up content, waits when rate limited; `Apis`: every upstream base URL; `EvokerException`: user-facing errors
 
 Tests live in `src/test/java/com/gavinhsmith/evoker/`. `FakeApi` serves fixtures over a local HTTP server; `FakeServer` / `FakeInstaller` are built into jars at test time so the real process launching is exercised.

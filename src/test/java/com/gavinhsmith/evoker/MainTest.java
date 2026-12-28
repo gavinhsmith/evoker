@@ -146,4 +146,15 @@ class MainTest {
         assertTrue(ferrite.path("sides").isNull(), "not locked yet");
         assertTrue(content.get(3).path("pinned").asBoolean());
     }
+
+    @Test
+    void installingOverPlainHttpWarns() {
+        // .invalid never resolves, so nothing is reached
+        String err = Output.err(() -> run("install", "http://pack.example.invalid/"));
+        assertTrue(err.contains("http://pack.example.invalid/ isn't encrypted"), err);
+        err = Output.err(() -> run("server", "install", "http://pack.example.invalid/"));
+        assertTrue(err.contains("isn't encrypted"), err);
+        err = Output.err(() -> run("install", "http://127.0.0.1:1/"));
+        assertTrue(!err.contains("isn't encrypted"), "this computer: " + err);
+    }
 }

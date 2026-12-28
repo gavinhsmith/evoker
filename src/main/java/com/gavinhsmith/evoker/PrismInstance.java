@@ -10,7 +10,6 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.beans.ConstructorProperties;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -642,7 +641,7 @@ final class PrismInstance {
      * instance.cfg, or a .mrpack. The instance is the folder of the zip's shallowest instance.cfg, as Prism finds it.
      */
     static Path unzip(Path zip) {
-        try (ZipFile z = new ZipFile(zip.toFile())) {
+        try (ZipFile z = Limits.zip(zip)) {
             String root = null;
             for (ZipEntry e : Collections.list(z.entries())) {
                 String name = e.getName();
@@ -654,15 +653,14 @@ final class PrismInstance {
             }
             if (root == null) return null;
             Path dir = Pack.Source.tempDir();
+            Limits.Unpacked unpacked = new Limits.Unpacked(Limits.IMPORT);
             for (ZipEntry e : Collections.list(z.entries())) {
                 if (e.isDirectory() || !e.getName().startsWith(root)) continue;
                 String path = e.getName().substring(root.length());
                 if (!imported(path)) continue;
                 Path target = Overrides.inside(dir, path);
                 Files.createDirectories(target.getParent());
-                try (InputStream in = z.getInputStream(e)) {
-                    Files.copy(in, target);
-                }
+                unpacked.copy(z, e, target);
             }
             return dir;
         } catch (IOException e) {
@@ -1213,9 +1211,13 @@ final class PrismInstance {
         return folder.isEmpty() || folder.matches("\\.+") ? "pack" : folder;
     }
 
-    /** A value for Prism's INI files (QSettings): quoted, so commas and other special characters stay literal. */
+    /**
+     * A value for Prism's INI files (QSettings): quoted, so commas and other special characters stay literal, and on
+     * one line, so a value (a pack's name) can't add keys of its own, like a WrapperCommand that Prism would run.
+     */
     static String quote(String value) {
-        return '"' + value.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+        return '"' + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")
+                .replace("\t", "\\t").replaceAll("\\p{Cntrl}", "") + '"';
     }
 
     /** key=value pairs of a QSettings INI file, any section; quoted values unquoted. Missing file: empty. */

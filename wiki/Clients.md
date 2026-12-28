@@ -55,7 +55,7 @@ evoker export prism https://raw.githubusercontent.com/me/pack/main/
 
 The URL is where the instance fetches the pack from (any [pack URL](Commands#pack-urls), a zip URL too), so publish the pack there. evoker warns if there's no pack at it yet. Share `My Pack-prism.zip`. Players open Prism, choose **Add Instance → Import**, and pick the zip or paste its URL. Then they launch it.
 
-[`evoker serve`](Getting-Started#hosting-it-yourself) serves the same zip at `http://<this computer>:8080/prism.zip`, which points at the server it came from: players paste that URL into Prism's import.
+[`evoker serve`](Getting-Started#hosting-it-yourself) serves the same zip at `http://<this computer>:8080/prism.zip`, which points at the server it came from (or at `serve --url`): players paste that URL into Prism's import. Prefer an `https://` URL for players outside your own network: evoker warns when exporting with a public `http://` one, as anyone on a player's network could change the pack.
 
 The zip holds the instance without its content:
 
@@ -120,7 +120,7 @@ Prism saves its own copy of `mmc-pack.json` about five seconds after loading it,
 
 **The windows** show the pack's icon (if it has one) and name at the top, and at the bottom which evoker manages it, with a link to its GitHub page. They look like your desktop's own, or like plain Java where Java can't tell (Java 8 on most Linux desktops). Their size follows your desktop's display scale. To set it yourself, start Prism with the environment variable `JAVA_TOOL_OPTIONS=-Devoker.scale=1.5` (from 0.5 to 4; 1 is the size on an ordinary screen).
 
-**Launching is never blocked by updates:** if the pack can't be fetched (offline, the URL is gone) or a file can't be downloaded, evoker warns and the game launches with what's installed, without a window. A file that doesn't match its locked hash is never installed.
+**Launching is never blocked by updates:** if the pack can't be fetched (offline, the URL is gone, or the server doesn't connect within 15 seconds or stops sending for 60) or a file can't be downloaded, evoker warns and the game launches with what's installed, without a window. A file that doesn't match its locked hash is never installed.
 
 Run it yourself any time:
 

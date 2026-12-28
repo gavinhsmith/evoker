@@ -130,4 +130,53 @@ class PackServerTest {
         String err = Output.err(() -> assertEquals(1, Main.run(pack, Apis.DEFAULT, "serve", "--port", "70000")));
         assertTrue(err.contains("--port is a number from 1 to 65535"), err);
     }
+
+    private static TreeMap<String, String> unzip(byte[] response) throws IOException {
+        TreeMap<String, String> files = new TreeMap<>();
+        try (ZipInputStream zip = new ZipInputStream(new java.io.ByteArrayInputStream(response))) {
+            for (ZipEntry e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) files.put(e.getName(), new String(Compat.readAllBytes(zip)));
+        }
+        return files;
+    }
+
+    @Test
+    void withAUrlPrismZipFetchesThePackFromThere() throws IOException {
+        Path jar = root.resolve("evoker.jar");
+        Compat.writeString(jar, "evoker");
+        HttpServer withUrl = PackServer.start(pack, jar, 0, "https://pack.example.com/");
+        try {
+            byte[] zip = new Http().bytesOrNull("http://127.0.0.1:" + withUrl.getAddress().getPort() + "/" + PackServer.PRISM_ZIP);
+            String source = unzip(zip).get(".evoker/source.json");
+            assertTrue(source.contains("\"url\": \"https://pack.example.com/\""), source);
+        } finally {
+            withUrl.stop(0);
+        }
+    }
+
+    @Test
+    void aHostHeaderThatIsntAHostIsntUsed() throws IOException {
+        Path jar = root.resolve("evoker.jar");
+        Compat.writeString(jar, "evoker");
+        HttpServer withJar = PackServer.start(pack, jar, 0);
+        int port = withJar.getAddress().getPort();
+        try (java.net.Socket socket = new java.net.Socket("127.0.0.1", port)) {
+            socket.getOutputStream().write(("GET /" + PackServer.PRISM_ZIP + " HTTP/1.0\r\nHost: evil.example/\"x\r\n\r\n")
+                    .getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+            byte[] response = Compat.readAllBytes(socket.getInputStream());
+            String text = new String(response, java.nio.charset.StandardCharsets.ISO_8859_1);
+            byte[] body = java.util.Arrays.copyOfRange(response, text.indexOf("\r\n\r\n") + 4, response.length);
+            String source = unzip(body).get(".evoker/source.json");
+            assertTrue(source.contains(":" + port + "/") && !source.contains("evil"), source);
+        } finally {
+            withJar.stop(0);
+        }
+    }
+
+    @Test
+    void theUrlIsChecked() {
+        String err = Output.err(() -> assertEquals(1, Main.run(pack, Apis.DEFAULT, "serve", "--url", "pack.example.com")));
+        assertTrue(err.contains("--url is the address players reach the pack at"), err);
+        err = Output.err(() -> assertEquals(1, Main.run(pack, Apis.DEFAULT, "serve", "--url", "https://x.example/p.zip")));
+        assertTrue(err.contains("serve doesn't serve a zip"), err);
+    }
 }

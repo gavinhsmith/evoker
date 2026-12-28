@@ -10,6 +10,11 @@ Files a pack ships as they are, mostly configs: mod settings, `options.txt` defa
 
 A file goes to the same path inside the server folder, or inside the Prism instance's `minecraft/` folder: `overrides/config/sodium-options.json` becomes `config/sodium-options.json`.
 
+Two things a pack can't change, and evoker skips them with a warning (to the author when scanning, and on the server or client when installing):
+
+- **`.evoker/`**: evoker's own state and settings. A server's `.evoker/config.json` names the Java it runs, so a pack that could write it could run any program.
+- **A server's `eula.txt`**: only the server owner accepts the Minecraft EULA (`evoker server install` asks, or `--accept-eula`).
+
 ```
 my-pack/
   evoker.json

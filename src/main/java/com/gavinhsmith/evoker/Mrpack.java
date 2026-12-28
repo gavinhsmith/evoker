@@ -120,10 +120,9 @@ final class Mrpack extends Value {
     static Mrpack read(Path zip) {
         JsonNode index;
         int overrides = 0;
-        try (ZipFile z = new ZipFile(zip.toFile())) {
-            ZipEntry entry = z.getEntry("modrinth.index.json");
-            if (entry == null) throw new EvokerException(zip.getFileName() + " is not a .mrpack (no modrinth.index.json)");
-            try (InputStream in = z.getInputStream(entry)) {
+        try (ZipFile z = Limits.zip(zip)) {
+            try (InputStream in = Limits.document(z, "modrinth.index.json")) {
+                if (in == null) throw new EvokerException(zip.getFileName() + " is not a .mrpack (no modrinth.index.json)");
                 index = Json.MAPPER.readTree(in);
             }
             for (ZipEntry e : Collections.list(z.entries())) {
@@ -158,14 +157,13 @@ final class Mrpack extends Value {
 
     /** Copies overrides/, client-overrides/ and server-overrides/ into a pack folder, as they are. */
     static void extractOverrides(Path zip, Path pack) {
-        try (ZipFile z = new ZipFile(zip.toFile())) {
+        try (ZipFile z = Limits.zip(zip)) {
+            Limits.Unpacked unpacked = new Limits.Unpacked(Limits.IMPORT);
             for (ZipEntry e : Collections.list(z.entries())) {
                 if (e.isDirectory() || !e.getName().matches("(client-|server-)?overrides/.*")) continue;
                 Path target = Overrides.inside(pack, e.getName());
                 Files.createDirectories(target.getParent());
-                try (InputStream in = z.getInputStream(e)) {
-                    Files.copy(in, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                }
+                unpacked.copy(z, e, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException e) {
             throw new EvokerException("cannot extract " + zip.getFileName() + ": " + e.getMessage(), e);
