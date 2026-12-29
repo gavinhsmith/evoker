@@ -1,0 +1,8 @@
+{
+  "pagination": {"count": 3, "limit": 25, "offset": 0},
+  "result": [
+    {"id": 502, "name": "5.0.5", "channel": {"name": "Release"}, "description": "[701dfb6](https://x.y/701dfb6) Newest fix"},
+    {"id": 501, "name": "5.0.4-SNAPSHOT", "channel": {"name": "Snapshot"}, "description": "A snapshot"},
+    {"id": 500, "name": "5.0.3", "channel": {"name": "Release"}, "description": "Old"}
+  ]
+}

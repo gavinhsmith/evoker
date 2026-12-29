@@ -139,8 +139,7 @@ final class Modrinth implements Source {
         List<String> missing = ids.stream().filter(id -> !known.containsKey(id)).distinct().sorted().collect(Collectors.toList());
         List<JsonNode> found = new ArrayList<>();
         for (int i = 0; i < missing.size(); i += BATCH) {
-            String batch = missing.subList(i, Math.min(i + BATCH, missing.size())).stream().map(id -> "\"" + id + "\"")
-                    .collect(Collectors.joining(",", "[", "]"));
+            String batch = quoted(missing.subList(i, Math.min(i + BATCH, missing.size())));
             http.json(api + path + Http.enc(batch)).forEach(found::add);
         }
         return found;
@@ -214,6 +213,33 @@ final class Modrinth implements Source {
                 file.path("url").asText(""), sha512 == null ? null : "sha512:" + sha512,
                 type.equals("resourcepack") ? file.path("hashes").path("sha1").asText(null) : null, null);
         return new Resolution(slug, entry, chosen.path("date_published").asText(""), dependencies);
+    }
+
+    @Override
+    public Map<String, About> about(Collection<String> slugs) {
+        fetchProjects(slugs);
+        Map<String, About> about = new HashMap<>();
+        for (String slug : slugs) {
+            JsonNode p = projects.get(slug);
+            if (p != null) about.put(slug, new About(p.path("title").asText(slug), p.path("description").asText("")));
+        }
+        return about;
+    }
+
+    @Override
+    public Releases releases(String slug, Lock.Entry entry, String loader, Set<String> gameVersions) {
+        String url = api + "/project/" + Http.enc(entry.projectId()) + "/version?include_changelog=true&loaders="
+                + Http.enc(quoted(loaders(entry.type(), loader))) + "&game_versions=" + Http.enc(quoted(new TreeSet<>(gameVersions)));
+        List<JsonNode> sorted = new ArrayList<>();
+        http.json(url).forEach(sorted::add);
+        sorted.sort(Comparator.comparing((JsonNode v) -> v.path("date_published").asText("")).reversed());
+        return new Releases("https://modrinth.com/project/" + slug + "/changelog", sorted.stream()
+                .map(v -> new Release(v.path("id").asText(""), v.path("version_number").asText(""), isRelease(v), v.path("changelog").asText("")))
+                .collect(Collectors.toList()));
+    }
+
+    private static String quoted(Collection<String> values) {
+        return values.stream().map(v -> "\"" + v + "\"").collect(Collectors.joining(",", "[", "]"));
     }
 
     /**
