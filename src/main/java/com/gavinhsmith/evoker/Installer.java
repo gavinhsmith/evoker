@@ -6,6 +6,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -14,6 +15,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.FutureTask;
@@ -28,6 +30,7 @@ final class Installer {
 
     /** As many as Prism; more hardly helps, and upstreams limit requests. */
     static final int AT_ONCE = 6;
+    private static final int SIZES_AT_ONCE = 4;
 
     /** How much longer an install may take, in all, because upstreams limit requests. */
     private static final long PATIENCE = TimeUnit.SECONDS.toNanos(30);
@@ -37,6 +40,8 @@ final class Installer {
     /** Hashes of files on disk, so a file isn't read twice. */
     private final Map<Path, String> hashes = new HashMap<>();
     private Long limitedSince;
+    /** Entries that are expected, by label: their URLs, to ask how big the files are. Not the pack's configs: small. */
+    private final Map<String, String> unsized = new ConcurrentHashMap<>();
 
     Installer(Path dir, Http http) {
         this(dir, http, Progress.NONE);
@@ -61,7 +66,11 @@ final class Installer {
             progress.next(); // unreadable: place says so
             return;
         }
-        expect(label(key, entry), entry.url(), folder, entry.hash());
+        String label = label(key, entry);
+        expect(label, entry.url(), folder, entry.hash());
+        if (progress == Progress.NONE) return;
+        progress.expect(label, -1);
+        unsized.put(label, entry.url());
     }
 
     /** Downloads url ahead of the fetch for it, into a temp file in folder; once start is called. */
@@ -84,10 +93,12 @@ final class Installer {
         ExecutorService pool = Http.threads(threads);
         ahead.values().forEach(pool::execute);
         pool.shutdown(); // once they are done
+        sizes();
     }
 
     /** Drops downloads that nothing asked for after all. */
     void finish() {
+        unsized.clear();
         for (FutureTask<Http.Fetched> task : ahead.values()) {
             if (task.cancel(false)) continue;
             try {
@@ -111,7 +122,27 @@ final class Installer {
         }
     }
 
+    /** Tells progress how big the files are that wait for their download, for the time left. Goes on without it. */
+    private void sizes() {
+        if (ahead.size() <= AT_ONCE) return; // downloading all of them says so
+        ExecutorService pool = Http.threads(SIZES_AT_ONCE);
+        new ArrayList<>(unsized.keySet()).forEach(label -> pool.execute(() -> {
+            String url = unsized.remove(label);
+            if (url == null) return; // its download has started, or nobody wants to know anymore
+            try {
+                long length = http.length(url);
+                if (length >= 0) progress.expect(label, length);
+            } catch (RateLimitedException e) {
+                unsized.clear(); // leave what the upstream allows to the downloads
+            } catch (RuntimeException e) {
+                // an average one, then
+            }
+        }));
+        pool.shutdown();
+    }
+
     private Http.Fetched download(String label, String url, Path folder, String algo) {
+        unsized.remove(label);
         Main.step("downloading " + label);
         try (Progress.Download download = progress.file(label)) {
             while (true) {

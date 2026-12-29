@@ -105,6 +105,26 @@ class TerminalTest {
     }
 
     @Test
+    void theStatusSaysHowLongTheRestTakes() {
+        Terminal.live = true;
+        String out = Output.out(() -> {
+            try (Progress progress = Terminal.install()) {
+                progress.total(2);
+                progress.expect("a", 1_000_000);
+                progress.expect("b", 500_000_000);
+                Progress.Download a = progress.file("a");
+                for (int i = 1; i <= 35; i++) {
+                    a.bytes(i * 10_000, 1_000_000);
+                    Thread.sleep(100);
+                }
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        assertTrue(out.contains("% of 1.0 MB  a, about ") && out.contains(" left"), out);
+    }
+
+    @Test
     void versionAndHelpHaveShortFlags() {
         for (String flag : listOf("version", "-v", "--version")) {
             assertEquals("evoker " + Main.VERSION, Output.out(() -> assertEquals(0, Main.run(dir, Apis.DEFAULT, flag))).trim());
