@@ -7,13 +7,17 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -25,6 +29,7 @@ import java.util.stream.Collectors;
 /**
  * evoker check: what is wrong with the pack in a folder, before it is published. It changes nothing, and offline it
  * looks at the pack's files only. An error is something players would get broken, or not as the author wrote it.
+ * Given a published pack, it checks that one, and whether it is the pack in the folder.
  */
 final class Check {
     /** key is the content entry it is about, or null; file is null when it is about a download. */
@@ -77,6 +82,11 @@ final class Check {
     private Manifest manifest;
     private Lock lock;
     private boolean online;
+    /** The published pack this is about; null for the one in a folder. */
+    private Pack.Source source;
+    private String fix = "run evoker lock";
+    /** Why the published pack wasn't compared with the folder's, or null. */
+    private String note;
 
     private Check(Path dir) {
         this.dir = dir;
@@ -85,15 +95,37 @@ final class Check {
     /** Checks the pack in dir; with http, also its downloads. */
     static Check run(Path dir, Http http) {
         Check check = new Check(dir);
-        check.manifest();
-        check.lock();
-        check.overrides();
-        if (!check.old.isEmpty()) {
-            check.warning(String.join(" and ", check.old), null, "from an older evoker; run evoker migrate to update the format");
-        }
-        check.online = http != null;
-        if (http != null && check.lock != null) check.links(http);
+        check.run(http, () -> check.overrides(Overrides.hashes(dir)));
         return check;
+    }
+
+    /**
+     * Checks a published pack, as evoker would install it, with http; and its downloads if online. A pack with the
+     * same name in here is compared with it.
+     */
+    static Check run(Pack.Source source, Http http, boolean online, Path here) {
+        Pack.Source local = source.local(http);
+        Check check = new Check(local.url() == null ? Paths.get(local.path()) : download(local, http));
+        check.source = source;
+        check.fix = "run evoker lock and publish it again";
+        if (source.url() != null && Http.unencrypted(source.url())) {
+            check.warning(null, null, source.url() + " isn't encrypted (http://): someone on a player's network could change the pack");
+        }
+        check.run(online ? http : null, () -> {
+            if (local.url() == null) check.overrides(Overrides.hashes(check.dir));
+            else check.published(local, http);
+        });
+        check.compare(here, local, http);
+        return check;
+    }
+
+    private void run(Http http, Runnable overrides) {
+        manifest();
+        lock();
+        overrides.run();
+        if (!old.isEmpty()) warning(String.join(" and ", old), null, "from an older evoker; run evoker migrate to update the format");
+        online = http != null;
+        if (http != null && lock != null) links(http);
     }
 
     List<Problem> problems() {
@@ -245,7 +277,7 @@ final class Check {
 
     private void lock() {
         if (!Files.exists(dir.resolve(Lock.FILE))) {
-            error(Lock.FILE, null, "is missing; run evoker lock");
+            error(Lock.FILE, null, source == null ? "is missing; " + fix : "isn't published, so nobody can install the pack");
             return;
         }
         JsonNode json = read(Lock.FILE);
@@ -273,7 +305,7 @@ final class Check {
                     ? "it has " + (server ? "no" : "a") + " server, and this is a " + manifest.side() + " pack"
                     : "it is for " + (have == null ? "no game version" : game(have.loader(), have.version(), have.build()))
                             + ", not " + game(want.loader(), want.version(), want.build().equals("latest") ? null : want.build()))
-                    + "; run evoker lock");
+                    + "; " + fix);
         }
         Set<String> reported = new TreeSet<>();
         manifest.content().forEach((key, wanted) -> {
@@ -281,16 +313,16 @@ final class Check {
             if (e != null && Resolver.satisfies(e, wanted, manifest)) return;
             reported.add(key);
             error(Lock.FILE, key, (e == null ? "isn't locked yet" : "changed in " + Manifest.FILE + " since it was locked")
-                    + "; run evoker lock");
+                    + "; " + fix);
         });
         Map<String, Lock.Entry> kept = Resolver.prune(lock.content(), manifest.content().keySet());
         lock.content().keySet().forEach(key -> {
-            if (!kept.containsKey(key)) error(Lock.FILE, key, "is still locked, but nothing in " + Manifest.FILE + " needs it; run evoker lock");
+            if (!kept.containsKey(key)) error(Lock.FILE, key, "is still locked, but nothing in " + Manifest.FILE + " needs it; " + fix);
         });
         if (!reported.isEmpty()) return; // what those need may change the rest
         try {
             Resolver.finish(kept, manifest).forEach((key, e) -> {
-                if (!e.equals(kept.get(key))) error(Lock.FILE, key, "has another side or group than in " + Manifest.FILE + "; run evoker lock");
+                if (!e.equals(kept.get(key))) error(Lock.FILE, key, "has another side or group than in " + Manifest.FILE + "; " + fix);
             });
         } catch (EvokerException e) {
             error(Manifest.FILE, null, e.getMessage());
@@ -303,8 +335,8 @@ final class Check {
 
     // --- override folders ---
 
-    private void overrides() {
-        Map<String, String> files = Overrides.hashes(dir);
+    /** files are those in the override folders, with their hashes. */
+    private void overrides(Map<String, String> files) {
         files.keySet().forEach(path -> {
             String refused = Overrides.refusal(path);
             if (refused != null) warning(path, null, refused);
@@ -325,7 +357,104 @@ final class Check {
     private void overrides(List<String> paths, String what, String so) {
         if (paths.isEmpty()) return;
         error(Lock.FILE, null, paths.size() + " " + what + " override file" + (paths.size() == 1 ? "" : "s") + ", " + so + ": "
-                + Main.some(paths) + "; run evoker lock");
+                + Main.some(paths) + "; " + fix);
+    }
+
+    // --- a published pack ---
+
+    /** evoker.json and evoker.lock of a pack URL in a temp folder. */
+    private static Path download(Pack.Source source, Http http) {
+        Path dir = Pack.Source.tempDir();
+        for (String name : listOf(Manifest.FILE, Lock.FILE)) {
+            byte[] data = http.bytesOrNull(source.url() + name);
+            if (data == null && name.equals(Manifest.FILE)) throw new EvokerException("no " + Manifest.FILE + " at " + source.url());
+            try {
+                if (data != null) Files.write(dir.resolve(name), data);
+            } catch (IOException e) {
+                throw new EvokerException("cannot write " + dir.resolve(name) + ": " + e.getMessage(), e);
+            }
+        }
+        return dir;
+    }
+
+    /** Downloads the override files the lock names, which a pack URL can't list, and compares them with it. */
+    private void published(Pack.Source source, Http http) {
+        if (lock == null) return;
+        ExecutorService pool = Http.threads(Installer.AT_ONCE);
+        Map<String, Future<String>> hashes = new TreeMap<>();
+        lock.overrideFiles().keySet().forEach(path -> hashes.put(path, pool.submit(() -> {
+            Http.Fetched file = http.download(source.url() + Overrides.encode(path), dir, "SHA-256", null, Progress.Download.NONE);
+            Http.deleteQuietly(file.file());
+            return file.hash();
+        })));
+        pool.shutdown();
+        List<String> changed = new ArrayList<>(), gone = new ArrayList<>();
+        String why = null;
+        int done = 0;
+        for (Map.Entry<String, Future<String>> e : hashes.entrySet()) {
+            Terminal.status("comparing the override files " + ++done + "/" + hashes.size());
+            try {
+                if (!e.getValue().get().equals(lock.overrideFiles().get(e.getKey()))) changed.add(e.getKey());
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new EvokerException("interrupted", interrupted);
+            } catch (ExecutionException failed) {
+                gone.add(e.getKey());
+                if (why == null) why = failed.getCause().getMessage();
+            }
+        }
+        Terminal.clear();
+        overrides(changed, "changed", "not as locked (does Git change their line endings?)");
+        if (!gone.isEmpty()) {
+            error(Lock.FILE, null, count(gone.size(), "override file") + " can't be downloaded: " + Main.some(gone) + " (" + why + ")");
+        }
+    }
+
+    /** Warns about what differs from the pack in here, if that is one with the same name. */
+    private void compare(Path here, Pack.Source published, Http http) {
+        if (manifest == null || lock == null || !Files.exists(here.resolve(Manifest.FILE)) || !Files.exists(here.resolve(Lock.FILE))) return;
+        if (here.toAbsolutePath().normalize().toString().equals(source.path())) return;
+        Check mine = new Check(here);
+        mine.manifest();
+        mine.lock();
+        if (mine.manifest == null || mine.lock == null) {
+            note = "not compared with the pack in this folder, which has errors: see evoker check";
+            return;
+        }
+        if (!mine.manifest.name().equals(manifest.name())) {
+            note = "not compared with this folder, which has another pack: " + mine.manifest.name();
+            return;
+        }
+        String differs = "isn't the same as in this folder";
+        if (!mine.manifest.equals(manifest)) warning(Manifest.FILE, null, differs);
+        List<String> changes = Main.changeLines(lock, mine.lock, mine.manifest);
+        if (!changes.isEmpty()) warning(Lock.FILE, null, differs + ", which has " + Main.some(changes));
+        else if (!new Lock(lock.game(), lock.server(), lock.content()).equals(new Lock(mine.lock.game(), mine.lock.server(), mine.lock.content()))) {
+            warning(Lock.FILE, null, differs);
+        }
+        Map<String, String> theirs = lock.overrideFiles(), ours = Overrides.hashes(here);
+        Set<String> paths = new TreeSet<>(theirs.keySet());
+        paths.addAll(ours.keySet());
+        paths.removeIf(path -> Objects.equals(theirs.get(path), ours.get(path)));
+        if (!paths.isEmpty()) {
+            warning(null, null, count(paths.size(), "override file") + (paths.size() == 1 ? " isn't" : " aren't") + " the same as in this folder: "
+                    + Main.some(new ArrayList<>(paths)));
+        }
+        for (String name : Pack.EXTRAS) {
+            byte[] is = Pack.file(http, published, name), was = Pack.file(http, Pack.Source.of(null, here.toString()), name);
+            if (was != null && is == null) warning(name, null, "isn't published, but is in this folder");
+            else if (was == null && is != null) warning(name, null, "is published, but isn't in this folder");
+            else if (!same(is, was, name)) warning(name, null, differs);
+        }
+    }
+
+    private static boolean same(byte[] a, byte[] b, String name) {
+        if (!name.endsWith(".md") || a == null || b == null) return Arrays.equals(a, b);
+        return new String(a, StandardCharsets.UTF_8).replace("\r\n", "\n").equals(new String(b, StandardCharsets.UTF_8).replace("\r\n", "\n"));
+    }
+
+    private static String count(int n, String what) {
+        return n + " " + what + (n == 1 ? "" : "s");
     }
 
     // --- downloads ---
@@ -387,7 +516,8 @@ final class Check {
             out.append(Terminal.bold(manifest.name())).append(" (").append(manifest.side()).append("): ")
                     .append(game(manifest.game().loader(), manifest.game().version(), null)).append(", ")
                     .append(entries).append(entries == 1 ? " entry" : " entries")
-                    .append(files == 0 ? "" : ", " + files + " override file" + (files == 1 ? "" : "s")).append("\n\n");
+                    .append(files == 0 ? "" : ", " + count(files, "override file")).append("\n")
+                    .append(source == null ? "" : "published at " + source + "\n").append("\n");
         }
         for (Problem p : problems) {
             out.append(p.error() ? Terminal.red("error") + "    " : Terminal.yellow("warning") + "  ").append(p.text()).append("\n");
@@ -399,12 +529,14 @@ final class Check {
         if (warnings > 0) counts.add(warnings + (warnings == 1 ? " warning" : " warnings"));
         out.append(counts.isEmpty() ? Terminal.green("no problems found") : String.join(", ", counts));
         if (!online) out.append(Terminal.dim(" (downloads weren't checked; --online does)"));
+        if (note != null) out.append("\n").append(note);
         return out.toString();
     }
 
     String json() {
         Map<String, Object> json = new LinkedHashMap<>();
         json.put("format", 1);
+        json.put("pack", source == null ? null : source.toString());
         json.put("online", online);
         json.put("problems", problems);
         return Json.string(json);

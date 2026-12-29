@@ -63,9 +63,10 @@ public final class Main {
             + "                         move \"latest\" entries (and the build) to their newest versions\n"
             + "  upgrade [game_version] [--pinned|--keep-pinned] [--dry-run [--output=text|json]]\n"
             + "                         move to a game version (default: newest) and everything to its newest version\n"
-            + "  check [--online] [--output=text|json]\n"
+            + "  check [<pack-url>] [--online] [--output=text|json]\n"
             + "                         look for mistakes before publishing (changes nothing; exits with 1 if there are\n"
-            + "                         errors); --online also asks whether every download is still there\n"
+            + "                         errors), or in a published pack, comparing it with this folder; --online also asks\n"
+            + "                         whether every download is still there\n"
             + "  zip [file.zip]         zip the pack to install from disk or publish as a zip URL\n"
             + "  migrate                update the pack's files from an older evoker's format to this one's\n"
             + "  serve [--port <port>] [--url <url>]  host the pack over plain HTTP (default port 8080) until Ctrl+C;\n"
@@ -177,8 +178,8 @@ public final class Main {
                     else Terminal.out(listed);
                     break;
                 case "check":
-                    if (!rest.isEmpty()) throw new EvokerException("usage: evoker check [--online] [--output=text|json]");
-                    return main.check(flags.containsKey("--online"), output);
+                    if (rest.size() > 1) throw new EvokerException("usage: evoker check [<pack-url>] [--online] [--output=text|json]");
+                    return main.check(rest.isEmpty() ? null : rest.get(0), flags.containsKey("--online"), output);
                 case "lock":
                     if (!rest.isEmpty()) throw new EvokerException("usage: evoker lock [--dry-run]");
                     main.lock(dryRun, output);
@@ -551,9 +552,18 @@ public final class Main {
         if (!lock.equals(oldLock)) lock.write(dir);
     }
 
-    /** check [--online] [--output=text|json]: what is wrong with the pack; returns 1 if there are errors. */
-    int check(boolean online, String output) {
-        Check check = Check.run(dir, online ? Http.patient() : null);
+    /**
+     * check [<pack-url>] [--online] [--output=text|json]: what is wrong with the pack here, or with a published one
+     * (a URL, folder or .zip); returns 1 if there are errors.
+     */
+    int check(String pack, boolean online, String output) {
+        Check check;
+        if (pack == null) {
+            check = Check.run(dir, online ? Http.patient() : null);
+        } else {
+            boolean url = pack.startsWith("https://") || pack.startsWith("http://");
+            check = Check.run(Pack.Source.of(url ? pack : null, url ? null : dir.resolve(pack).toString()), Http.patient(), online, dir);
+        }
         if (output.equals("json")) Terminal.json(check.json());
         else Terminal.out(check.text());
         return check.failed() ? 1 : 0;
