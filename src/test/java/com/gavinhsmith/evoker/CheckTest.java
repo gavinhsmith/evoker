@@ -198,6 +198,95 @@ class CheckTest {
         assertTrue(err.trim().endsWith("4 more like these; evoker check lists them all"), err);
     }
 
+    /** Serves the pack in dir at /pack/, as it is now. */
+    private void publish() throws IOException {
+        try (java.util.stream.Stream<Path> files = Files.walk(dir)) {
+            for (Path file : (Iterable<Path>) files.filter(Files::isRegularFile)::iterator) {
+                api.bytes("/pack/" + dir.relativize(file).toString().replace('\\', '/').replace(" ", "%20"), Files.readAllBytes(file));
+            }
+        }
+    }
+
+    /** What evoker check url says in dir: its exit code, and the problems. */
+    private List<String> published(String url, int exit) {
+        List<String> lines = new ArrayList<>();
+        String err = Output.err(() -> {
+            String out = Output.out(() -> assertEquals(exit, Main.run(dir, api.apis(), "check", url)));
+            for (String line : out.trim().split("\\R")) lines.add(line);
+        });
+        assertEquals("", err);
+        assertEquals("My Pack (client): fabric 1.21.4, " + lines.get(0).replaceFirst(".*1.21.4, ", ""), lines.get(0));
+        assertTrue(lines.get(1).startsWith("published at "), lines.get(1));
+        return lines.subList(3, lines.size());
+    }
+
+    private static final String FINE = "no problems found (downloads weren't checked; --online does)";
+
+    @Test
+    void aPublishedPackIsCheckedAndComparedWithTheFolder() throws IOException {
+        Files.createDirectories(dir.resolve("overrides/a b"));
+        Compat.writeString(dir.resolve("overrides/a b/c.toml"), "1");
+        Compat.writeString(dir.resolve("README.md"), "# Hi\n");
+        Output.out(() -> assertEquals(0, Main.run(dir, api.apis(), "lock")));
+        publish();
+        assertEquals(listOf(FINE), published(api.base + "/pack/", 0));
+        assertEquals(0, api.heads.get());
+
+        // Changed here, and not published.
+        Compat.writeString(dir.resolve("README.md"), "# Hello\n");
+        Files.write(dir.resolve("icon.png"), new byte[] {1});
+        Compat.writeString(dir.resolve("overrides/a b/c.toml"), "2");
+        Compat.writeString(dir.resolve(Manifest.FILE), manifest(CONTENT + ", \"lithium\": \"latest\""));
+        Files.write(dir.resolve(Lock.FILE), Compat.readString(dir.resolve(Lock.FILE)).replace("\"versionId\": \"v1\",\n      \"version\": \"1.0\"",
+                "\"versionId\": \"v2\",\n      \"version\": \"2.0\"").getBytes());
+        List<String> problems = published(api.base + "/pack/", 0);
+        assertEquals("warning  evoker.json: isn't the same as in this folder", problems.get(0));
+        assertTrue(problems.get(1).startsWith("warning  evoker.lock: isn't the same as in this folder, which has ")
+                && problems.get(1).contains("modrinth:fabric-api: 1.0 -> 2.0"), problems.get(1));
+        assertEquals(listOf("warning  1 override file isn't the same as in this folder: overrides/a b/c.toml",
+                "warning  icon.png: isn't published, but is in this folder", "warning  README.md: isn't the same as in this folder"),
+                problems.subList(2, 5));
+
+        // Another pack here.
+        Compat.writeString(dir.resolve(Manifest.FILE), manifest(CONTENT).replace("My Pack", "Other"));
+        assertEquals(listOf(FINE, "not compared with this folder, which has another pack: Other"), published(api.base + "/pack/evoker.json", 0));
+    }
+
+    @Test
+    void whatWasForgottenWhenPublishingIsAnError() throws IOException {
+        Files.createDirectories(dir.resolve("overrides"));
+        for (String name : listOf("a", "b")) Compat.writeString(dir.resolve("overrides/" + name), "1\n");
+        Output.out(() -> assertEquals(0, Main.run(dir, api.apis(), "lock")));
+        api.bytes("/pack/evoker.json", Files.readAllBytes(dir.resolve(Manifest.FILE)));
+        assertEquals("error    evoker.lock: isn't published, so nobody can install the pack", published(api.base + "/pack/", 1).get(0));
+
+        api.bytes("/pack/evoker.lock", Files.readAllBytes(dir.resolve(Lock.FILE))).bytes("/pack/overrides/a", "1\r\n".getBytes());
+        List<String> problems = published(api.base + "/pack/", 1);
+        assertEquals("error    evoker.lock: 1 changed override file, not as locked (does Git change their line endings?): overrides/a;"
+                + " run evoker lock and publish it again", problems.get(0));
+        assertEquals("error    evoker.lock: 1 override file can't be downloaded: overrides/b (" + api.base
+                + "/pack/overrides/b returned HTTP 404)", problems.get(1));
+
+        String err = Output.err(() -> assertEquals(1, Main.run(dir, api.apis(), "check", api.base + "/nowhere/")));
+        assertTrue(err.contains("no evoker.json at"), err);
+    }
+
+    @Test
+    void aZipOrAnotherFolderIsCheckedToo() throws IOException {
+        Files.createDirectories(dir.resolve("overrides"));
+        Compat.writeString(dir.resolve("overrides/a"), "1");
+        Output.out(() -> assertEquals(0, Main.run(dir, api.apis(), "zip", "out/p.zip")));
+        api.bytes("/p.zip", Files.readAllBytes(dir.resolve("out/p.zip")));
+        assertEquals(listOf(FINE), published(api.base + "/p.zip", 0));
+        assertEquals(listOf(FINE), published("out/p.zip", 0));
+        assertEquals(listOf(FINE), published(".", 0));
+        Files.delete(dir.resolve("overrides/a"));
+        assertEquals("warning  1 override file isn't the same as in this folder: overrides/a", published(api.base + "/p.zip", 0).get(0));
+        String out = Output.out(() -> assertEquals(0, Main.run(dir, api.apis(), "check", api.base + "/p.zip", "--online", "--output=json")));
+        assertEquals(api.base + "/p.zip", Json.MAPPER.readTree(out).path("pack").asText());
+        assertEquals(3, api.heads.get(), "--online asks for the downloads of a published pack too");
+    }
+
     @Test
     void asJson() throws IOException {
         Compat.writeString(dir.resolve(Manifest.FILE), manifest(CONTENT + ", \"lithium\": \"latest\""));
@@ -211,5 +300,6 @@ class CheckTest {
                 + " " + problem.path("key").asText());
         assertTrue(problem.path("message").asText().startsWith("isn't locked yet"));
         assertEquals(4, problem.size());
+        assertTrue(json.path("pack").isNull() && json.has("pack"));
     }
 }
