@@ -148,6 +148,33 @@ class DialogsTest {
         });
     }
 
+    @Test
+    void theProgressWindowShowsTheTimeLeftAndABarThatFollowsTheBytes() throws Exception {
+        long[] now = {0};
+        Dialogs.ProgressWindow[] progress = {null};
+        Dialogs.Window[] window = {null};
+        SwingUtilities.invokeAndWait(() -> {
+            progress[0] = new Dialogs.ProgressWindow("P", () -> now[0]);
+            window[0] = progress[0].window();
+        });
+        java.lang.reflect.Field failed = Dialogs.ProgressWindow.class.getDeclaredField("failed");
+        failed.setAccessible(true);
+        failed.set(progress[0], true); // opens nothing
+        progress[0].total(2);
+        progress[0].expect("modrinth:big", 1_000_000_000);
+        progress[0].expect("modrinth:small", 1_000_000);
+        Progress.Download big = progress[0].file("modrinth:big");
+        for (int i = 1; i <= 5; i++) {
+            now[0] += 1_000_000_000L;
+            big.bytes(i * 5_000_000L, 1_000_000_000);
+        }
+        progress[0].next(); // whatever: shows it all again
+        SwingUtilities.invokeAndWait(() -> { });
+        String texts = texts(window[0]);
+        progress[0].close();
+        assertTrue(texts.contains("1 of 2 files done, about 4 minutes left"), texts);
+    }
+
     /** The window for six downloads at once. */
     private static Dialogs.Window downloading() {
         Dialogs.ProgressWindow progress = new Dialogs.ProgressWindow("P");

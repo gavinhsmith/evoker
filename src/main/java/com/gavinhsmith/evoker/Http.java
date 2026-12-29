@@ -190,6 +190,13 @@ final class Http {
         }
     }
 
+    /** How many bytes a file at url has, without downloading it; -1 when the server doesn't say. */
+    long length(String url) {
+        HttpURLConnection response = request("HEAD", url, null, null, Limits.CONNECT_MILLIS);
+        check(url, response);
+        return response.getContentLengthLong();
+    }
+
     /** A hash as evoker.lock stores it, e.g. "sha256:ab12..."; null when algo is null. */
     static String hash(String algo, String hex) {
         return algo == null ? null : algo.toLowerCase(java.util.Locale.ROOT).replace("-", "") + ":"
@@ -245,7 +252,7 @@ final class Http {
     /** request, waiting and trying again while the upstream answers that there were too many (HTTP 429). */
     private HttpURLConnection send(String url, String etag, byte[] json) {
         for (int waits = 0; ; waits++) {
-            HttpURLConnection response = request(url, etag, json, readMillis);
+            HttpURLConnection response = request(json == null ? "GET" : "POST", url, etag, json, readMillis);
             if (wait == null || status(response) != 429) return response;
             String host = response.getURL().getHost();
             if (waits == MAX_WAITS) {
@@ -268,15 +275,16 @@ final class Http {
     }
 
     /**
-     * Sends a GET (with If-None-Match when etag isn't null), or a POST of json when that isn't null. Follows redirects
+     * Sends a GET (with If-None-Match when etag isn't null), a HEAD, or a POST of json. Follows redirects
      * between http and https, which HttpURLConnection doesn't, but never from https down to http.
      */
-    private static HttpURLConnection request(String url, String etag, byte[] json, int readMillis) {
+    private static HttpURLConnection request(String method, String url, String etag, byte[] json, int readMillis) {
         try {
             URL at = new URL(URI.create(url).toASCIIString());
             for (int redirects = 0; ; redirects++) {
                 HttpURLConnection connection = (HttpURLConnection) at.openConnection();
                 connection.setInstanceFollowRedirects(false);
+                connection.setRequestMethod(method);
                 connection.setConnectTimeout(Limits.CONNECT_MILLIS);
                 connection.setReadTimeout(readMillis);
                 connection.setRequestProperty("User-Agent", USER_AGENT);
@@ -298,7 +306,10 @@ final class Http {
                 if (at.getProtocol().equals("https") && !next.getProtocol().equals("https")) return connection;
                 if (redirects == MAX_REDIRECTS) throw new IOException("too many redirects");
                 connection.disconnect();
-                if (status < 307) json = null; // these turn a POST into a GET
+                if (status < 307 && json != null) { // these turn a POST into a GET
+                    json = null;
+                    method = "GET";
+                }
                 at = next;
             }
         } catch (IOException e) {

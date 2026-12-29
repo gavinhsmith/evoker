@@ -624,6 +624,40 @@ class PrismInstanceTest {
     }
 
     @Test
+    void aLargerInstallAsksHowBigTheFilesAreThatWait() throws Exception {
+        for (int i = 10; i < 30; i++) entry("modrinth:mod" + i, "mod", "client", null);
+        writePack("My Pack", "both");
+        Path dir = exportAndImport(zipPack(), "Imported");
+        Map<String, Long> sizes = new java.util.concurrent.ConcurrentHashMap<>();
+        java.util.concurrent.CountDownLatch sized = new java.util.concurrent.CountDownLatch(1);
+        Progress progress = new Progress() {
+            @Override
+            public void expect(String name, long length) {
+                if (length >= 0) sized.countDown();
+                sizes.put(name, length);
+            }
+
+            @Override
+            public Download file(String name) {
+                try {
+                    assertTrue(sized.await(20, java.util.concurrent.TimeUnit.SECONDS), "sizes come while files download");
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+                return Download.NONE;
+            }
+        };
+        Pack pack = new Pack(Manifest.read(pack()), Lock.read(pack()));
+
+        Output.out(() -> new PrismInstance(dir, new Http()).apply(pack, setOf(), progress));
+
+        assertEquals(20, sizes.size());
+        assertTrue(sizes.containsValue(5L) && !sizes.containsValue(0L), sizes.toString());
+        assertTrue(Files.exists(dir.resolve("minecraft/mods/modrinth-mod29.jar")));
+        assertTrue(api.heads.get() > 0 && api.heads.get() <= 14, "not for the six that are downloading: " + api.heads);
+    }
+
+    @Test
     void anEntryThatBecomesOptionalStaysInstalled() throws IOException {
         installFabricPack();
         entry("modrinth:sodium", "mod", "client", "Sodium");
