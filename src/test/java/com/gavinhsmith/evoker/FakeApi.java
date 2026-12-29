@@ -24,6 +24,8 @@ import java.util.regex.Pattern;
 final class FakeApi implements AutoCloseable {
     final String base;
     final AtomicInteger hits = new AtomicInteger();
+    /** The HEAD requests among them that found something. */
+    final AtomicInteger heads = new AtomicInteger();
     private final HttpServer server;
     private final Map<String, byte[]> routes = new ConcurrentHashMap<>();
     /** How many of the next requests get HTTP 429, and the headers those answers have. */
@@ -58,6 +60,13 @@ final class FakeApi implements AutoCloseable {
                 exchange.sendResponseHeaders(304, -1);
             } else {
                 exchange.getResponseHeaders().set("ETag", etag);
+                if (exchange.getRequestMethod().equals("HEAD")) {
+                    heads.incrementAndGet();
+                    exchange.getResponseHeaders().set("Content-Length", String.valueOf(body.length));
+                    exchange.sendResponseHeaders(200, -1);
+                    exchange.close();
+                    return;
+                }
                 exchange.sendResponseHeaders(200, body.length);
                 exchange.getResponseBody().write(body);
             }

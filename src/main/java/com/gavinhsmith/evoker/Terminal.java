@@ -4,6 +4,8 @@ import java.io.Console;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Timer;
+import java.util.TimerTask;
 import java.util.stream.Collectors;
 
 /**
@@ -138,6 +140,8 @@ final class Terminal {
         private final List<One> running = new ArrayList<>();
         private int total, done, downloaded;
         private long size, shown;
+        private final Eta eta = new Eta(System::nanoTime);
+        private Timer timer;
 
         @Override
         public synchronized void total(int files) {
@@ -147,6 +151,21 @@ final class Terminal {
         @Override
         public synchronized void next() {
             done++;
+        }
+
+        @Override
+        public synchronized void expect(String name, long length) {
+            eta.expect(name, length);
+            if (timer != null) return;
+            timer = new Timer(true); // the time left also changes while nothing arrives
+            timer.schedule(new TimerTask() {
+                @Override
+                public void run() {
+                    synchronized (Downloads.this) {
+                        if (!running.isEmpty()) show();
+                    }
+                }
+            }, 1000, 1000);
         }
 
         @Override
@@ -160,12 +179,14 @@ final class Terminal {
 
         private void show() {
             String counter = total < 2 ? "downloading " : String.format("[%" + String.valueOf(total).length() + "d/%d] ", done, total);
-            if (running.size() == 1) status(counter + running.get(0));
-            else status(counter + amount(size) + "  " + running.stream().map(one -> one.name).collect(Collectors.joining(", ")));
+            if (running.size() == 1) status(counter + running.get(0) + eta.text());
+            else status(counter + amount(size) + eta.text() + "  " + running.stream().map(one -> one.name).collect(Collectors.joining(", ")));
         }
 
         @Override
         public synchronized void close() {
+            if (timer != null) timer.cancel();
+            running.clear();
             clear();
             if (downloaded > 0) Main.log("downloaded " + downloaded + (downloaded == 1 ? " file" : " files") + " (" + amount(size) + ")");
         }
@@ -183,6 +204,7 @@ final class Terminal {
                 synchronized (Downloads.this) {
                     if (this.read == 0) downloaded++;
                     size += read - this.read;
+                    eta.bytes(name, this.read, read, length);
                     this.read = read;
                     this.length = length;
                     long now = System.nanoTime();
@@ -196,6 +218,7 @@ final class Terminal {
             public void close() {
                 synchronized (Downloads.this) {
                     running.remove(this);
+                    eta.done(name);
                     if (!running.isEmpty()) show();
                 }
             }

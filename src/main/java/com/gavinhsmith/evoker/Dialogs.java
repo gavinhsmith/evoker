@@ -22,7 +22,9 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.TimerTask;
 import java.util.TreeSet;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -549,10 +551,17 @@ final class Dialogs {
         private Window window;
         private JFrame frame;
         private boolean failed;
-        private int files, done;
+        private int files, done, whole;
+        private final Eta eta;
+        private java.util.Timer timer; // not Swing's: show waits for the lock, which atOnce holds while it waits for Swing
 
         ProgressWindow(String pack) {
+            this(pack, System::nanoTime);
+        }
+
+        ProgressWindow(String pack, LongSupplier nanos) {
             this.pack = pack;
+            this.eta = new Eta(nanos);
             rows.add(new Row());
         }
 
@@ -581,11 +590,26 @@ final class Dialogs {
         }
 
         @Override
+        public synchronized void expect(String name, long length) {
+            eta.expect(name, length);
+            if (timer != null) return;
+            timer = new java.util.Timer(true); // the time left also changes while nothing arrives
+            timer.schedule(new TimerTask() {
+                @Override
+                public void run() {
+                    show();
+                }
+            }, 1000, 1000);
+        }
+
+        @Override
         public synchronized Download file(String name) {
             if (frame == null && !failed) open();
             for (Row row : rows) {
                 if (row.name != null) continue;
                 row.name = name.replaceFirst("^[a-z]+:", "");
+                row.key = name;
+                row.read = 0;
                 row.show(0, -1);
                 show();
                 return row;
@@ -595,6 +619,7 @@ final class Dialogs {
 
         @Override
         public synchronized void close() {
+            if (timer != null) timer.cancel();
             if (frame != null) SwingUtilities.invokeLater(frame::dispose);
         }
 
@@ -630,13 +655,17 @@ final class Dialogs {
             return window = new Window(pack, "Installing", column(GAP, packBar, list));
         }
 
-        /** The whole pack: the files that are there, and the parts of those that are coming. */
-        private void show() {
+        /**
+         * The whole pack: the files that are there, and the parts of those that are coming; the expected ones
+         * together, by their bytes, so that a big one moves the bar more. It never goes back when sizes become known.
+         */
+        private synchronized void show() {
             if (window == null) return;
-            double there = done;
-            for (Row row : rows) there += row.part;
-            int whole = files == 0 ? 0 : (int) (1000 * Math.min(1, there / files));
-            String status = files < 2 ? "Installing" : "Installing files: " + done + " of " + files + " done";
+            double there = done - eta.done() + eta.files() * eta.part();
+            for (Row row : rows) if (row.name != null && !eta.knows(row.key)) there += row.part;
+            if (files > 0) whole = Math.max(whole, (int) (1000 * Math.max(0, Math.min(1, there / files))));
+            int whole = this.whole;
+            String status = (files < 2 ? "Installing" : done + " of " + files + " files done") + eta.text();
             Window w = window;
             SwingUtilities.invokeLater(() -> {
                 w.status.setText(status);
@@ -648,9 +677,9 @@ final class Dialogs {
         private final class Row implements Download {
             private final JLabel label = label(" ");
             private final JProgressBar bar = new JProgressBar(0, 1000);
-            private String name;
+            private String name, key;
             private double part;
-            private long shown;
+            private long shown, read;
 
             JComponent panel() {
                 label.setPreferredSize(new Dimension(CONTENT_WIDTH - 2 * ROOM - 2, label.getPreferredSize().height)); // whatever the text
@@ -665,6 +694,8 @@ final class Dialogs {
             @Override
             public void bytes(long read, long length) {
                 synchronized (ProgressWindow.this) {
+                    eta.bytes(key, this.read, read, length);
+                    this.read = read;
                     long now = System.nanoTime();
                     if (read != length && now - shown < 50_000_000) return; // 20 times a second is enough
                     shown = now;
@@ -676,6 +707,7 @@ final class Dialogs {
             @Override
             public void close() {
                 synchronized (ProgressWindow.this) {
+                    eta.done(key);
                     name = null;
                     show(0, 0);
                     ProgressWindow.this.show();

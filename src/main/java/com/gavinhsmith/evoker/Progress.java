@@ -13,6 +13,9 @@ interface Progress extends AutoCloseable {
     /** Up to this many files are about to be downloaded at once. */
     default void atOnce(int downloads) {}
 
+    /** A file, named as in file, is going to be downloaded; or, later, how long the server says it is. */
+    default void expect(String name, long length) {}
+
     /** A file's download starts; closing what this returns ends it. */
     default Download file(String name) {
         return Download.NONE;
