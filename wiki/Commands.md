@@ -178,7 +178,7 @@ Since the published pack: 1 added, 1 updated, 1 removed, 6 dependencies changed
 - What is in the pack only as a dependency is counted, not listed.
 - `url` entries have no changelog: only that the file changed.
 
-`--write` also drafts [`UPDATE.md`](Clients#messages-from-the-pack), the message players see with the update: what is new, removed and updated, with at most 5 lines per mod. Mod authors write for all kinds of readers, so edit it before you publish. An `UPDATE.md` that is already there is kept, unless you add `--force`.
+`--write` also drafts [`UPDATE.md`](Clients#messages-from-the-pack), the message players see with the update: what is new, removed and updated, with the first line about each updated mod and a link to the rest. That line isn't always the one that matters to players, so edit it before you publish. An `UPDATE.md` that is already there is kept, unless you add `--force`.
 
 `evoker changelog --latest` shows the same about what `evoker update` would change now, so you can read it before you update. It changes nothing. Pinned entries stay, so they aren't in it.
 
