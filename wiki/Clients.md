@@ -133,7 +133,7 @@ evoker client sync "My Pack"
 A pack's author can tell players something with two Markdown files next to `evoker.json`:
 
 - **`README.md`** is shown in the [first-launch](#the-first-launch) window, under the pack's description.
-- **`UPDATE.md`** is shown in the update window, above the list of changes. Rewrite it when you publish something worth telling. Players see it with the next update that changes something for them, once: a message they already had isn't shown again, so it can stay there. Someone who skipped versions sees only the current one.
+- **`UPDATE.md`** is shown in the update window, above the list of changes. Rewrite it when you publish something worth telling. Players see it with the next update that changes something for them, once: a message they already had isn't shown again, so it can stay there. Someone who skipped versions sees only the current one. [`evoker changelog --write`](Commands#changelogs) drafts one.
 
 Headings, paragraphs, lists, bold, italics, code and `http(s)` links are shown; links open in the browser. Images and HTML are left out. A long text scrolls. `evoker client sync` in a terminal prints the update message.
 

@@ -1,5 +1,7 @@
 package com.gavinhsmith.evoker;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -10,6 +12,9 @@ import java.util.regex.Pattern;
 final class Markdown {
     private static final Pattern CODE = Pattern.compile("`([^`]+)`");
     private static final Pattern ITEM = Pattern.compile("\\s*([-*+]|\\d+[.)])\\s+(.*)");
+
+    /** The most characters of a line of a changelog. */
+    private static final int LONGEST = 200;
 
     private Markdown() {}
 
@@ -48,6 +53,32 @@ final class Markdown {
         }
         block(out, open, "");
         return out.toString();
+    }
+
+    /**
+     * The sentences and list items of a changelog as plain lines. Without what only makes sense on its page: headings,
+     * tables, code blocks, images, HTML, lines that are just a link, credits GitHub adds, and commit ids.
+     */
+    static List<String> lines(String markdown) {
+        List<String> lines = new ArrayList<>();
+        boolean code = false;
+        for (String line : markdown.replaceAll("(?s)<!--.*?-->", "").replaceAll("(?is)<h[1-6][^>]*>.*?</h[1-6]>", "\n")
+                .replaceAll("(?i)<br ?/?>|</li>|</p>", "\n").split("\\r?\\n")) {
+            if (line.trim().startsWith("```")) code = !code;
+            line = line.replaceFirst("^\\s*(>\\s?)+", "").trim();
+            if (code || line.startsWith("```") || line.startsWith("|") || line.matches("#{1,6}\\s.*|([-*_=])(\\s*\\1){2,}")) continue;
+            Matcher item = ITEM.matcher(line);
+            if (item.matches()) line = item.group(2);
+            line = line.replaceAll("!\\[[^\\]]*\\]\\([^)]*\\)", "").replaceAll("</?[a-zA-Z][^>]*>", "")
+                    .replaceAll("\\[\\s*\\]\\([^)]*\\)", "").replaceFirst(" by @\\S+ in https?://\\S+$", "").trim();
+            if (line.matches("(\\*\\*)?Full Changelog.*|@\\S+ made their first contribution.*|\\*\\*[^*]+\\*\\*:?|[^.]{0,40}:"
+                    + "|\\[[^\\]]+\\]\\([^)]*\\)|<?https?://\\S+")) continue;
+            line = line.replaceFirst("^\\[`?[0-9a-f]{7,40}`?\\]\\([^)]*\\)\\s*", "").replaceAll("\\[([^\\]]+)\\]\\([^)]*\\)", "$1").replaceAll("\\*\\*(.+?)\\*\\*", "$1")
+                    .replaceAll("\\*([^*\\s][^*]*)\\*", "$1").replaceAll("(?<!\\w)__(.+?)__(?!\\w)", "$1")
+                    .replaceAll("(?<!\\w)_([^_]+)_(?!\\w)", "$1").trim();
+            if (!line.isEmpty()) lines.add(line.length() <= LONGEST ? line : line.substring(0, LONGEST - 1).trim() + "\u2026");
+        }
+        return lines;
     }
 
     /** Ends the block that is open and starts next, "" for none. */

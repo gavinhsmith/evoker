@@ -10,6 +10,7 @@ import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.Console;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -67,6 +68,9 @@ public final class Main {
             + "                         look for mistakes before publishing (changes nothing; exits with 1 if there are\n"
             + "                         errors), or in a published pack, comparing it with this folder; --online also asks\n"
             + "                         whether every download is still there\n"
+            + "  changelog <pack-url> [--write [--force]]\n"
+            + "                         what changed since the pack was published, with what each update brings; --write\n"
+            + "                         drafts UPDATE.md from it, --force replacing the one there\n"
             + "  zip [file.zip]         zip the pack to install from disk or publish as a zip URL\n"
             + "  migrate                update the pack's files from an older evoker's format to this one's\n"
             + "  serve [--port <port>] [--url <url>]  host the pack over plain HTTP (default port 8080) until Ctrl+C;\n"
@@ -121,6 +125,7 @@ public final class Main {
     private final Server server;
     private final Modrinth modrinth;
     private final CurseForge curseforge;
+    private final Map<String, Source> sources;
     private final Resolver resolver;
 
     Main(Path dir, Apis apis) {
@@ -129,10 +134,8 @@ public final class Main {
         this.server = new Server(lookups, apis);
         this.modrinth = new Modrinth(lookups, apis.modrinth());
         this.curseforge = new CurseForge(lookups, apis.cfwidget());
-        this.resolver = new Resolver(mapOf(
-                "modrinth", modrinth,
-                "hangar", new Hangar(lookups, apis.hangar()),
-                "url", new UrlSource()));
+        this.sources = mapOf("modrinth", modrinth, "hangar", new Hangar(lookups, apis.hangar()), "url", new UrlSource());
+        this.resolver = new Resolver(sources);
     }
 
     public static void main(String[] args) {
@@ -180,6 +183,10 @@ public final class Main {
                 case "check":
                     if (rest.size() > 1) throw new EvokerException("usage: evoker check [<pack-url>] [--online] [--output=text|json]");
                     return main.check(rest.isEmpty() ? null : rest.get(0), flags.containsKey("--online"), output);
+                case "changelog":
+                    if (rest.size() != 1) throw new EvokerException("usage: evoker changelog <pack-url> [--write [--force]]");
+                    main.changelog(rest.get(0), flags.containsKey("--write"), flags.containsKey("--force"));
+                    break;
                 case "lock":
                     if (!rest.isEmpty()) throw new EvokerException("usage: evoker lock [--dry-run]");
                     main.lock(dryRun, output);
@@ -290,7 +297,7 @@ public final class Main {
     private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--url", "--group", "--exclude", "--version", "--author",
             "--description");
     private static final Set<String> SWITCHES = setOf("--git", "--optional", "--pinned", "--keep-pinned",
-            "--accept-eula", "--user", "--dry-run", "--options-txt", "--force", "--beta", "--release", "--full", "--online");
+            "--accept-eula", "--user", "--dry-run", "--options-txt", "--force", "--beta", "--release", "--full", "--online", "--write");
 
     /** Splits args into positional (added to positional) and flags: --flag value, --flag=value, or a bare switch. */
     static Map<String, String> flags(List<String> args, List<String> positional) {
@@ -561,12 +568,46 @@ public final class Main {
         if (pack == null) {
             check = Check.run(dir, online ? Http.patient() : null);
         } else {
-            boolean url = pack.startsWith("https://") || pack.startsWith("http://");
-            check = Check.run(Pack.Source.of(url ? pack : null, url ? null : dir.resolve(pack).toString()), Http.patient(), online, dir);
+            check = Check.run(published(pack), Http.patient(), online, dir);
         }
         if (output.equals("json")) Terminal.json(check.json());
         else Terminal.out(check.text());
         return check.failed() ? 1 : 0;
+    }
+
+    /** A pack URL, or a folder or .zip on disk. */
+    private Pack.Source published(String pack) {
+        boolean url = pack.startsWith("https://") || pack.startsWith("http://");
+        return Pack.Source.of(url ? pack : null, url ? null : dir.resolve(pack).toString());
+    }
+
+    /** changelog <pack-url> [--write [--force]]: what changed since the pack was published; --write drafts UPDATE.md. */
+    void changelog(String pack, boolean write, boolean force) {
+        Path file = dir.resolve(Pack.UPDATE);
+        if (write && !force && Files.exists(file)) {
+            throw new EvokerException(Pack.UPDATE + " already exists; add --force to replace it");
+        }
+        Pack here = new Pack(Manifest.read(dir), Lock.read(dir)), before = Pack.fetch(Http.patient(), published(pack));
+        if (!before.manifest().name().equals(here.manifest().name())) {
+            warn("the published pack has another name: " + before.manifest().name());
+        }
+        if (stale(here.manifest(), here.lock()) || !here.lock().content().keySet().containsAll(here.manifest().content().keySet())) {
+            warn(Lock.FILE + " doesn't fit " + Manifest.FILE + ", so something may be missing here; run evoker lock first");
+        }
+        Changelog changelog = Changelog.of(before, here, Overrides.hashes(dir), sources);
+        Terminal.out(changelog.text());
+        if (!write) return;
+        String draft = changelog.draft();
+        if (draft.isEmpty()) {
+            log("nothing players would notice, so no " + Pack.UPDATE);
+            return;
+        }
+        try {
+            Files.write(file, draft.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new EvokerException("cannot write " + file + ": " + e.getMessage(), e);
+        }
+        log("drafted " + Pack.UPDATE + "; edit it before you publish, as players see it with the update");
     }
 
     /**
@@ -1342,14 +1383,14 @@ public final class Main {
     }
 
     /** null when the game version and build didn't change. */
-    private static GameChange gameChange(Lock before, Lock after) {
+    static GameChange gameChange(Lock before, Lock after) {
         Lock.Game a = before.game(), b = after.game();
         if (b == null || (a != null && a.version().equals(b.version()) && Objects.equals(a.build(), b.build()))) return null;
         return new GameChange(a == null ? null : new GameVersion(a.version(), a.build()),
                 new GameVersion(b.version(), b.build()));
     }
 
-    private static List<Change> changes(Lock before, Lock after, Manifest manifest, Set<String> kept) {
+    static List<Change> changes(Lock before, Lock after, Manifest manifest, Set<String> kept) {
         Set<String> keys = new TreeSet<>(before.content().keySet());
         keys.addAll(after.content().keySet());
         List<Change> changes = new ArrayList<>();
@@ -1449,7 +1490,7 @@ public final class Main {
         return lines;
     }
 
-    private static String label(GameVersion v) {
+    static String label(GameVersion v) {
         return v.version() + (v.build() == null ? "" : " build " + v.build());
     }
 

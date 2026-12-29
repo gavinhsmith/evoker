@@ -1,6 +1,9 @@
 package com.gavinhsmith.evoker;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /** A content provider (Modrinth, Hangar, URL). */
 interface Source {
@@ -19,6 +22,103 @@ interface Source {
     /** The name a project has in evoker.json, for a dependency's project id. */
     default String slug(String projectId) {
         return projectId;
+    }
+
+    /** The names and descriptions of projects, by their slug; those the source doesn't know are left out. */
+    default Map<String, About> about(Collection<String> slugs) {
+        return Compat.mapOf();
+    }
+
+    /** What a project calls itself, and its one-line description. */
+    static final class About extends Value {
+        private final String title;
+        private final String description;
+
+        About(String title, String description) {
+            this.title = title;
+            this.description = description;
+        }
+
+        String title() {
+            return title;
+        }
+
+        String description() {
+            return description;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {title, description};
+        }
+    }
+
+    /**
+     * A project's newest versions for any of these game versions, with their changelogs; null if the source has none.
+     * Called from several threads at once.
+     */
+    default Releases releases(String slug, Lock.Entry entry, String loader, Set<String> gameVersions) {
+        return null;
+    }
+
+    /** A project's versions, newest first, and the page to read about them. */
+    static final class Releases extends Value {
+        private final String link;
+        private final List<Release> newestFirst;
+
+        Releases(String link, List<Release> newestFirst) {
+            this.link = link;
+            this.newestFirst = newestFirst;
+        }
+
+        String link() {
+            return link;
+        }
+
+        List<Release> newestFirst() {
+            return newestFirst;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {link, newestFirst};
+        }
+    }
+
+    /** One version: its id and name, whether it is a release (not a beta), and its changelog in Markdown, maybe "". */
+    static final class Release extends Value {
+        private final String id;
+        private final String version;
+        private final boolean stable;
+        private final String changelog;
+
+        Release(String id, String version, boolean stable, String changelog) {
+            this.id = id;
+            this.version = version;
+            this.stable = stable;
+            this.changelog = changelog;
+        }
+
+        String id() {
+            return id;
+        }
+
+        String version() {
+            return version;
+        }
+
+        boolean stable() {
+            return stable;
+        }
+
+        String changelog() {
+            return changelog;
+        }
+
+        @Override
+        Object[] values() {
+            return new Object[] {id, version, stable, changelog};
+        }
     }
 
     /** What resolve will be called with, and the entry's locked version (or null). */

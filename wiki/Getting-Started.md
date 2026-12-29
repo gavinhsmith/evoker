@@ -78,7 +78,7 @@ https://raw.githubusercontent.com/<you>/<pack>/main/
 
 Or run `evoker zip` and put the zip anywhere: its URL works as the pack URL (e.g. `https://example.com/my-pack.zip`), and `evoker install my-pack.zip` installs it from disk.
 
-`evoker check <pack-url>`, in the pack folder, tells whether what is published is complete and the same as what you have.
+`evoker check <pack-url>`, in the pack folder, tells whether what is published is complete and the same as what you have. Before publishing an update, `evoker changelog <pack-url> --write` drafts the message players see with it.
 
 ### Hosting it yourself
 

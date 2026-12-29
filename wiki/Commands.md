@@ -23,6 +23,7 @@ Pack commands only change `evoker.json` and `evoker.lock`. They resolve versions
 | `update [name] [--dry-run]` | Moves `latest` entries (and the build, if `latest`) to their newest versions for the current game version. Pinned entries stay. With a name, updates only that entry, moving its pin if it has one. Re-downloads `url` entries to accept changed files. `--dry-run` prints what would change (`name: old -> new`), changing nothing. |
 | `upgrade [game_version] [--dry-run]` | Moves the pack to `game_version` (default: the newest release) and everything to its newest version for it. If there are pinned entries, asks whether to upgrade them too (`--pinned` / `--keep-pinned` answer without asking). `--dry-run` prints what would change, changing nothing: pinned entries are included as if upgraded, and marked; with `--keep-pinned` they show as `kept`. |
 | `check [<pack-url>] [--online] [--output=text\|json]` | Looks for mistakes in the pack before you publish it, or in a published pack, and changes nothing. See [Checking a pack](#checking-a-pack). |
+| `changelog <pack-url> [--write [--force]]` | Shows what changed since the pack was published, with what each update brings. `--write` drafts `UPDATE.md` from it. See [Changelogs](#changelogs). |
 | `zip [file.zip]` | Zips the pack (default: `<pack name>.zip` here) to install from disk or publish as a [zip URL](#pack-urls): `evoker.json`, `evoker.lock`, the icon, `README.md`, `UPDATE.md` and the [override](Overrides) files, nothing else. First records any changed override files in `evoker.lock`. The same pack always makes the same zip, so zipping an unchanged pack again doesn't make clients and servers update. |
 | `migrate` | Rewrites `evoker.json` and `evoker.lock` from an older evoker's format in the current one. Servers and players then need this evoker or newer to read the published pack. See [Formats](Formats). |
 | `serve [--port <port>] [--url <url>]` | Hosts the pack over plain HTTP until Ctrl+C (default port `8080`), so `http://<this computer>:<port>/` is a [pack URL](#pack-urls). It also serves `/prism.zip`, the pack as a Prism instance like `export prism` makes, fetching the pack from the address it was downloaded from, or from `--url`: the address players reach it at, such as `https://pack.example.com/` behind an HTTPS reverse proxy. See [Hosting a pack](Getting-Started#hosting-it-yourself). |
@@ -152,6 +153,31 @@ With `--output=json`:
 ```
 
 `pack` is the published pack it is about, `null` for the one in this folder. `level` is `error` or `warning`. `file` is `null` for a download, and `key` is `null` when the problem isn't about one entry. The messages are for people and may change.
+
+## Changelogs
+
+`evoker changelog <pack-url>`, in the pack folder, compares it with the published pack and shows everything since: several updates, what you added and removed, changes by hand. It takes any [pack URL](#pack-urls), or a folder or `.zip` on disk.
+
+```
+$ evoker changelog https://raw.githubusercontent.com/me/pack/main/
+Since the published pack: 1 added, 1 updated, 1 removed, 6 dependencies changed
+
++ Zoomify 2.15.2
+    A zoom mod with infinite customizability.
+
+~ Entity Culling 1.12.1 -> 1.12.3
+    1.12.3  Fix unbound keybinds toggling culling
+    1.12.2  Clamp velocity size
+            Improve logging on issues
+
+- Iris
+```
+
+- The text is what each mod's author wrote on Modrinth or Hangar for every version in between, without headings, images and links, and at most 10 lines per mod. Betas in between are left out if you go from release to release. If the old version is no longer listed, only the new one's text is shown.
+- What is in the pack only as a dependency is counted, not listed.
+- `url` entries have no changelog: only that the file changed.
+
+`--write` also drafts [`UPDATE.md`](Clients#messages-from-the-pack), the message players see with the update: what is new, removed and updated, with at most 5 lines per mod. Mod authors write for all kinds of readers, so edit it before you publish. An `UPDATE.md` that is already there is kept, unless you add `--force`.
 
 ## list --output=json
 
