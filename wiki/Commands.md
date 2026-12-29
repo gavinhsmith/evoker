@@ -23,6 +23,7 @@ Pack commands only change `evoker.json` and `evoker.lock`. They resolve versions
 | `update [name] [--dry-run]` | Moves `latest` entries (and the build, if `latest`) to their newest versions for the current game version. Pinned entries stay. With a name, updates only that entry, moving its pin if it has one. Re-downloads `url` entries to accept changed files. `--dry-run` prints what would change (`name: old -> new`), changing nothing. |
 | `upgrade [game_version] [--dry-run]` | Moves the pack to `game_version` (default: the newest release) and everything to its newest version for it. If there are pinned entries, asks whether to upgrade them too (`--pinned` / `--keep-pinned` answer without asking). `--dry-run` prints what would change, changing nothing: pinned entries are included as if upgraded, and marked; with `--keep-pinned` they show as `kept`. |
 | `check [<pack-url>] [--online] [--output=text\|json]` | Looks for mistakes in the pack before you publish it, or in a published pack, and changes nothing. See [Checking a pack](#checking-a-pack). |
+| `changelog --latest` | Shows what `update` would bring, with each mod's changelog, and changes nothing. See [Changelogs](#changelogs). |
 | `changelog <pack-url> [--write [--force]]` | Shows what changed since the pack was published, with what each update brings. `--write` drafts `UPDATE.md` from it. See [Changelogs](#changelogs). |
 | `zip [file.zip]` | Zips the pack (default: `<pack name>.zip` here) to install from disk or publish as a [zip URL](#pack-urls): `evoker.json`, `evoker.lock`, the icon, `README.md`, `UPDATE.md` and the [override](Overrides) files, nothing else. First records any changed override files in `evoker.lock`. The same pack always makes the same zip, so zipping an unchanged pack again doesn't make clients and servers update. |
 | `migrate` | Rewrites `evoker.json` and `evoker.lock` from an older evoker's format in the current one. Servers and players then need this evoker or newer to read the published pack. See [Formats](Formats). |
@@ -178,6 +179,8 @@ Since the published pack: 1 added, 1 updated, 1 removed, 6 dependencies changed
 - `url` entries have no changelog: only that the file changed.
 
 `--write` also drafts [`UPDATE.md`](Clients#messages-from-the-pack), the message players see with the update: what is new, removed and updated, with at most 5 lines per mod. Mod authors write for all kinds of readers, so edit it before you publish. An `UPDATE.md` that is already there is kept, unless you add `--force`.
+
+`evoker changelog --latest` shows the same about what `evoker update` would change now, so you can read it before you update. It changes nothing. Pinned entries stay, so they aren't in it.
 
 ## list --output=json
 

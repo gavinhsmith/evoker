@@ -137,6 +137,29 @@ class ChangelogTest {
     }
 
     @Test
+    void latestShowsWhatUpdateWouldBring() throws IOException {
+        api.json("/modrinth/v2/project/beta", "modrinth-project-beta.json")
+                .json(FakeApi.modrinthVersions("BBBB", "1.21.4"), "modrinth-versions-beta.json", "sha512", "S")
+                .json("/fabric/v2/versions/loader/1.21.4", "fabric-loaders.json")
+                .json("/fabric/v2/versions/installer", "fabric-installers.json");
+        String locked = entry("modrinth", "beta", "mod", "b0", "").replace("\"BETA\"", "\"BBBB\"");
+        write(dir, "fabric", "1.21.4", "\"beta\": \"latest\"", locked);
+        api.bytes("/modrinth/v2/project/BBBB/version?include_changelog=true&loaders=" + Http.enc("[\"fabric\"]") + "&game_versions="
+                + Http.enc("[\"1.21.4\"]"), ("[{\"id\": \"b1\", \"version_number\": \"1.0\", \"version_type\": \"release\","
+                + " \"date_published\": \"2\", \"changelog\": \"Newer\"}, {\"id\": \"b0\", \"date_published\": \"1\"}]").getBytes());
+        String before = Compat.readString(dir.resolve(Lock.FILE));
+        String out = run(0, "changelog", "--latest");
+        assertTrue(out.startsWith("evoker update would bring: 1 updated\n\ngame  1.21.4 build 1 -> 1.21.4 build "), out);
+        assertTrue(out.contains("~ beta 0 -> 1.0\n    Newer"), out);
+        assertEquals(before, Compat.readString(dir.resolve(Lock.FILE)));
+
+        run(0, "update");
+        assertEquals("nothing to update", run(0, "changelog", "--latest"));
+        assertTrue(run(1, "changelog", "--latest", "--write").contains("usage"));
+        assertTrue(run(1, "changelog").contains("usage"));
+    }
+
+    @Test
     void hangar() throws IOException {
         write(old, "paper", "1.21.4", "\"hangar:ViaVersion\": \"latest\"", entry("hangar", "ViaVersion", "plugin", "500", ""));
         write(dir, "paper", "1.21.4", "\"hangar:ViaVersion\": \"latest\"", entry("hangar", "ViaVersion", "plugin", "502", ""));

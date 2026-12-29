@@ -68,9 +68,10 @@ public final class Main {
             + "                         look for mistakes before publishing (changes nothing; exits with 1 if there are\n"
             + "                         errors), or in a published pack, comparing it with this folder; --online also asks\n"
             + "                         whether every download is still there\n"
-            + "  changelog <pack-url> [--write [--force]]\n"
+            + "  changelog <pack-url> [--write [--force]] | changelog --latest\n"
             + "                         what changed since the pack was published, with what each update brings; --write\n"
-            + "                         drafts UPDATE.md from it, --force replacing the one there\n"
+            + "                         drafts UPDATE.md from it, --force replacing the one there; --latest shows what\n"
+            + "                         evoker update would bring instead (changes nothing)\n"
             + "  zip [file.zip]         zip the pack to install from disk or publish as a zip URL\n"
             + "  migrate                update the pack's files from an older evoker's format to this one's\n"
             + "  serve [--port <port>] [--url <url>]  host the pack over plain HTTP (default port 8080) until Ctrl+C;\n"
@@ -184,8 +185,12 @@ public final class Main {
                     if (rest.size() > 1) throw new EvokerException("usage: evoker check [<pack-url>] [--online] [--output=text|json]");
                     return main.check(rest.isEmpty() ? null : rest.get(0), flags.containsKey("--online"), output);
                 case "changelog":
-                    if (rest.size() != 1) throw new EvokerException("usage: evoker changelog <pack-url> [--write [--force]]");
-                    main.changelog(rest.get(0), flags.containsKey("--write"), flags.containsKey("--force"));
+                    boolean latest = flags.containsKey("--latest");
+                    if (rest.size() != (latest ? 0 : 1) || latest && flags.containsKey("--write")) {
+                        throw new EvokerException("usage: evoker changelog <pack-url> [--write [--force]], or evoker changelog --latest");
+                    }
+                    if (latest) main.changelogLatest();
+                    else main.changelog(rest.get(0), flags.containsKey("--write"), flags.containsKey("--force"));
                     break;
                 case "lock":
                     if (!rest.isEmpty()) throw new EvokerException("usage: evoker lock [--dry-run]");
@@ -297,7 +302,7 @@ public final class Main {
     private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--url", "--group", "--exclude", "--version", "--author",
             "--description");
     private static final Set<String> SWITCHES = setOf("--git", "--optional", "--pinned", "--keep-pinned",
-            "--accept-eula", "--user", "--dry-run", "--options-txt", "--force", "--beta", "--release", "--full", "--online", "--write");
+            "--accept-eula", "--user", "--dry-run", "--options-txt", "--force", "--beta", "--release", "--full", "--online", "--write", "--latest");
 
     /** Splits args into positional (added to positional) and flags: --flag value, --flag=value, or a bare switch. */
     static Map<String, String> flags(List<String> args, List<String> positional) {
@@ -595,7 +600,7 @@ public final class Main {
             warn(Lock.FILE + " doesn't fit " + Manifest.FILE + ", so something may be missing here; run evoker lock first");
         }
         Changelog changelog = Changelog.of(before, here, Overrides.hashes(dir), sources);
-        Terminal.out(changelog.text());
+        Terminal.out(changelog.isEmpty() ? "nothing changed since the published pack" : changelog.text("Since the published pack"));
         if (!write) return;
         String draft = changelog.draft();
         if (draft.isEmpty()) {
@@ -608,6 +613,15 @@ public final class Main {
             throw new EvokerException("cannot write " + file + ": " + e.getMessage(), e);
         }
         log("drafted " + Pack.UPDATE + "; edit it before you publish, as players see it with the update");
+    }
+
+    /** changelog --latest: what update would change, without changing it. */
+    void changelogLatest() {
+        Manifest manifest = Manifest.read(dir);
+        Lock before = Lock.read(dir), after = lock(manifest, before, key -> true, true);
+        Changelog changelog = Changelog.of(new Pack(manifest, before), new Pack(manifest, after), after.overrideFiles(), sources);
+        Terminal.out(changelog.isEmpty() ? "nothing to update" : changelog.text("evoker update would bring"));
+        if (!changelog.isEmpty()) log(Terminal.dim("nothing was changed; evoker update does it"));
     }
 
     /**

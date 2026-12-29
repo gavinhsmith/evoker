@@ -16,7 +16,7 @@ import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 
 /**
- * evoker changelog: what changed between a published pack and the one in a folder, with what upstream says about each
+ * evoker changelog: what changed between a published pack and the one in a folder, or would with an update, with what upstream says about each
  * update: as text for the author, or as a draft of UPDATE.md for players. Dependencies are only counted.
  */
 final class Changelog {
@@ -140,16 +140,15 @@ final class Changelog {
         return items.stream().filter(i -> i.change.equals(change)).collect(Collectors.toList());
     }
 
-    /** For the terminal. */
-    String text() {
-        if (isEmpty()) return "nothing changed since the published pack";
+    /** For the terminal, below title ("Since the published pack"). */
+    String text(String title) {
         List<String> counts = new ArrayList<>();
         for (String change : listOf("added", "updated", "removed")) {
             if (!items(change).isEmpty()) counts.add(items(change).size() + " " + change);
         }
         if (libraries > 0) counts.add(count(libraries, "dependency", "dependencies") + " changed");
         if (overrides > 0) counts.add(count(overrides, "override file", "override files") + " changed");
-        StringBuilder out = new StringBuilder("Since the published pack: ")
+        StringBuilder out = new StringBuilder(title).append(": ")
                 .append(counts.isEmpty() ? "another game or loader version" : String.join(", ", counts)).append('\n');
         if (game != null) {
             out.append("\n").append(Terminal.bold("game")).append("  ").append(game.from() == null ? "" : Main.label(game.from()) + " -> ")
