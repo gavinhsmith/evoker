@@ -108,6 +108,7 @@ evoker export prism https://raw.githubusercontent.com/you/my-pack/main/
 | `evoker list [--type <type>] [--output=json]` | Show versions, pins, sides and dependencies |
 | `evoker update [name] [--dry-run]` | Move `latest` entries to their newest versions |
 | `evoker upgrade [version] [--dry-run]` | Move the pack to a new game version |
+| `evoker check [--online]` | Look for mistakes before publishing |
 | `evoker zip [file.zip]` | Zip the pack to install from disk or publish |
 | `evoker serve [--port <port>] [--url <url>]` | Host the pack over plain HTTP; its address is the pack URL (`--url`: the HTTPS address it is reached at) |
 | `evoker export mrpack\|packwiz` | Write the pack as a Modrinth modpack or a packwiz pack |

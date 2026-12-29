@@ -21,6 +21,7 @@ Pack commands only change `evoker.json` and `evoker.lock`. They resolve versions
 | `list [--type <type>] [--output=text\|json]` | Shows the pack's name, author and description, and lists the game, loader and content (or one type of content): locked version, `latest` / `pinned`, side, `optional`, and what each dependency is required by. See [list --output=json](#list---outputjson). |
 | `update [name] [--dry-run]` | Moves `latest` entries (and the build, if `latest`) to their newest versions for the current game version. Pinned entries stay. With a name, updates only that entry, moving its pin if it has one. Re-downloads `url` entries to accept changed files. `--dry-run` prints what would change (`name: old -> new`), changing nothing. |
 | `upgrade [game_version] [--dry-run]` | Moves the pack to `game_version` (default: the newest release) and everything to its newest version for it. If there are pinned entries, asks whether to upgrade them too (`--pinned` / `--keep-pinned` answer without asking). `--dry-run` prints what would change, changing nothing: pinned entries are included as if upgraded, and marked; with `--keep-pinned` they show as `kept`. |
+| `check [--online] [--output=text\|json]` | Looks for mistakes in the pack before you publish it, and changes nothing. See [Checking a pack](#checking-a-pack). |
 | `zip [file.zip]` | Zips the pack (default: `<pack name>.zip` here) to install from disk or publish as a [zip URL](#pack-urls): `evoker.json`, `evoker.lock`, the icon, `README.md`, `UPDATE.md` and the [override](Overrides) files, nothing else. First records any changed override files in `evoker.lock`. The same pack always makes the same zip, so zipping an unchanged pack again doesn't make clients and servers update. |
 | `migrate` | Rewrites `evoker.json` and `evoker.lock` from an older evoker's format in the current one. Servers and players then need this evoker or newer to read the published pack. See [Formats](Formats). |
 | `serve [--port <port>] [--url <url>]` | Hosts the pack over plain HTTP until Ctrl+C (default port `8080`), so `http://<this computer>:<port>/` is a [pack URL](#pack-urls). It also serves `/prism.zip`, the pack as a Prism instance like `export prism` makes, fetching the pack from the address it was downloaded from, or from `--url`: the address players reach it at, such as `https://pack.example.com/` behind an HTTPS reverse proxy. See [Hosting a pack](Getting-Started#hosting-it-yourself). |
@@ -91,6 +92,41 @@ A URL (or path) ending in `.zip` is the pack folder zipped, e.g. `https://exampl
 Use `https://` for a pack anyone outside your own network installs. Over plain `http://`, someone on the network between a player and the pack (public Wi-Fi, say) could change `evoker.lock` and swap any mod for their own. `install`, `server install` and `export prism` warn about an `http://` URL unless it's this computer or on its network: `localhost`, private, link-local and Tailscale addresses, and names without a dot or ending in `.local`, `.lan`, `.internal` or `.home.arpa`.
 
 Anything that isn't an `http(s)://` URL is a path on disk: the pack folder, its `evoker.json`, or a `.zip` of it. Installs remember where they came from, so a local pack updates when its files change.
+
+## Checking a pack
+
+`evoker check` reports what is wrong with the pack in this folder. It changes nothing and doesn't go online:
+
+```
+$ evoker check
+My Pack (both): fabric 1.21.4, 46 entries, 12 override files
+
+error    evoker.json: modrinth:iris: "optinal" isn't a key evoker knows, so it does nothing; did you mean "optional"?
+error    evoker.lock: modrinth:lithium: isn't locked yet; run evoker update modrinth:lithium
+warning  evoker.lock: url:geyser: downloads over plain http, which isn't encrypted
+
+2 errors, 1 warning (downloads weren't checked; --online does)
+```
+
+- **Errors** are what players would get broken, or not as you wrote it: keys evoker doesn't know, values it can't use, an `evoker.lock` that doesn't match `evoker.json` or the [override folders](Overrides).
+- **Warnings** are worth a look: an [older format](Formats), downloads over plain http, override files a pack can't install.
+- **`--online`** also asks for every download, without downloading it: a file that is gone is an error. It doesn't compare the files with their locked hashes.
+
+It exits with `1` if there are errors and `0` if not, so a script or CI can use it. Newer versions of the content aren't a problem; `evoker update --dry-run` lists those.
+
+With `--output=json`:
+
+```json
+{
+  "format": 1,
+  "online": false,
+  "problems": [
+    { "level": "error", "file": "evoker.lock", "key": "modrinth:lithium", "message": "isn't locked yet; run evoker update modrinth:lithium" }
+  ]
+}
+```
+
+`level` is `error` or `warning`. `file` is `null` for a download, and `key` is `null` when the problem isn't about one entry. The messages are for people and may change.
 
 ## list --output=json
 
