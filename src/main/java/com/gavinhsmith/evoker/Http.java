@@ -197,6 +197,24 @@ final class Http {
         return response.getContentLengthLong();
     }
 
+    /**
+     * What the server answers to a request for url, without downloading it. Some don't take a HEAD: asks again with a
+     * GET before believing that something is wrong.
+     */
+    int status(String url) {
+        try {
+            int status = status(request("HEAD", url, null, null, Limits.CONNECT_MILLIS));
+            if (status >= 200 && status < 300) return status;
+        } catch (EvokerException e) {
+            // the GET says so too
+        }
+        HttpURLConnection response = send(url, null, null);
+        int status = status(response);
+        response.disconnect();
+        if (status == 429) throw new RateLimitedException(url + " returned HTTP 429", waitSeconds(response, 0));
+        return status;
+    }
+
     /** A hash as evoker.lock stores it, e.g. "sha256:ab12..."; null when algo is null. */
     static String hash(String algo, String hex) {
         return algo == null ? null : algo.toLowerCase(java.util.Locale.ROOT).replace("-", "") + ":"

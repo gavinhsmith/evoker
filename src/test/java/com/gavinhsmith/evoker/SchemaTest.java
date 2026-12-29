@@ -81,6 +81,23 @@ class SchemaTest {
     }
 
     @Test
+    void checkKnowsTheSameKeys() throws IOException {
+        JsonNode schema = Json.MAPPER.readTree(FILE.toFile()), top = schema.path("properties"), parts = schema.path("definitions");
+        assertEquals(new java.util.TreeSet<>(Check.PACK), keys(top));
+        assertEquals(new java.util.TreeSet<>(Check.GAME), keys(top.path("game").path("properties")));
+        assertEquals(new java.util.TreeSet<>(Check.JVM), keys(top.path("jvm").path("properties")));
+        assertEquals(new java.util.TreeSet<>(Check.JVM_SIDE), keys(parts.path("jvm").path("properties")));
+        assertEquals(new java.util.TreeSet<>(Check.ENTRY), keys(parts.path("entry").path("properties")));
+        assertEquals(new java.util.TreeSet<>(Check.URL_ENTRY), keys(parts.path("urlEntry").path("properties")));
+    }
+
+    private static java.util.Set<String> keys(JsonNode json) {
+        java.util.Set<String> keys = new java.util.TreeSet<>();
+        json.fieldNames().forEachRemaining(keys::add);
+        return keys;
+    }
+
+    @Test
     void refusesMistakes() throws IOException {
         valid(pack("content.sodium", "\"latest\""));
         String[][] mistakes = {
@@ -98,6 +115,10 @@ class SchemaTest {
         };
         for (String[] m : mistakes) {
             assertFalse(schema().validate(pack(m[0], m[1])).isEmpty(), "accepted " + m[0] + ": " + m[1]);
+            if (m[0].equals("format") || m[1].equals("5")) continue; // the older format is a warning, and evoker reads 5 as "5"
+            Json.write(dir.resolve(Manifest.FILE), pack(m[0], m[1]));
+            assertTrue(Check.run(dir, null).problems().stream().anyMatch(p -> p.error() && p.text().startsWith(Manifest.FILE)),
+                    "evoker check accepted " + m[0] + ": " + m[1]);
         }
     }
 

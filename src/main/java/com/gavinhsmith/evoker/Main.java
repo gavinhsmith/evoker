@@ -61,6 +61,9 @@ public final class Main {
             + "                         move \"latest\" entries (and the build) to their newest versions\n"
             + "  upgrade [game_version] [--pinned|--keep-pinned] [--dry-run [--output=text|json]]\n"
             + "                         move to a game version (default: newest) and everything to its newest version\n"
+            + "  check [--online] [--output=text|json]\n"
+            + "                         look for mistakes before publishing (changes nothing; exits with 1 if there are\n"
+            + "                         errors); --online also asks whether every download is still there\n"
             + "  zip [file.zip]         zip the pack to install from disk or publish as a zip URL\n"
             + "  migrate                update the pack's files from an older evoker's format to this one's\n"
             + "  serve [--port <port>] [--url <url>]  host the pack over plain HTTP (default port 8080) until Ctrl+C;\n"
@@ -152,8 +155,8 @@ public final class Main {
             String output = flags.getOrDefault("--output", "text");
             if (!output.equals("text") && !output.equals("json")) throw new EvokerException("--output must be text or json");
             boolean dryRun = flags.containsKey("--dry-run");
-            if (output.equals("json") && !args[0].equals("list") && !dryRun) {
-                throw new EvokerException("--output=json only works with list and --dry-run");
+            if (output.equals("json") && !args[0].equals("list") && !args[0].equals("check") && !dryRun) {
+                throw new EvokerException("--output=json only works with list, check and --dry-run");
             }
             switch (args[0]) {
                 case "create":
@@ -171,6 +174,9 @@ public final class Main {
                     if (output.equals("json")) Terminal.json(listed);
                     else Terminal.out(listed);
                     break;
+                case "check":
+                    if (!rest.isEmpty()) throw new EvokerException("usage: evoker check [--online] [--output=text|json]");
+                    return main.check(flags.containsKey("--online"), output);
                 case "update":
                     if (rest.size() > 1) throw new EvokerException("usage: evoker update [name] [--dry-run]");
                     main.update(rest.isEmpty() ? null : rest.get(0), dryRun, output);
@@ -277,7 +283,7 @@ public final class Main {
     private static final Set<String> VALUE_FLAGS = setOf("--type", "--side", "--output", "--port", "--url", "--group", "--exclude", "--version", "--author",
             "--description");
     private static final Set<String> SWITCHES = setOf("--git", "--optional", "--pinned", "--keep-pinned",
-            "--accept-eula", "--user", "--dry-run", "--options-txt", "--force", "--beta", "--release", "--full");
+            "--accept-eula", "--user", "--dry-run", "--options-txt", "--force", "--beta", "--release", "--full", "--online");
 
     /** Splits args into positional (added to positional) and flags: --flag value, --flag=value, or a bare switch. */
     static Map<String, String> flags(List<String> args, List<String> positional) {
@@ -537,6 +543,14 @@ public final class Main {
     private void save(Manifest manifest, Lock lock, Manifest oldManifest, Lock oldLock) {
         if (!manifest.equals(oldManifest)) manifest.write(dir);
         if (!lock.equals(oldLock)) lock.write(dir);
+    }
+
+    /** check [--online] [--output=text|json]: what is wrong with the pack; returns 1 if there are errors. */
+    int check(boolean online, String output) {
+        Check check = Check.run(dir, online ? Http.patient() : null);
+        if (output.equals("json")) Terminal.json(check.json());
+        else Terminal.out(check.text());
+        return check.failed() ? 1 : 0;
     }
 
     /**
@@ -1129,14 +1143,22 @@ public final class Main {
         }
     }
 
+    /** Whether lock is for another game version, loader, pinned build or side than manifest. */
+    static boolean stale(Manifest manifest, Lock lock) {
+        Manifest.Game want = manifest.game();
+        Lock.Game have = lock.game();
+        return have == null || !have.loader().equals(want.loader()) || !have.version().equals(want.version())
+                || !want.build().equals("latest") && !want.build().equals(have.build())
+                || manifest.sides().contains("server") != (lock.server() != null);
+    }
+
     private GamePlan planGame(Manifest manifest, Lock before, boolean refresh) {
         Manifest.Game want = manifest.game();
         Lock.Game have = before.game();
         boolean serverSide = manifest.sides().contains("server");
         GamePlan keep = new GamePlan(have, before.server());
         boolean sameGame = have != null && have.loader().equals(want.loader()) && have.version().equals(want.version());
-        boolean stale = !sameGame || (!want.build().equals("latest") && !want.build().equals(have.build()))
-                || serverSide != (before.server() != null);
+        boolean stale = stale(manifest, before);
         boolean gone = refresh && before.server() != null && Server.isGone(before.server().url());
         if (!stale && !gone && !(refresh && want.build().equals("latest"))) return keep;
         Server.Resolved resolved;
@@ -1351,7 +1373,7 @@ public final class Main {
     }
 
     /** The first few of keys, as an API many mods need can have dozens. */
-    private static String some(List<String> keys) {
+    static String some(List<String> keys) {
         return keys.size() <= 3 ? String.join(", ", keys)
                 : String.join(", ", keys.subList(0, 2)) + " and " + (keys.size() - 2) + " more";
     }
