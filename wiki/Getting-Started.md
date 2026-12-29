@@ -66,7 +66,7 @@ evoker list
 
 Nothing is installed in the pack folder: `add` only resolves versions and dependencies into `evoker.lock`. See [Content Sources](Content-Sources).
 
-Keep it current with `evoker update` (newest versions for this game version) and `evoker upgrade` (a new game version). Both take `--dry-run` to only show what would change.
+Keep it current with `evoker update` (newest versions for this game version) and `evoker upgrade` (a new game version). Both take `--dry-run` to only show what would change. After changing `evoker.json` or a config by hand, run `evoker lock`, which updates nothing else, and `evoker check` before you publish.
 
 ## 3. Publish it
 

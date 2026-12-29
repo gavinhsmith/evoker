@@ -107,7 +107,7 @@ class CheckTest {
         List<String> problems = problems();
         assertEquals(2, problems.size(), problems.toString());
         assertTrue(problems.get(0).startsWith("E evoker.json: invalid JSON: "), problems.get(0));
-        assertEquals("E evoker.lock: is missing; run evoker update", problems.get(1));
+        assertEquals("E evoker.lock: is missing; run evoker lock", problems.get(1));
 
         Compat.writeString(dir.resolve(Manifest.FILE), manifest(CONTENT).replace("fabric", "forge"));
         problems = problems();
@@ -126,15 +126,15 @@ class CheckTest {
     @Test
     void theLockHasToMatch() throws IOException {
         Compat.writeString(dir.resolve(Manifest.FILE), manifest("\"iris\": \"2.0\", \"lithium\": \"latest\""));
-        assertEquals(listOf("E evoker.lock: modrinth:iris: changed in evoker.json since it was locked; run evoker update",
-                "E evoker.lock: modrinth:lithium: isn't locked yet; run evoker update modrinth:lithium",
-                "E evoker.lock: modrinth:fabric-api: is still locked, but nothing in evoker.json needs it; run evoker update",
-                "E evoker.lock: modrinth:sodium: is still locked, but nothing in evoker.json needs it; run evoker update"), problems());
+        assertEquals(listOf("E evoker.lock: modrinth:iris: changed in evoker.json since it was locked; run evoker lock",
+                "E evoker.lock: modrinth:lithium: isn't locked yet; run evoker lock",
+                "E evoker.lock: modrinth:fabric-api: is still locked, but nothing in evoker.json needs it; run evoker lock",
+                "E evoker.lock: modrinth:sodium: is still locked, but nothing in evoker.json needs it; run evoker lock"), problems());
 
         Compat.writeString(dir.resolve(Manifest.FILE), manifest(CONTENT).replace("1.21.4", "1.21.5"));
-        assertEquals(listOf("E evoker.lock: is out of date: it is for fabric 1.21.4 build 0.19.5, not fabric 1.21.5; run evoker update"), problems());
+        assertEquals(listOf("E evoker.lock: is out of date: it is for fabric 1.21.4 build 0.19.5, not fabric 1.21.5; run evoker lock"), problems());
         Compat.writeString(dir.resolve(Manifest.FILE), manifest(CONTENT).replace("\"client\"", "\"both\""));
-        assertEquals("E evoker.lock: is out of date: it has no server, and this is a both pack; run evoker update", problems().get(0));
+        assertEquals("E evoker.lock: is out of date: it has no server, and this is a both pack; run evoker lock", problems().get(0));
 
         Compat.writeString(dir.resolve(Manifest.FILE), manifest(CONTENT).replace("\"latest\"", "{\"version\": \"latest\", \"side\": \"server\"}"));
         assertTrue(problems().contains("E evoker.json: modrinth:sodium: runs only on the server, and this is a client pack"), problems().toString());
@@ -146,7 +146,7 @@ class CheckTest {
         for (int i = 0; i < 4; i++) Compat.writeString(dir.resolve("overrides/" + i + ".toml"), "x");
         Compat.writeString(dir.resolve("overrides/.evoker/config.json"), "{}");
         assertEquals(listOf("W overrides/.evoker/config.json: isn't installed: a pack can't change .evoker/config.json",
-                "E evoker.lock: 5 new override files, not locked yet: overrides/.evoker/config.json, overrides/0.toml and 3 more; run evoker update"),
+                "E evoker.lock: 5 new override files, not locked yet: overrides/.evoker/config.json, overrides/0.toml and 3 more; run evoker lock"),
                 problems());
         Files.delete(dir.resolve("overrides/.evoker/config.json"));
         Lock lock = Lock.read(dir);
@@ -154,8 +154,8 @@ class CheckTest {
         assertEquals(listOf(), problems());
         Compat.writeString(dir.resolve("overrides/0.toml"), "y");
         Files.delete(dir.resolve("overrides/1.toml"));
-        assertEquals(listOf("E evoker.lock: 1 changed override file, not as locked: overrides/0.toml; run evoker update",
-                "E evoker.lock: 1 missing override file, still locked: overrides/1.toml; run evoker update"), problems());
+        assertEquals(listOf("E evoker.lock: 1 changed override file, not as locked: overrides/0.toml; run evoker lock",
+                "E evoker.lock: 1 missing override file, still locked: overrides/1.toml; run evoker lock"), problems());
     }
 
     @Test

@@ -57,6 +57,8 @@ public final class Main {
             + "  remove <name>          remove content and whatever only it needed\n"
             + "  list [--type <type>] [--output=text|json]\n"
             + "                         show the game and content: versions, pins, sides, dependencies\n"
+            + "  lock [--dry-run [--output=text|json]]\n"
+            + "                         record what you changed in evoker.json or the override folders, updating nothing else\n"
             + "  update [name] [--dry-run [--output=text|json]]\n"
             + "                         move \"latest\" entries (and the build) to their newest versions\n"
             + "  upgrade [game_version] [--pinned|--keep-pinned] [--dry-run [--output=text|json]]\n"
@@ -177,6 +179,10 @@ public final class Main {
                 case "check":
                     if (!rest.isEmpty()) throw new EvokerException("usage: evoker check [--online] [--output=text|json]");
                     return main.check(flags.containsKey("--online"), output);
+                case "lock":
+                    if (!rest.isEmpty()) throw new EvokerException("usage: evoker lock [--dry-run]");
+                    main.lock(dryRun, output);
+                    break;
                 case "update":
                     if (rest.size() > 1) throw new EvokerException("usage: evoker update [name] [--dry-run]");
                     main.update(rest.isEmpty() ? null : rest.get(0), dryRun, output);
@@ -554,6 +560,26 @@ public final class Main {
     }
 
     /**
+     * lock [--dry-run]: makes the lock fit evoker.json and the override folders as they are now. What it already has
+     * keeps its version; a different game version or loader looks up everything again.
+     */
+    void lock(boolean dryRun, String output) {
+        Manifest manifest = Manifest.read(dir);
+        Lock before = Lock.read(dir), after = lock(manifest, before, key -> false, false);
+        if (!dryRun) save(manifest, after, manifest, before);
+        printChanges(before, after, manifest, setOf(), output);
+        if (output.equals("json")) return;
+        Map<String, String> was = before.overrideFiles(), is = after.overrideFiles();
+        Set<String> paths = new TreeSet<>(was.keySet());
+        paths.addAll(is.keySet());
+        paths.removeIf(path -> Objects.equals(was.get(path), is.get(path)));
+        if (!paths.isEmpty()) {
+            log(paths.size() + " override file" + (paths.size() == 1 ? "" : "s") + " changed: " + some(new ArrayList<>(paths)));
+        }
+        if (dryRun) dryRun();
+    }
+
+    /**
      * All "latest" entries and the build, or one entry (moving its pin, if pinned); dependencies keep their locks.
      * dryRun prints the changes without writing them.
      */
@@ -796,9 +822,9 @@ public final class Main {
 
     /** The pack's lock, with the override files on disk recorded in it. */
     private Lock lockForExport() {
-        if (!Files.exists(dir.resolve(Lock.FILE))) throw new EvokerException("no " + Lock.FILE + " in " + dir + " (run evoker update)");
+        if (!Files.exists(dir.resolve(Lock.FILE))) throw new EvokerException("no " + Lock.FILE + " in " + dir + " (run evoker lock)");
         Lock lock = Lock.read(dir);
-        if (lock.game() == null) throw new EvokerException(Lock.FILE + " has no game version (run evoker update)");
+        if (lock.game() == null) throw new EvokerException(Lock.FILE + " has no game version (run evoker lock)");
         Map<String, String> overrides = Overrides.scan(dir);
         if (lock.overrideFiles().equals(overrides)) return lock;
         lock = new Lock(lock.game(), lock.server(), lock.content(), overrides);
@@ -1559,7 +1585,7 @@ public final class Main {
             out.append("\n").append(Terminal.bold(group)).append(Terminal.dim(" (" + members.size() + ")")).append("\n");
             for (Listed r : members) {
                 String sides = r.sides() == null ? "-" : r.sides().size() == 2 ? "both" : r.sides().get(0);
-                String status = r.sides() == null ? "run evoker update"
+                String status = r.sides() == null ? "run evoker lock"
                         : r.pinned() != null ? (r.pinned() ? "pinned" : "latest")
                         : !r.requiredBy().isEmpty() ? "dependency of " + some(r.requiredBy())
                         : "url";

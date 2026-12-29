@@ -67,7 +67,7 @@ evoker add iris complementary-reimagined bsl-shaders --group "Shaders"
 ```
 
 - `--group` makes the entries optional. The group's name is what players see, with the titles of what is in it. Names must match exactly: `Shaders` and `shaders` are two groups.
-- To group entries the pack already has, give them the same `"group"` in [`evoker.json`](evoker-json#content), then run `evoker update`.
+- To group entries the pack already has, give them the same `"group"` in [`evoker.json`](evoker-json#content), then run `evoker lock`.
 - An entry added to a group later follows the answer the player gave for the group, without asking again. Players are asked again when a group is made of entries they had answered differently.
 - Only what runs on the client is part of the choice; servers install all of it.
 
@@ -119,7 +119,7 @@ evoker add timeless-and-classics-zero
 evoker add spelltrigger --exclude tacz-1.21.1     # several: --exclude a,b
 ```
 
-- For an entry the pack already has, write it in [`evoker.json`](evoker-json#content) and run `evoker update`. Do the same after removing an exclusion.
+- For an entry the pack already has, write it in [`evoker.json`](evoker-json#content) and run `evoker lock`. Do the same after removing an exclusion.
 - It covers what the entry itself requires. For a dependency of a dependency, add the one in between to the pack, with its own `exclude`.
 - Another entry that requires it still brings it in: exclude it there too.
 - To find such clashes, evoker warns when two jars in `mods/` declare the same mod id. It looks when a server or client installs or syncs the pack, as pack commands don't download mods.
