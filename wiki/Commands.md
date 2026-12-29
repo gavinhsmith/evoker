@@ -19,6 +19,7 @@ Pack commands only change `evoker.json` and `evoker.lock`. They resolve versions
 | `jvm <client\|server> args <flag>...` | Suggests these Java flags, replacing the ones before, e.g. `evoker jvm server args -XX:+UseZGC`. `default` removes them. |
 | `remove <name>` | Removes the entry, and every dependency nothing else needs anymore. |
 | `list [--type <type>] [--output=text\|json]` | Shows the pack's name, author and description, and lists the game, loader and content (or one type of content): locked version, `latest` / `pinned`, side, `optional`, and what each dependency is required by. See [list --output=json](#list---outputjson). |
+| `lock [--dry-run]` | Makes `evoker.lock` fit what you changed by hand in `evoker.json` or the [override folders](Overrides), and updates nothing else: everything that is still as you ask for keeps its version. New entries and changed pins are looked up, and entries nothing needs anymore are dropped. After changing the game version or loader, everything is looked up again. `--dry-run` prints what would change, changing nothing. |
 | `update [name] [--dry-run]` | Moves `latest` entries (and the build, if `latest`) to their newest versions for the current game version. Pinned entries stay. With a name, updates only that entry, moving its pin if it has one. Re-downloads `url` entries to accept changed files. `--dry-run` prints what would change (`name: old -> new`), changing nothing. |
 | `upgrade [game_version] [--dry-run]` | Moves the pack to `game_version` (default: the newest release) and everything to its newest version for it. If there are pinned entries, asks whether to upgrade them too (`--pinned` / `--keep-pinned` answer without asking). `--dry-run` prints what would change, changing nothing: pinned entries are included as if upgraded, and marked; with `--keep-pinned` they show as `kept`. |
 | `check [--online] [--output=text\|json]` | Looks for mistakes in the pack before you publish it, and changes nothing. See [Checking a pack](#checking-a-pack). |
@@ -102,7 +103,7 @@ $ evoker check
 My Pack (both): fabric 1.21.4, 46 entries, 12 override files
 
 error    evoker.json: modrinth:iris: "optinal" isn't a key evoker knows, so it does nothing; did you mean "optional"?
-error    evoker.lock: modrinth:lithium: isn't locked yet; run evoker update modrinth:lithium
+error    evoker.lock: modrinth:lithium: isn't locked yet; run evoker lock
 warning  evoker.lock: url:geyser: downloads over plain http, which isn't encrypted
 
 2 errors, 1 warning (downloads weren't checked; --online does)
@@ -121,7 +122,7 @@ With `--output=json`:
   "format": 1,
   "online": false,
   "problems": [
-    { "level": "error", "file": "evoker.lock", "key": "modrinth:lithium", "message": "isn't locked yet; run evoker update modrinth:lithium" }
+    { "level": "error", "file": "evoker.lock", "key": "modrinth:lithium", "message": "isn't locked yet; run evoker lock" }
   ]
 }
 ```

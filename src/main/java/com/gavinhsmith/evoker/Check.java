@@ -245,7 +245,7 @@ final class Check {
 
     private void lock() {
         if (!Files.exists(dir.resolve(Lock.FILE))) {
-            error(Lock.FILE, null, "is missing; run evoker update");
+            error(Lock.FILE, null, "is missing; run evoker lock");
             return;
         }
         JsonNode json = read(Lock.FILE);
@@ -273,7 +273,7 @@ final class Check {
                     ? "it has " + (server ? "no" : "a") + " server, and this is a " + manifest.side() + " pack"
                     : "it is for " + (have == null ? "no game version" : game(have.loader(), have.version(), have.build()))
                             + ", not " + game(want.loader(), want.version(), want.build().equals("latest") ? null : want.build()))
-                    + "; run evoker update");
+                    + "; run evoker lock");
         }
         Set<String> reported = new TreeSet<>();
         manifest.content().forEach((key, wanted) -> {
@@ -281,16 +281,16 @@ final class Check {
             if (e != null && Resolver.satisfies(e, wanted, manifest)) return;
             reported.add(key);
             error(Lock.FILE, key, (e == null ? "isn't locked yet" : "changed in " + Manifest.FILE + " since it was locked")
-                    + "; run evoker update" + (wanted.pinned() ? "" : " " + key)); // update <pinned> would move the pin
+                    + "; run evoker lock");
         });
         Map<String, Lock.Entry> kept = Resolver.prune(lock.content(), manifest.content().keySet());
         lock.content().keySet().forEach(key -> {
-            if (!kept.containsKey(key)) error(Lock.FILE, key, "is still locked, but nothing in " + Manifest.FILE + " needs it; run evoker update");
+            if (!kept.containsKey(key)) error(Lock.FILE, key, "is still locked, but nothing in " + Manifest.FILE + " needs it; run evoker lock");
         });
         if (!reported.isEmpty()) return; // what those need may change the rest
         try {
             Resolver.finish(kept, manifest).forEach((key, e) -> {
-                if (!e.equals(kept.get(key))) error(Lock.FILE, key, "has another side or group than in " + Manifest.FILE + "; run evoker update");
+                if (!e.equals(kept.get(key))) error(Lock.FILE, key, "has another side or group than in " + Manifest.FILE + "; run evoker lock");
             });
         } catch (EvokerException e) {
             error(Manifest.FILE, null, e.getMessage());
@@ -325,7 +325,7 @@ final class Check {
     private void overrides(List<String> paths, String what, String so) {
         if (paths.isEmpty()) return;
         error(Lock.FILE, null, paths.size() + " " + what + " override file" + (paths.size() == 1 ? "" : "s") + ", " + so + ": "
-                + Main.some(paths) + "; run evoker update");
+                + Main.some(paths) + "; run evoker lock");
     }
 
     // --- downloads ---

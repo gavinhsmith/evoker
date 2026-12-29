@@ -106,6 +106,7 @@ evoker export prism https://raw.githubusercontent.com/you/my-pack/main/
 | `evoker add curseforge:<name>` | Find the right CurseForge file, to download yourself |
 | `evoker remove <name>` | Remove it and whatever only it needed |
 | `evoker list [--type <type>] [--output=json]` | Show versions, pins, sides and dependencies |
+| `evoker lock [--dry-run]` | Record changes you made by hand, updating nothing else |
 | `evoker update [name] [--dry-run]` | Move `latest` entries to their newest versions |
 | `evoker upgrade [version] [--dry-run]` | Move the pack to a new game version |
 | `evoker check [--online]` | Look for mistakes before publishing |
