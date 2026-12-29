@@ -820,16 +820,23 @@ public final class Main {
         }
     }
 
-    /** The pack's lock, with the override files on disk recorded in it. */
+    /** How many of evoker check's errors zip, export and serve show. */
+    private static final int MOST_ERRORS = 5;
+
+    /** The pack's lock, with the override files on disk recorded in it; warns about what evoker check calls errors. */
     private Lock lockForExport() {
         if (!Files.exists(dir.resolve(Lock.FILE))) throw new EvokerException("no " + Lock.FILE + " in " + dir + " (run evoker lock)");
         Lock lock = Lock.read(dir);
         if (lock.game() == null) throw new EvokerException(Lock.FILE + " has no game version (run evoker lock)");
         Map<String, String> overrides = Overrides.scan(dir);
-        if (lock.overrideFiles().equals(overrides)) return lock;
-        lock = new Lock(lock.game(), lock.server(), lock.content(), overrides);
-        lock.write(dir);
-        log("recorded the changed override files in " + Lock.FILE);
+        if (!lock.overrideFiles().equals(overrides)) {
+            lock = new Lock(lock.game(), lock.server(), lock.content(), overrides);
+            lock.write(dir);
+            log("recorded the changed override files in " + Lock.FILE);
+        }
+        List<Check.Problem> errors = Check.run(dir, null).problems().stream().filter(Check.Problem::error).collect(Collectors.toList());
+        errors.stream().limit(MOST_ERRORS).forEach(p -> warn(p.text()));
+        if (errors.size() > MOST_ERRORS) warn((errors.size() - MOST_ERRORS) + " more like these; evoker check lists them all");
         return lock;
     }
 

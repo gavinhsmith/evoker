@@ -115,6 +115,8 @@ warning  evoker.lock: url:geyser: downloads over plain http, which isn't encrypt
 
 It exits with `1` if there are errors and `0` if not, so a script or CI can use it. Newer versions of the content aren't a problem; `evoker update --dry-run` lists those.
 
+`zip`, `export` and `serve` run the offline check too. They show the first few errors as warnings and carry on.
+
 With `--output=json`:
 
 ```json

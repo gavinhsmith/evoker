@@ -32,7 +32,7 @@ class CheckTest {
     }
 
     private String entry(String key, String file, String more) {
-        return "\"" + key + "\": {\"type\": \"mod\", \"sides\": [\"client\"], \"projectId\": \"" + file + "\", \"version\": \"1.0\","
+        return "\"" + key + "\": {\"type\": \"mod\", \"sides\": [\"client\"], \"projectId\": \"" + file + "\", \"versionId\": \"v1\", \"version\": \"1.0\","
                 + " \"url\": \"" + api.base + "/" + file + ".jar\", \"hash\": \"sha256:00\"" + more + "}";
     }
 
@@ -177,6 +177,25 @@ class CheckTest {
         api.limited.set(100);
         assertTrue(problems(new Http()).contains("W 127.0.0.1 is limiting requests, so these weren't checked: modrinth:iris, modrinth:sodium"),
                 problems(new Http()).toString());
+    }
+
+    @Test
+    void zipAndExportWarnAboutErrorsAndGoOn() throws IOException {
+        String good = Output.err(() -> Output.out(() -> assertEquals(0, Main.run(dir, api.apis(), "zip", "good.zip"))));
+        assertEquals("", good);
+        Compat.writeString(dir.resolve(Manifest.FILE), manifest(CONTENT.replace("\"1.0\"", "{\"version\": \"1.0\", \"optinal\": true}")));
+        for (String[] command : new String[][] {{"zip", "a.zip"}, {"export", "packwiz", "pw"}}) {
+            String err = Output.err(() -> Output.out(() -> assertEquals(0, Main.run(dir, api.apis(), command))));
+            assertTrue(err.contains("warning: evoker.json: modrinth:iris: \"optinal\" isn't a key evoker knows"), err);
+        }
+        assertTrue(Files.exists(dir.resolve("a.zip")) && Files.exists(dir.resolve("pw/pack.toml")));
+
+        StringBuilder many = new StringBuilder(CONTENT);
+        for (int i = 0; i < 9; i++) many.append(", \"mod").append(i).append("\": \"latest\"");
+        Compat.writeString(dir.resolve(Manifest.FILE), manifest(many.toString()));
+        String err = Output.err(() -> Output.out(() -> assertEquals(0, Main.run(dir, api.apis(), "zip", "b.zip"))));
+        assertEquals(6, err.trim().split("\n").length, err);
+        assertTrue(err.trim().endsWith("4 more like these; evoker check lists them all"), err);
     }
 
     @Test
