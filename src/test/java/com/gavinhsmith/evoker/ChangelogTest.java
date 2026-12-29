@@ -102,7 +102,8 @@ class ChangelogTest {
         Path file = dir.resolve(Pack.UPDATE);
         String out = run(0, "changelog", old.toString(), "--write");
         assertTrue(out.contains("drafted UPDATE.md"), out);
-        String draft = "## New\n\n- **The fresh**: What fresh does.\n\n## Removed\n\n- The gone\n\n## Updated\n\n### The alpha\n- Three\n- One\n- Two\n"
+        String draft = "## New\n\n- **The fresh**: What fresh does.\n\n## Removed\n\n- The gone\n\n## Updated\n\n"
+                + "- **The alpha**: Three ([more](https://modrinth.com/project/alpha/changelog))\n"
                 + "\nAlso: The beta and 1 library.\n";
         assertEquals(draft, Compat.readString(file));
 
@@ -121,6 +122,16 @@ class ChangelogTest {
         out = run(0, "changelog", ".", "--write");
         assertTrue(out.startsWith("Since the published pack: 1 override file changed") && out.contains("so no UPDATE.md"), out);
         assertFalse(Files.exists(file));
+    }
+
+    @Test
+    void theDraftSkipsWhatIsNotAboutTheUpdate() throws IOException {
+        versions("alpha", "[\"1.21.4\"]", "v1.0", "release", "", "v1.3", "release", "The alpha 1.3 for Minecraft 1.21.4 fixes bugs.\\n\\n"
+                + "Make a backup of your world first.\\n\\nReport bugs on Discord\\n\\n- Faster chests");
+        versions("beta", "[\"1.21.4\"]", "v1.0", "release", "", "v2.0", "release", "Please report any issues");
+        run(0, "changelog", old.toString(), "--write");
+        assertTrue(Compat.readString(dir.resolve(Pack.UPDATE)).endsWith("## Updated\n\n- **The alpha**: Faster chests"
+                + " ([more](https://modrinth.com/project/alpha/changelog))\n\nAlso: The beta and 1 library.\n"));
     }
 
     @Test

@@ -13,6 +13,7 @@ import java.util.TreeSet;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -20,8 +21,11 @@ import java.util.stream.Collectors;
  * update: as text for the author, or as a draft of UPDATE.md for players. Dependencies are only counted.
  */
 final class Changelog {
-    /** The most lines about one update, in the terminal and in UPDATE.md. */
-    private static final int MOST = 10, MOST_DRAFTED = 5;
+    /** The most lines about one update in the terminal. */
+    private static final int MOST = 10;
+
+    /** What authors write under every version, which says nothing about this one. */
+    private static final Pattern BOILERPLATE = Pattern.compile("(?i).*\\b(back-?ups?|back up|issue tracker|report (any|all|bugs|issues|them)|discord|patreon|ko-?fi)\\b.*");
 
     /** An entry that was added, removed or updated, and what upstream says about the versions since, newest first. */
     private static final class Item {
@@ -196,13 +200,9 @@ final class Changelog {
         List<String> updated = new ArrayList<>(), others = new ArrayList<>();
         for (Item i : items("updated")) {
             List<String> lines = i.notes.values().stream().flatMap(List::stream).collect(Collectors.toList());
-            if (lines.isEmpty()) {
-                others.add(i.name);
-                continue;
-            }
-            updated.add((updated.isEmpty() ? "" : "\n") + "### " + i.name);
-            lines.stream().limit(MOST_DRAFTED).forEach(line -> updated.add("- " + line));
-            if (lines.size() > MOST_DRAFTED) updated.add("- [and more](" + i.link + ")");
+            String first = lines.stream().filter(line -> says(line, i.name)).findFirst().orElse(null);
+            if (first == null) others.add(i.name);
+            else updated.add("- **" + i.name + "**: " + first + (lines.size() > 1 ? " ([more](" + i.link + "))" : ""));
         }
         if (libraries > 0) others.add(count(libraries, "library", "libraries"));
         if (!others.isEmpty()) {
@@ -211,6 +211,12 @@ final class Changelog {
         }
         section(out, "Updated", updated);
         return out.toString().trim() + (out.length() == 0 ? "" : "\n");
+    }
+
+    /** Does a line say what changed, and not only which version this is, or what is under every version? */
+    private static boolean says(String line, String name) {
+        return !BOILERPLATE.matcher(line).matches()
+                && !line.matches("(?i)" + Pattern.quote(name) + " v?\\d\\S*( (for|is out|has been released|released)\\b.*)?");
     }
 
     private static void section(StringBuilder out, String title, List<String> lines) {
