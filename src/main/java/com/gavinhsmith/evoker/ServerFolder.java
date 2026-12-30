@@ -135,7 +135,7 @@ final class ServerFolder {
         Installer installer = new Installer(dir, http, progress);
         Lock lock = pack.lock();
         if (lock.game() == null || lock.server() == null) {
-            throw new EvokerException("the pack's " + Lock.FILE + " has no server; its author needs to run evoker update");
+            throw new EvokerException("the pack's " + Lock.FILE + " has no server; its author needs to run evoker lock");
         }
         Installed before = installed();
         Lock.Game game = lock.game();

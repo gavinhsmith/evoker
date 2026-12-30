@@ -118,7 +118,7 @@ class MainTest {
                 + "  url:terralith              -        server  url\n"
                 + "\n"
                 + "not locked yet (1)\n"
-                + "  modrinth:ferrite-core      latest   -       run evoker update\n", out.replace("\r\n", "\n"));
+                + "  modrinth:ferrite-core      latest   -       run evoker lock\n", out.replace("\r\n", "\n"));
 
         String mods = Output.out(() -> assertEquals(0, run("list", "--type", "datapacks")));
         assertFalse(mods.contains("sodium"), mods);

@@ -273,7 +273,7 @@ final class Pack extends Value {
     }
 
     /** The bytes of a file next to evoker.json, or null if there is none. */
-    private static byte[] file(Http http, Source source, String name) {
+    static byte[] file(Http http, Source source, String name) {
         if (source.url() != null) return http.bytesOrNull(source.url() + name);
         Path file = Paths.get(source.path(), name);
         try {

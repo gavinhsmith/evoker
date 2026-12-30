@@ -26,6 +26,22 @@ final class Overrides {
 
     /** Every file in the pack's override folders: pack path (e.g. "overrides/config/a.toml") → sha256. */
     static Map<String, String> scan(Path pack) {
+        Map<String, String> files = hashes(pack);
+        files.keySet().stream().map(path -> refusal(path) == null ? null : path + " " + refusal(path))
+                .filter(java.util.Objects::nonNull).forEach(Main::warn);
+        return files;
+    }
+
+    /** Why a pack path isn't installed, or null when it is. */
+    static String refusal(String path) {
+        String folder = path.substring(0, path.indexOf('/')), target = path.substring(folder.length() + 1);
+        boolean server = !folder.equals("client-overrides") && refused(target, "server");
+        boolean client = !folder.equals("server-overrides") && refused(target, "client");
+        return server || client ? "isn't installed" + (client ? "" : " on servers") + ": a pack can't change " + target : null;
+    }
+
+    /** scan, without warning about the files that aren't installed. */
+    static Map<String, String> hashes(Path pack) {
         TreeMap<String, String> files = new TreeMap<>();
         for (String folder : FOLDERS) {
             Path root = pack.resolve(folder);
@@ -33,12 +49,6 @@ final class Overrides {
             try (Stream<Path> walk = Files.walk(root)) {
                 for (Path file : walk.filter(Files::isRegularFile).collect(Collectors.toList())) {
                     String path = pack.relativize(file).toString().replace('\\', '/');
-                    String target = path.substring(folder.length() + 1);
-                    boolean server = !folder.equals("client-overrides") && refused(target, "server");
-                    boolean client = !folder.equals("server-overrides") && refused(target, "client");
-                    if (server || client) {
-                        Main.warn(path + " isn't installed" + (client ? "" : " on servers") + ": a pack can't change " + target);
-                    }
                     files.put(path, Http.hash(file, "SHA-256"));
                 }
             } catch (IOException e) {

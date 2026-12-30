@@ -66,7 +66,7 @@ evoker list
 
 Nothing is installed in the pack folder: `add` only resolves versions and dependencies into `evoker.lock`. See [Content Sources](Content-Sources).
 
-Keep it current with `evoker update` (newest versions for this game version) and `evoker upgrade` (a new game version). Both take `--dry-run` to only show what would change.
+Keep it current with `evoker update` (newest versions for this game version) and `evoker upgrade` (a new game version). Both take `--dry-run` to only show what would change, and `evoker changelog --latest` shows what an update brings, in the words of each mod's author. After changing `evoker.json` or a config by hand, run `evoker lock`, which updates nothing else, and `evoker check` before you publish.
 
 ## 3. Publish it
 
@@ -77,6 +77,8 @@ https://raw.githubusercontent.com/<you>/<pack>/main/
 ```
 
 Or run `evoker zip` and put the zip anywhere: its URL works as the pack URL (e.g. `https://example.com/my-pack.zip`), and `evoker install my-pack.zip` installs it from disk.
+
+`evoker check <pack-url>`, in the pack folder, tells whether what is published is complete and the same as what you have. Before publishing an update, `evoker changelog <pack-url> --write` drafts the message players see with it.
 
 ### Hosting it yourself
 

@@ -67,7 +67,7 @@ Present when the pack's `side` includes `server`: where the server jar or instal
 
 ## `overrides`
 
-The pack's [override files](Overrides): pack path (e.g. `overrides/config/sodium-options.json`) → `sha256:<hex>`. Every pack command scans the override folders again, so run one (`evoker update`, for example) after changing a file there.
+The pack's [override files](Overrides): pack path (e.g. `overrides/config/sodium-options.json`) → `sha256:<hex>`. Every pack command scans the override folders again, so run one (`evoker lock` does nothing else) after changing a file there.
 
 ## Hash mismatch
 

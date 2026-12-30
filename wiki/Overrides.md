@@ -26,7 +26,7 @@ my-pack/
 
 ## For pack authors
 
-Every pack command scans the three folders and records each file's hash in [`evoker.lock`](evoker-lock#overrides). After changing a file there, run a pack command (`evoker update` works) and publish both. A file changed without that doesn't match the lock, so servers and clients won't install it.
+Every pack command scans the three folders and records each file's hash in [`evoker.lock`](evoker-lock#overrides). After changing a file there, run `evoker lock` (or any other pack command) and publish both. A file changed without that doesn't match the lock, so servers and clients won't install it.
 
 `evoker import` copies a modpack's override folders into the new pack as they are.
 

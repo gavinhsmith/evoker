@@ -24,6 +24,8 @@ evoker is a Java 8 CLI package manager for Minecraft. A pack is `evoker.json` (a
 - `Main`: CLI entry; a `switch` on the command, no CLI library. Also the pack commands and `lock()`: resolving a pack into its lock (online only for what the lock doesn't already satisfy)
 - `Manifest`, `Lock`: `evoker.json` / `evoker.lock` records and JSON IO (`Json` holds the one mapper)
 - `Source` + `Modrinth`, `Hangar`, `UrlSource`: content providers (`Source.prepare` hears what is coming, so `Modrinth` can look it up in batches: keep the request counts in `ModrinthRequestsTest` low); `Mrpack` / `Packwiz`: .mrpack files and packwiz packs, read for `import` and written for `export` (Prism instances are read for `import` in `PrismInstance`)
+- `Check`: `evoker check`, what is wrong with a pack before it is published; or a published one, compared with the folder; only reports, and offline unless `--online` or given a URL; `zip`, `export` and `serve` warn about its errors
+- `Changelog`: `evoker changelog`, what changed since a published pack, with upstream's changelogs (`Source.releases`, `Markdown.lines`), and a draft of `UPDATE.md` from it
 - `CurseForge`: which file of a CurseForge project fits the pack (through CFWidget), for `add curseforge:` to print; not a `Source`, evoker never downloads from there
 - `Server`: per-loader build resolution, installers (quilt, neoforge, spigot) and launch command
 - `Resolver`: recursive dependency resolution, conflicts, pruning, keep-locked-on-failure, and each entry's sides
@@ -53,7 +55,7 @@ Tests live in `src/test/java/com/gavinhsmith/evoker/`. `FakeApi` serves fixtures
 ## Behavior rules worth knowing
 
 - There are two format numbers, each only for its own files. Changing the shape of a pack's `evoker.json` / `evoker.lock` means adding a fixer to `DataFixer.FIXERS` (the pack format, `format`; with a test that the old shape reads), the version to `DataFixer.SINCE`, and a row in `wiki/Formats.md`. Changing the shape of evoker's own files (`.evoker/*.json`, `config.json`) means a fixer in `DataFixer.CONFIG_FIXERS` (the config format, `configFormat`) and a row in its table there; never a pack format bump. Never break an old file silently.
-- `schema/evoker-<format>.json` is the JSON Schema of `evoker.json`, which evoker writes into the file as `$schema`. A new format needs a new one (copy the last, update its `$id`); keep the old ones, as published packs point at them. `SchemaTest` checks it against what evoker writes.
+- `schema/evoker-<format>.json` is the JSON Schema of `evoker.json`, which evoker writes into the file as `$schema`. A new format needs a new one (copy the last, update its `$id`); keep the old ones, as published packs point at them. `SchemaTest` checks it against what evoker writes, and against the keys `Check` knows.
 
 - Pack commands never install anything; they resolve into `evoker.lock` (hashes come from upstream, or a one-off temp download).
 - If something can't be resolved but is locked, keep the locked version and warn (`update` / `upgrade` never fail on content; `upgrade` does fail without a loader build). Except a rate limit that outlasts the waiting (`RateLimitedException`): that stops the command, since nothing was really checked.

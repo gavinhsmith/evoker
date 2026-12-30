@@ -8,14 +8,15 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.FutureTask;
@@ -41,7 +42,7 @@ final class Installer {
     private final Map<Path, String> hashes = new HashMap<>();
     private Long limitedSince;
     /** Entries that are expected, by label: their URLs, to ask how big the files are. Not the pack's configs: small. */
-    private final Map<String, String> unsized = new ConcurrentHashMap<>();
+    private final Map<String, String> unsized = Collections.synchronizedMap(new LinkedHashMap<>());
 
     Installer(Path dir, Http http) {
         this(dir, http, Progress.NONE);
@@ -90,10 +91,11 @@ final class Installer {
         if (ahead.isEmpty()) return;
         int threads = Math.min(AT_ONCE, ahead.size());
         progress.atOnce(threads);
+        List<String> waiting = new ArrayList<>(unsized.keySet()); // in the order they are downloaded
         ExecutorService pool = Http.threads(threads);
         ahead.values().forEach(pool::execute);
         pool.shutdown(); // once they are done
-        sizes();
+        if (waiting.size() > threads) sizes(waiting.subList(threads, waiting.size())); // the first ones say so themselves
     }
 
     /** Drops downloads that nothing asked for after all. */
@@ -123,10 +125,9 @@ final class Installer {
     }
 
     /** Tells progress how big the files are that wait for their download, for the time left. Goes on without it. */
-    private void sizes() {
-        if (ahead.size() <= AT_ONCE) return; // downloading all of them says so
+    private void sizes(List<String> waiting) {
         ExecutorService pool = Http.threads(SIZES_AT_ONCE);
-        new ArrayList<>(unsized.keySet()).forEach(label -> pool.execute(() -> {
+        waiting.forEach(label -> pool.execute(() -> {
             String url = unsized.remove(label);
             if (url == null) return; // its download has started, or nobody wants to know anymore
             try {

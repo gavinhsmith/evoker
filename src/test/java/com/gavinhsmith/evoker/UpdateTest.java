@@ -80,6 +80,37 @@ class UpdateTest {
     }
 
     @Test
+    void lockRecordsWhatWasChangedAndUpdatesNothing() throws IOException {
+        betaVersions("1.21.4", "1.0");
+        assertEquals(0, run("add", "beta"));
+        betaVersions("1.21.4", "1.0", "2.0", "3.0");
+        java.nio.file.Files.createDirectories(dir.resolve("overrides"));
+        Compat.writeString(dir.resolve("overrides/a.toml"), "a");
+        String lock = Compat.readString(dir.resolve(Lock.FILE));
+        Output.out(() -> assertEquals(1, run("check")));
+
+        int hits = api.hits.get();
+        String out = Output.out(() -> assertEquals(0, run("lock", "--dry-run")));
+        assertTrue(out.contains("1 override file changed: overrides/a.toml") && out.contains("nothing was changed"), out);
+        assertEquals(lock, Compat.readString(dir.resolve(Lock.FILE)));
+        Output.out(() -> assertEquals(0, run("lock")));
+        assertEquals("1.0", locked(), "there is a newer one, but nobody asked for it");
+        assertEquals(hits, api.hits.get(), "nothing to look up");
+        Output.out(() -> assertEquals(0, run("check")));
+
+        String manifest = Compat.readString(dir.resolve(Manifest.FILE)).replace("\"modrinth:beta\": \"latest\"", "\"modrinth:beta\": \"2.0\"");
+        Compat.writeString(dir.resolve(Manifest.FILE), manifest);
+        out = Output.out(() -> assertEquals(0, run("lock")));
+        assertTrue(out.contains("1.0 -> 2.0") && !out.contains("override"), out);
+        assertEquals("2.0", locked());
+        assertEquals(manifest, Compat.readString(dir.resolve(Manifest.FILE)), "evoker.json is the author's");
+        Output.out(() -> assertEquals(0, run("check")));
+
+        out = Output.out(() -> assertEquals(0, run("lock")));
+        assertTrue(out.contains("content is up to date"), out);
+    }
+
+    @Test
     void updateReplacesABuildToolsUrlThatIsGone() {
         api.json("/github/repos/SpigotMC/BuildTools/releases/latest", "buildtools-release.json", "digest", "\"sha256:abc\"");
         String old = "https://hub.spigotmc.org/jenkins/job/BuildTools/195/artifact/target/BuildTools.jar";
